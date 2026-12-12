@@ -1,11 +1,21 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
+if [[ -n ${TUXPHONE_RELEASE_KEYS:-} ]]; then
+  export TUXPHONE_KEYRING=$(realpath "${TUXPHONE_KEYRING:?}")
+fi
 soc=${1:?Specify a profile from devices.tsv}
 case "$soc" in sdm670|sdm845|sc7280) ;; *) exit 2;; esac
 test "$(uname -m)" = aarch64
 ./prepare.sh
-mkdir -p "out/$soc"
+if [[ -n ${TUXPHONE_RELEASE_KEYS:-} ]]; then
+  ./channel.sh
+  mkdir work/base/preview
+  install -m600 "$TUXPHONE_RELEASE_KEYS/mkosi.key" work/base/preview/
+  install -m644 "$TUXPHONE_RELEASE_KEYS/mkosi.crt" work/base/preview/
+fi
+mkdir -p out
+mkdir "out/$soc"
 out=$PWD/out/$soc
 cd work/base
 version=$(date -u +%Y%m%d%H%M%S)
@@ -20,3 +30,7 @@ done
 cd "$out"
 xz -t ./*.xz
 sha256sum *.xz >SHA256SUMS
+if [[ -n ${TUXPHONE_RELEASE_KEYS:-} ]]; then
+  gpg --batch --local-user "${TUXPHONE_SIGNER:?}" --detach-sign -o SHA256SUMS.gpg SHA256SUMS
+  gpgv --keyring "$(realpath "$TUXPHONE_KEYRING")" SHA256SUMS.gpg SHA256SUMS
+fi

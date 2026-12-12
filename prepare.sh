@@ -42,6 +42,7 @@ Packages=
         vibeos
         vibeos-session
         vibeos-launcher
+        vibeos-parallax-solar-system
         modemmanager
         network-manager
         pipewire-audio
@@ -70,3 +71,4 @@ printf '[daemon]\nDefaultSession=vibeos.desktop\n' >/etc/gdm3/daemon.conf
 systemctl enable gdm3.service
 SESSION
 chmod +x mkosi.postinst.d/095-session.chroot
+printf "\nL? /etc/gdm3\nL? /etc/X11/default-display-manager\n" >>../image-immutable/mkosi.extra/usr/lib/tmpfiles.d/bengalos-etc.conf

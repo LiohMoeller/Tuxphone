@@ -31,3 +31,9 @@ Die Vorschau nutzt kurzlebige Schlüssel. Der fremde Update-Kanal ist entfernt. 
 ## Herkunft
 
 VibeOS © 2026 pulpoff <pashkovsky@gmail.com> (https://vibeos.top). Die [Lizenzbedingungen](https://github.com/pulpoff/vibeos/blob/main/LICENSE) der jeweiligen Paketversion beachten. Aktuelle VibeOS-Versionen haben Einschränkungen für kommerzielle Nutzung. Die Lizenzen der jeweiligen Upstream-Projekte gelten weiter.
+
+### Privater Test eines signierten Kanals
+
+Nur auf einem kontrollierten Build-Rechner mit getrennt verwahrten Testschlüsseln. TUXPHONE_RELEASE_KEYS bezeichnet ein Verzeichnis ausserhalb des Checkouts mit mkosi.key und mkosi.crt. TUXPHONE_KEYRING ist ein binärer Export des öffentlichen OpenPGP-Schlüssels, TUXPHONE_SIGNER der vollständige Fingerabdruck des zugehörigen Signaturschlüssels und TUXPHONE_FEED die HTTPS-Basisadresse ohne abschliessenden Schrägstrich. Der Standardworkflow setzt keine dieser Variablen.
+
+Der Build übernimmt damit die vier systemd-sysupdate-Transfers und prüft die Signatur der Prüfsummen lokal. Für die Bereitstellung sind je Architektur und VARIANT_ID ein eigener Pfad sowie die vollständigen, zusammengehörigen Dateien erforderlich. Keine automatische Veröffentlichung. Vor der Freigabe Signaturfehler, abgebrochene Downloads und das Verhalten beim Wechsel der Systemversion testen.
