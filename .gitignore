@@ -1,3 +1,7 @@
 /work/
 /out/
 /work-cache/
+
+*.key
+*.gpg
+*.private

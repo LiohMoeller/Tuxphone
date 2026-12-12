@@ -1,5 +1,5 @@
 #!/bin/bash
-# Configure an offline staging checkout, before mkosi copies the build tree.
+# Use a separate signed GitHub release feed per platform.
 set -euo pipefail
 cd "$(dirname "$0")"
 : "${TUXPHONE_FEED:?Supply an HTTPS base URL without a trailing slash}"
@@ -13,6 +13,6 @@ install -m644 "$TUXPHONE_KEYRING" work/base/mkosi.conf.d/mkosi.extra/usr/lib/sys
 for part in 10-usr-verity-sig 11-usr-verity 12-usr 20-uki; do
   file=$lib/sysupdate.d/$part.transfer
   git -C work/base show "HEAD:$file" |
-    sed -e "s|^Path=https://.*|Path=$TUXPHONE_FEED/%a/%W/|" -e '/^\[Transfer\]/a Verify=yes' >"work/base/$file"
-  grep -Fqx "Path=$TUXPHONE_FEED/%a/%W/" "work/base/$file"
+    sed -e "s|^Path=https://.*|Path=$TUXPHONE_FEED/|" -e '/^\[Transfer\]/a Verify=yes' >"work/base/$file"
+  grep -Fqx "Path=$TUXPHONE_FEED/" "work/base/$file"
 done

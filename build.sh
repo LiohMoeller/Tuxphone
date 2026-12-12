@@ -32,6 +32,7 @@ cd "$out"
 xz -t ./*.xz
 sha256sum upstream.txt *.xz >SHA256SUMS
 if [[ -n ${TUXPHONE_RELEASE_KEYS:-} ]]; then
-  gpg --batch --local-user "${TUXPHONE_SIGNER:?}" --detach-sign -o SHA256SUMS.gpg SHA256SUMS
+  cp "$TUXPHONE_KEYRING" public.gpg
+  gpg --batch --local-user "${TUXPHONE_SIGNER:?}" --armor --detach-sign -o SHA256SUMS.gpg SHA256SUMS
   gpgv --keyring "$(realpath "$TUXPHONE_KEYRING")" SHA256SUMS.gpg SHA256SUMS
 fi

@@ -15,6 +15,7 @@ jobs:
       - run: python3 store/test.py
       - run: bash store/check-upstream.sh
   image:
+    if: github.ref == 'refs/heads/main' && github.repository == 'LiohMoeller/Tuxphone'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     strategy:
@@ -25,17 +26,27 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Prepare signing input
+        env:
+          BUNDLE: ${{ secrets.TUXPHONE_SIGNING_V1 }}
+        run: |
+          umask 077
+          printf '%s' "$BUNDLE" > "$RUNNER_TEMP/keys"
       - name: Build Debian phone image
         run: |
-          docker run --rm --privileged -v "$PWD:/src" -w /src debian:forky bash -euc '
+          docker run --rm --privileged -v "$RUNNER_TEMP/keys:/run/signing:ro" -v "$PWD:/src" -w /src debian:forky bash -euc '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update
-            apt-get install -y git curl ca-certificates python3-cairosvg imagemagick gpg mkosi make xz-utils
+            apt-get install -y git curl ca-certificates python3-cairosvg imagemagick gnupg gpgv openssl mkosi make xz-utils
             git clone --depth 1 --branch v27.1 https://github.com/systemd/mkosi /opt/mkosi
             rm -f /opt/mkosi/mkosi/resources/mkosi-tools/mkosi.profiles/package-manager/mkosi.conf.d/debian-kali-ubuntu/mkosi.conf.d/dnf5.conf
             export PATH=/opt/mkosi/bin:$PATH XDG_CACHE_HOME=/src/work-cache
+            if test -s /run/signing; then source ota/load.sh "${{ matrix.soc }}"; fi
             ./build.sh "${{ matrix.soc }}"
           '
+      - name: Clean up signing files
+        if: always()
+        run: sudo rm -f "$RUNNER_TEMP/keys" work/base/preview/mkosi.key
       - uses: actions/upload-artifact@v6
         with:
           name: Tuxphone-${{ matrix.soc }}-preview
@@ -43,3 +54,33 @@ jobs:
           if-no-files-found: error
           retention-days: 5
           compression-level: 0
+
+  publish:
+    needs: [image, store]
+    if: github.ref == 'refs/heads/main' && github.repository == 'LiohMoeller/Tuxphone'
+    permissions:
+      actions: read
+      contents: write
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        soc: [sdm670, sdm845, sc7280]
+    concurrency: ota-${{ matrix.soc }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: Tuxphone-${{ matrix.soc }}-preview
+          path: out/${{ matrix.soc }}
+      - name: Publish signed builds only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if test -s "out/${{ matrix.soc }}/SHA256SUMS.gpg"; then
+            bash ota/publish.sh "${{ matrix.soc }}"
+          else
+            echo "::notice::Preview only. No signing key configured."
+          fi
