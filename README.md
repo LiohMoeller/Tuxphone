@@ -37,3 +37,20 @@ VibeOS © 2026 pulpoff <pashkovsky@gmail.com> (https://vibeos.top). Die [Lizenzb
 Nur auf einem kontrollierten Build-Rechner mit getrennt verwahrten Testschlüsseln. TUXPHONE_RELEASE_KEYS bezeichnet ein Verzeichnis ausserhalb des Checkouts mit mkosi.key und mkosi.crt. TUXPHONE_KEYRING ist ein binärer Export des öffentlichen OpenPGP-Schlüssels, TUXPHONE_SIGNER der vollständige Fingerabdruck des zugehörigen Signaturschlüssels und TUXPHONE_FEED die HTTPS-Basisadresse ohne abschliessenden Schrägstrich. Der Standardworkflow setzt keine dieser Variablen.
 
 Der Build übernimmt damit die vier systemd-sysupdate-Transfers und prüft die Signatur der Prüfsummen lokal. Für die Bereitstellung sind je Architektur und VARIANT_ID ein eigener Pfad sowie die vollständigen, zusammengehörigen Dateien erforderlich. Keine automatische Veröffentlichung. Vor der Freigabe Signaturfehler, abgebrochene Downloads und das Verhalten beim Wechsel der Systemversion testen.
+
+## Software und Wochenrhythmus
+
+Automatisch montags um 03:27 UTC. Manuelle Testläufe bleiben möglich. Jeder Lauf lädt die signierten Paketindizes direkt von [VibeOS](https://vibeos.top/apt/) und vergleicht sieben zentrale ARM64-Pakete einschliesslich Launcher und Store mit den installierten Versionen. Bei Abweichungen stoppt der Build. Die Liste steht in upstream.txt. Ein neuer Git-Commit wird erst berücksichtigt, wenn Upstream passende Pakete veröffentlicht.
+
+[VibeOS Software](https://github.com/pulpoff/vibeos/blob/main/apps/software/src/sw-installer.h) arbeitet mit Debian-Paketen über PackageKit. Der Store bleibt installiert. Seine Systemaktualisierung ist für dieses unveränderliche Image ungeeignet. Flathub wird beim ersten grafischen Login je Benutzer über flatpak --user eingerichtet. Der VibeOS-Store hat dafür bisher keine grafische Integration.
+
+Im Terminal des normalen Benutzerkontos prüfen und verwalten:
+
+```sh
+flatpak remotes --user
+flatpak search Firefox
+flatpak install --user flathub org.mozilla.firefox
+flatpak update --user
+```
+
+Für einen lokalen Integritätstest des entpackten SDM845-Builds dient `tools/check-enchilada.sh VERZEICHNIS`. Das Skript führt keine Gerätezugriffe aus. Es prüft Prüfsummen und die ersten Image-Header. Es ersetzt weder eine Signaturprüfung noch einen Gerätetest.

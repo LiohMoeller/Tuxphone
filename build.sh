@@ -17,6 +17,7 @@ fi
 mkdir -p out
 mkdir "out/$soc"
 out=$PWD/out/$soc
+cp work/base/mkosi.conf.d/mkosi.profiles/tuxphone/mkosi.extra/usr/share/tuxphone/upstream.txt "$out/"
 cd work/base
 version=$(date -u +%Y%m%d%H%M%S)
 ./bengalos-builder.py --version "$version" preview
@@ -29,7 +30,7 @@ for suffix in img usr.raw usr-verity.raw usr-verity-sig.raw efi; do
 done
 cd "$out"
 xz -t ./*.xz
-sha256sum *.xz >SHA256SUMS
+sha256sum upstream.txt *.xz >SHA256SUMS
 if [[ -n ${TUXPHONE_RELEASE_KEYS:-} ]]; then
   gpg --batch --local-user "${TUXPHONE_SIGNER:?}" --detach-sign -o SHA256SUMS.gpg SHA256SUMS
   gpgv --keyring "$(realpath "$TUXPHONE_KEYRING")" SHA256SUMS.gpg SHA256SUMS

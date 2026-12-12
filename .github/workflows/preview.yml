@@ -3,9 +3,6 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '27 3 * * 1'
-  push:
-    branches: [main]
-    paths: ['.github/workflows/preview.yml', 'build.sh', 'prepare.sh']
 permissions:
   contents: read
 jobs:
