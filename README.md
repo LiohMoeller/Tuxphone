@@ -14,6 +14,60 @@ Ein mobiles Linux auf unveränderlicher Debian-Basis. Tuxphone kombiniert die [G
 | Google Pixel 3a | `sdm670` | Test ausstehend |
 | Fairphone 5 und SHIFTphone 8 | `sc7280` | In Entwicklung |
 
+## Tuxphone in QEMU ausprobieren
+
+Du kannst TuxOS am Computer ausprobieren. Dafür brauchst du kein Smartphone. Die VM läuft auf einer virtuellen ARM64-Maschine mit UEFI und VirtIO. Auf Intel- und AMD-Rechnern emuliert QEMU den Prozessor. Der erste Start kann mehrere Minuten dauern.
+
+### QEMU vorbereiten
+
+Du brauchst Bash, `qemu-system-aarch64` mit TCG, GTK und VirtIO-Grafik, ARM64-UEFI-Firmware, `unzip` und `sha256sum`. Die VM nutzt 4 GiB Arbeitsspeicher. Die virtuelle Festplatte hat 40 GiB Kapazität und belegt anfangs nur einen Teil davon.
+
+Wähle bei Bedarf die passende Installationshilfe für deinen Computer.
+
+| System | Pakete |
+| --- | --- |
+| Debian / Ubuntu | `sudo apt install qemu-system-arm qemu-system-gui qemu-efi-aarch64 unzip` |
+| Arch Linux | `sudo pacman -Syu qemu-full edk2-aarch64 unzip` |
+| Fedora | `sudo dnf install qemu-system-aarch64 qemu-ui-gtk edk2-aarch64 unzip` |
+| RHEL | Prüfe mit `dnf provides '*/qemu-system-aarch64'`, ob deine Paketquellen den ARM64-Emulator anbieten. Falls die Pakete verfügbar sind, gilt der Fedora-Befehl. Auf x86-64 reicht `qemu-kvm` allein für diesen ARM64-Gast nicht aus. |
+
+Falls deine Distribution keinen ARM64-Emulator anbietet, kannst du mit [Toolbx](https://containertoolbx.org/distros/) eine Fedora-Umgebung verwenden. Das ist zum Beispiel unter RHEL auf Intel- und AMD-Rechnern hilfreich. Führe nach dem Wechsel in die Umgebung den Fedora-Befehl aus der Tabelle aus und starte die VM dort.
+
+```sh
+toolbox create --container tuxphone-qemu --distro fedora --release 44
+toolbox enter tuxphone-qemu
+```
+
+### Image laden und starten
+
+1. Melde dich bei GitHub an. Öffne einen erfolgreichen Lauf unter [ARM64 Preview](https://github.com/LiohMoeller/Tuxphone/actions/workflows/preview.yml) oder [QEMU Preview](https://github.com/LiohMoeller/Tuxphone/actions/workflows/qemu.yml).
+2. Lade unter «Artifacts» das Archiv **Tuxphone-qemu-arm64.zip** herunter. Öffne im Downloadordner ein Terminal.
+3. Entpacke das Archiv in einen neuen Ordner und prüfe die Dateien.
+
+```sh
+unzip Tuxphone-qemu-arm64.zip -d Tuxphone-QEMU
+cd Tuxphone-QEMU
+sha256sum -c SHA256SUMS
+```
+
+Wenn alle Dateien mit `OK` bestätigt wurden, starte die VM als normaler Benutzer.
+
+```sh
+bash start.sh
+```
+
+Falls QEMU die Firmware nicht findet, gib den Pfad zu deiner ARM64-Firmware selbst an.
+
+```sh
+QEMU_EFI=/pfad/zu/QEMU_EFI.fd bash start.sh
+```
+
+Lass im Bootmenü «Tuxphone Preview» starten. Im QEMU-Fenster solltest du die grafische Ersteinrichtung oder die Anmeldung sehen. Wähle bei der Anmeldung **TuxOS**, falls mehrere Sitzungen angeboten werden. Probiere den Launcher, die Einstellungen und den TuxOS Store aus. Mit der Maus kannst du tippen und mit gedrückter Maustaste wischen.
+
+**Beim Schliessen gehen alle Änderungen in der VM verloren.** Das Startskript arbeitet mit einer temporären Kopie. Für einen frischen Test genügt ein erneutes `bash start.sh`.
+
+Die QEMU-Vorschau wird montags zusammen mit den Smartphone-Images gebaut. Der automatische Test prüft die virtuelle Grafik, den Anmeldedienst und die GNOME Shell. Mobilfunk, Kamera, Sensoren und den Start auf einem echten Smartphone kannst du damit nicht prüfen. Die QCOW2-Datei ist nur für QEMU gedacht und darf nicht auf ein Telefon geflasht werden.
+
 ## Tuxphone auf dem OnePlus 6 installieren
 
 > [!CAUTION]

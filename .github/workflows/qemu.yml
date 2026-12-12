@@ -1,0 +1,49 @@
+name: QEMU Preview
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'qemu/**'
+      - '.github/workflows/qemu.yml'
+permissions:
+  contents: read
+
+jobs:
+  vm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build generic ARM64 QCOW2 with the TuxOS session
+        run: |
+          docker run --rm --privileged -v "$PWD:/src" -w /src debian:forky bash -euc '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update
+            apt-get install -y git curl ca-certificates python3-cairosvg imagemagick gnupg gpgv openssl mkosi make xz-utils qemu-utils
+            git clone --depth 1 --branch v27.1 https://github.com/systemd/mkosi /opt/mkosi
+            rm -f /opt/mkosi/mkosi/resources/mkosi-tools/mkosi.profiles/package-manager/mkosi.conf.d/debian-kali-ubuntu/mkosi.conf.d/dnf5.conf
+            export PATH=/opt/mkosi/bin:$PATH XDG_CACHE_HOME=/src/work-cache
+            bash qemu/build.sh
+          '
+      - name: Remove disposable VM signing key
+        if: always()
+        run: sudo rm -f work/base/preview/mkosi.key
+      - name: Boot a throwaway snapshot and check graphics and login services
+        working-directory: out/qemu
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-arm qemu-efi-aarch64 qemu-system-gui
+          sha256sum -c SHA256SUMS
+          python3 ../../qemu/test.py
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Tuxphone-qemu-arm64
+          path: out/qemu/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

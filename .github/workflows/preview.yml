@@ -6,6 +6,8 @@ on:
 permissions:
   contents: read
 jobs:
+  qemu:
+    uses: ./.github/workflows/qemu.yml
   store:
     runs-on: ubuntu-latest
     steps:
