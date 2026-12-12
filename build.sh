@@ -32,7 +32,9 @@ cd "$out"
 xz -t ./*.xz
 sha256sum upstream.txt *.xz >SHA256SUMS
 if [[ -n ${TUXPHONE_RELEASE_KEYS:-} ]]; then
-  cp "$TUXPHONE_KEYRING" public.gpg
+  # The upload runs outside the root-owned container. Keep the original keyring private.
+  install -m 0644 "$TUXPHONE_KEYRING" public.gpg
   gpg --batch --local-user "${TUXPHONE_SIGNER:?}" --armor --detach-sign -o SHA256SUMS.gpg SHA256SUMS
-  gpgv --keyring "$(realpath "$TUXPHONE_KEYRING")" SHA256SUMS.gpg SHA256SUMS
+  chmod 0644 SHA256SUMS.gpg
+  gpgv --keyring "$PWD/public.gpg" SHA256SUMS.gpg SHA256SUMS
 fi
