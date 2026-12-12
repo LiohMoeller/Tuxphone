@@ -15,9 +15,9 @@ test "$VARIANT_ID" = qemu
 test -x /usr/bin/vibeos-launcher
 test -s /usr/share/wayland-sessions/vibeos.desktop
 test -x /usr/bin/tuxos-store
-test -c /dev/dri/card0 || test -c /dev/dri/card1
-systemctl is-active --quiet gdm.service
-pgrep -x gnome-shell >/dev/null
+test -c /dev/dri/card0 || test -c /dev/dri/card1 || exit 10
+systemctl is-active --quiet gdm.service || exit 11
+pgrep -x gnome-shell >/dev/null || exit 12
 """
 
 
@@ -46,7 +46,12 @@ def ready(path):
             for _ in range(20):
                 result = call(stream, "guest-exec-status", pid=pid)
                 if result["exited"]:
-                    return result.get("exitcode") == 0
+                    code = result.get("exitcode")
+                    if code == 0:
+                        return True
+                    reason = {10: "DRM device", 11: "GDM service", 12: "GNOME Shell"}
+                    print("Waiting for", reason.get(code, "Tuxphone session files"), flush=True)
+                    return False
                 time.sleep(1)
     return False
 
