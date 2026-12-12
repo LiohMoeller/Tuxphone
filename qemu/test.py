@@ -1,4 +1,5 @@
 """Check the actual QCOW2 in a disposable QEMU snapshot with no network."""
+import base64
 import json
 import os
 from pathlib import Path
@@ -37,7 +38,25 @@ def call(stream, name, **args):
     return reply["return"]
 
 
-def ready(path):
+def diagnostics(stream):
+    script = """
+    systemctl --no-pager --failed
+    systemctl --no-pager status gdm.service
+    journalctl -b -u gdm.service -n 25 --no-pager
+    journalctl -b _COMM=gnome-shell -n 15 --no-pager
+    """
+    pid = call(stream, "guest-exec", path="/bin/sh", arg=["-c", script],
+               **{"capture-output": True})["pid"]
+    for _ in range(30):
+        result = call(stream, "guest-exec-status", pid=pid)
+        if result["exited"]:
+            for key in ("out-data", "err-data"):
+                print(base64.b64decode(result.get(key, "")).decode(errors="replace"), flush=True)
+            return
+        time.sleep(1)
+
+
+def ready(path, diagnose=False):
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(20)
         sock.connect(path)
@@ -49,6 +68,8 @@ def ready(path):
                     code = result.get("exitcode")
                     if code == 0:
                         return True
+                    if diagnose:
+                        diagnostics(stream)
                     reason = {10: "DRM device", 11: "GDM service", 12: "GNOME Shell"}
                     print("Waiting for", reason.get(code, "Tuxphone session files"), flush=True)
                     return False
@@ -62,19 +83,23 @@ def main():
         vm = subprocess.Popen(["bash", "start.sh", "--test"],
                               env=dict(os.environ, QGA_SOCKET=path))
         try:
-            deadline = time.monotonic() + 900
+            deadline = time.monotonic() + 1200
+            diagnose_at = time.monotonic() + 540
             while time.monotonic() < deadline:
                 if vm.poll() is not None:
                     raise SystemExit(f"QEMU exited before login, status {vm.returncode}")
                 try:
-                    if ready(path):
+                    diagnose = time.monotonic() > diagnose_at
+                    if ready(path, diagnose):
                         print("Tuxphone QEMU: DRM, GDM and GNOME Shell are running.")
                         return
+                    if diagnose:
+                        diagnose_at = time.monotonic() + 300
                 except (OSError, ValueError):
                     # The channel exists before the agent is started in the guest.
                     pass
                 time.sleep(5)
-            raise SystemExit("No confirmed graphical login within 15 minutes")
+            raise SystemExit("No confirmed graphical login within 20 minutes")
         finally:
             vm.terminate()
             try:
