@@ -6,9 +6,12 @@ repo=LiohMoeller/Tuxphone
 export GH_HOST=github.com
 backup="${XDG_CONFIG_HOME:-$HOME/.config}/tuxphone/signing.tar.gpg"
 gh auth status -h github.com >/dev/null
-test "$(gh api repos/$repo --jq '.permissions.admin')" = true
-names=$(gh secret list -R "$repo" --limit 1000)
-if grep -q '^TUXPHONE_SIGNING_V1[[:space:]]' <<<"$names"; then
+if [[ $(gh api repos/$repo --jq '.permissions.admin') != true ]]; then
+  echo 'Bitte mit einem GitHub-Konto mit Adminrechten für Tuxphone anmelden.' >&2
+  exit 1
+fi
+names=$(gh api --paginate "repos/$repo/actions/secrets" --jq '.secrets[].name')
+if grep -Fxq 'TUXPHONE_SIGNING_V1' <<<"$names"; then
   echo 'Schlüssel vorhanden. Kein Überschreiben.' >&2
   exit 1
 fi
