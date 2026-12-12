@@ -27,7 +27,8 @@ sed -i 's/^Theme=phosh/Theme=spinner/' mkosi.extra/usr/share/plymouth/plymouthd.
 # Preview builds have disposable keys. Do not follow upstream system updates.
 rm mkosi.profiles/image-immutable/mkosi.extra/usr/lib/sysupdate.d/*.{feature,transfer}
 rm mkosi.extra/usr/lib/systemd/import-pubring.pgp
-for f in mkosi.images/*/mkosi.postinst.d/01-os-release.sh.chroot; do sed -i 's/^ID=bengalos/ID=tuxphone/' "$f"; done
+# Main image includes Waydroid directly. Skip upstream optional sysext overlays.
+mv mkosi.images ../../unused-images
 grep -qx '        waydroid' mkosi.conf
 grep -qx 'ImageId=Tuxphone' mkosi.conf
 test -s ../splash/tuxphone.bmp
