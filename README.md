@@ -1,6 +1,6 @@
 # Tuxphone
 
-Ein mobiles Linux auf unveränderlicher Debian-Basis. Tuxphone kombiniert die [Geräteprofile von BengalOS](https://salsa.debian.org/BengalOS-team/bengalos-recipes/-/tree/98c9f9480a964c3e04e8d311a8a1222966c9ad61/docs/devices) mit TuxOS, der Oberfläche auf Basis der [VibeOS-Sitzung](https://github.com/pulpoff/vibeos). Eigenständiges Community-Projekt.
+Ein mobiles Linux auf unveränderlicher Debian-Basis. Tuxphone kombiniert die [Geräteprofile von BengalOS](https://salsa.debian.org/BengalOS-team/bengalos-recipes/-/tree/98c9f9480a964c3e04e8d311a8a1222966c9ad61/docs/devices) mit TuxOS, der Oberfläche auf Basis von [VibeOS](https://github.com/pulpoff/vibeos).
 
 **Entwicklungsstand** · Build-Rezepte, keine Freigabe zum Flashen. Auf keinem Gerät getestet.
 
