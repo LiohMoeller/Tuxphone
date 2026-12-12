@@ -2,55 +2,103 @@
 
 Ein mobiles Linux auf unveränderlicher Debian-Basis. Tuxphone kombiniert die [Geräteprofile von BengalOS](https://salsa.debian.org/BengalOS-team/bengalos-recipes/-/tree/98c9f9480a964c3e04e8d311a8a1222966c9ad61/docs/devices) mit TuxOS, der Oberfläche auf Basis von [VibeOS](https://github.com/pulpoff/vibeos).
 
-**Entwicklungsstand** · Build-Rezepte, keine Freigabe zum Flashen. Auf keinem Gerät getestet.
+> [!WARNING]
+> **Noch nicht zum Flashen freigegeben.** Tuxphone wurde bisher auf keinem der aufgeführten Geräte getestet. Die Anleitung beschreibt den geplanten Ablauf für den ersten Test.
 
-| Profil | Telefone | Stand bei Upstream |
+## Für welche Smartphones ist Tuxphone geplant?
+
+| Gerät | Passendes Image | Stand |
 | --- | --- | --- |
-| sdm670 | Google Pixel 3a | reguläres Ziel |
-| sdm845 | OnePlus 6, Google Pixel 3, SHIFT6mq | experimentell |
-| sc7280 | Fairphone 5, SHIFTphone 8 | Entwicklungsziel |
+| OnePlus 6 (enchilada) | `sdm845` | Erstes Testgerät |
+| Google Pixel 3 und SHIFT6mq | `sdm845` | Experimentell |
+| Google Pixel 3a | `sdm670` | Test ausstehend |
+| Fairphone 5 und SHIFTphone 8 | `sc7280` | In Entwicklung |
 
-Die Geräte einer Plattform teilen sich das Systemimage. Der Bootloader bleibt modellspezifisch. Erstes Testgerät ist das OnePlus 6 (enchilada).
+## Tuxphone auf dem OnePlus 6 installieren
 
-## Oberfläche
+> [!CAUTION]
+> **Du flashst auf eigene Gefahr.** Dabei werden das bisherige System und alle Daten auf deinem Smartphone gelöscht. Sichere deine Daten vorher auf einem anderen Gerät. Ein falscher Bootloader oder ein abgebrochener Flash-Vorgang kann dazu führen, dass dein Telefon nicht mehr startet.
 
-Der frühe Bootsplash verwendet das [Debian Open Use Logo](https://www.debian.org/logos/). Plymouth verwendet spinner. Das Wallpaper kommt aus VibeOS. GDM soll die TuxOS-Sitzung starten. Ersteinrichtung, PIN, Telefonie und Suspend sind auf Hardware zu prüfen.
+Diese Anleitung gilt ausschliesslich für das **OnePlus 6 (enchilada)**. Das OnePlus 6T braucht einen anderen Bootloader. Auch wenn mehrere Modelle dasselbe Systemimage nutzen, muss U-Boot genau zu deinem Gerät passen.
 
-Waydroid wird als Systempaket installiert. Die App soll beim ersten Start die Einrichtung und den Download der passenden Android-System- und Vendor-Images anbieten. Android ist im Build nicht enthalten. Binder, Netzwerk, Grafik und der erste Download müssen pro Plattform getestet werden.
+### 1. Computer vorbereiten
 
-## Bauen
-
-Auf einem isolierten ARM64-System mit Debian forky, mkosi v27.1 und den Abhängigkeiten aus dem Workflow im frischen Checkout als root etwa `./build.sh sdm845` ausführen. Für einen Test der Vorbereitung allein genügt `./prepare.sh`. Pro Lauf ein frisches Arbeitsverzeichnis verwenden. Die Rezepte sind fest versioniert, die Paketquellen bleiben aktuell.
-
-Der wöchentliche Vorschau-Build erzeugt je Plattform ein komprimiertes Sparse-Image, die usr-Partition, Verity-Daten, Verity-Signatur, UKI und SHA256SUMS unter `out/<profil>/`. Keine privaten Schlüssel hochladen.
-
-## Updates
-
-Die Vorschau nutzt kurzlebige Schlüssel. Der fremde Update-Kanal ist entfernt. Prüfsummen allein authentifizieren keine Updates. Vor dem ersten OTA-Release brauchen wir dauerhafte Signaturschlüssel, signierte Prüfsummen, getrennte Feeds je Plattform, einen im System hinterlegten öffentlichen Schlüssel und einen erfolgreichen Test über zwei Versionen mit erhaltenen Nutzerdaten. Derzeit sind keine OTA-Updates aktiv.
-
-## Herkunft
-
-VibeOS © 2026 pulpoff <pashkovsky@gmail.com> (https://vibeos.top). Die [Lizenzbedingungen](https://github.com/pulpoff/vibeos/blob/main/LICENSE) der jeweiligen Paketversion beachten. Aktuelle VibeOS-Versionen haben Einschränkungen für kommerzielle Nutzung. Die Lizenzen der jeweiligen Upstream-Projekte gelten weiter.
-
-### Privater Test eines signierten Kanals
-
-Nur auf einem kontrollierten Build-Rechner mit getrennt verwahrten Testschlüsseln. TUXPHONE_RELEASE_KEYS bezeichnet ein Verzeichnis ausserhalb des Checkouts mit mkosi.key und mkosi.crt. TUXPHONE_KEYRING ist ein binärer Export des öffentlichen OpenPGP-Schlüssels, TUXPHONE_SIGNER der vollständige Fingerabdruck des zugehörigen Signaturschlüssels und TUXPHONE_FEED die HTTPS-Basisadresse ohne abschliessenden Schrägstrich. Der Standardworkflow setzt keine dieser Variablen.
-
-Der Build übernimmt damit die vier systemd-sysupdate-Transfers und prüft die Signatur der Prüfsummen lokal. Für die Bereitstellung sind je Architektur und VARIANT_ID ein eigener Pfad sowie die vollständigen, zusammengehörigen Dateien erforderlich. Keine automatische Veröffentlichung. Vor der Freigabe Signaturfehler, abgebrochene Downloads und das Verhalten beim Wechsel der Systemversion testen.
-
-## Software und Wochenrhythmus
-
-Automatisch montags um 03:27 UTC. Manuelle Testläufe bleiben möglich. Jeder Lauf lädt die signierten Paketindizes direkt von [VibeOS](https://vibeos.top/apt/) und vergleicht sechs zentrale ARM64-Pakete einschliesslich Launcher mit den installierten Versionen. Bei Abweichungen stoppt der Build. Die Liste steht in upstream.txt. Ein neuer Git-Commit wird erst berücksichtigt, wenn Upstream passende Pakete veröffentlicht.
-
-Der **TuxOS Store** unter store/ ist eine Abspaltung von [VibeOS Software](https://github.com/pulpoff/vibeos/tree/b72b5332444928fb0ff53f183a590ac514424a00/apps/software). Stylesheet, Symbol und angepasster Desktop-Eintrag stammen aus dem MIT-Stand vom 9. Dezember 2026. Die GTK4-App und ihr Flatpak-Backend sind neu. Sie verwenden nur Flathub im Benutzerkonto. Flathub wird beim ersten grafischen Login pro Benutzer eingerichtet. Der Store bietet Suche, Installation, Updates und Entfernen. Keine Verwaltung von Debian-Paketen oder Systemupdates. Der wöchentliche Store-Job meldet Änderungen am Upstream-Verzeichnis zur manuellen Prüfung. Es gibt keine automatischen Übernahmen.
-
-Im Terminal des normalen Benutzerkontos prüfen und verwalten:
+Du brauchst einen entsperrten Bootloader, ein geladenes Smartphone und ein zuverlässiges USB-Datenkabel. Auf einem Computer mit Debian oder Ubuntu öffnest du ein Terminal und führst diese Befehle aus.
 
 ```sh
-flatpak remotes --user
-flatpak search Firefox
-flatpak install --user flathub org.mozilla.firefox
-flatpak update --user
+sudo apt install fastboot unzip xz-utils
+mkdir -p ~/Tuxphone
+cd ~/Tuxphone
 ```
 
-Für einen lokalen Integritätstest des entpackten SDM845-Builds dient `tools/check-enchilada.sh VERZEICHNIS`. Das Skript führt keine Gerätezugriffe aus. Es prüft Prüfsummen und die ersten Image-Header. Es ersetzt weder eine Signaturprüfung noch einen Gerätetest.
+### 2. Dateien herunterladen und prüfen
+
+Speichere beide ZIP-Dateien im leeren Ordner `~/Tuxphone`.
+
+- **Systemimage** – Öffne nach der Freigabe den angegebenen Lauf in [GitHub Actions](https://github.com/LiohMoeller/Tuxphone/actions/workflows/preview.yml). Melde dich bei GitHub an und lade unter «Artifacts» die Datei `Tuxphone-sdm845-preview.zip` herunter. Ein grüner Haken allein ist keine Freigabe.
+- **Bootloader** – Lade [U-Boot für das OnePlus 6](https://gitlab.nura.eco/tauchgang/u-boot/-/jobs/1616175/artifacts/download?file_type=archive) herunter und speichere das Archiv als `artifacts.zip`.
+
+```sh
+unzip Tuxphone-sdm845-preview.zip
+unzip -j artifacts.zip binaries/u-boot-oneplus-enchilada.img
+sha256sum -c SHA256SUMS
+echo '9ecf774f90c98c607ebe60a5b128f06ad09a22eb736c7976f09cf4ac797b8ae3  u-boot-oneplus-enchilada.img' | sha256sum -c -
+```
+
+Fahre nur fort, wenn **alle Dateien mit `OK` bestätigt** wurden. Entpacke dann das Systemimage.
+
+```sh
+xz -dk Tuxphone_*.img.xz
+```
+
+### 3. Smartphone verbinden
+
+Schalte das OnePlus 6 aus. Halte die Lauter-Taste und die Einschalttaste gleichzeitig gedrückt, bis der Fastboot-Modus erscheint. Verbinde das Telefon per USB mit dem Computer.
+
+```sh
+fastboot devices
+fastboot getvar unlocked
+fastboot getvar current-slot
+```
+
+Prüfe, dass genau ein Gerät angezeigt wird, der Bootloader entsperrt ist und als aktiver Slot `a` oder `b` erscheint. Bei unklarer Ausgabe bitte hier aufhören.
+
+### 4. U-Boot und Tuxphone flashen
+
+**Ab hier wird dein Smartphone überschrieben.** Führe nur den Befehl für deinen aktiven Slot aus. Warte nach jedem Schritt auf `OKAY`. Brich bei einem Fehler ab.
+
+Für Slot **a** gilt
+
+```sh
+fastboot flash boot_a u-boot-oneplus-enchilada.img
+```
+
+Für Slot **b** gilt
+
+```sh
+fastboot flash boot_b u-boot-oneplus-enchilada.img
+```
+
+Anschliessend führst du für beide Varianten dieselben Schritte aus. Lass das Kabel während der Übertragung angeschlossen.
+
+```sh
+fastboot erase dtbo
+fastboot -S 100M flash userdata Tuxphone_*.img
+fastboot reboot
+```
+
+## Apps installieren
+
+Im **TuxOS Store** kannst du Apps auf Flathub suchen, installieren, aktualisieren und entfernen. Die Apps werden in deinem persönlichen Benutzerkonto installiert.
+
+Für Android-Apps ist **Waydroid** vorinstalliert. Öffne Waydroid bei bestehender WLAN-Verbindung, um die benötigten Android-Dateien herunterzuladen. Die Einrichtung wurde auf den aufgeführten Geräten noch nicht getestet.
+
+## Wie bekomme ich Updates?
+
+Montags wird ein neues Vorschau-Image gebaut. Tuxphone kann Systemupdates derzeit noch nicht direkt auf dem Smartphone installieren. Über den TuxOS Store aktualisierst du deine Flatpak-Apps.
+
+## Hilfe und Lizenzen
+
+Bei Problemen kannst du [einen Fehler melden](https://github.com/LiohMoeller/Tuxphone/issues). Gib dein Modell, die Image-Version und die genaue Fehlermeldung an. Entferne vorher Seriennummern und persönliche Daten.
+
+[VibeOS](https://vibeos.top) © 2026 pulpoff <pashkovsky@gmail.com>. Für die kommerzielle Nutzung gelten die [Lizenzbedingungen von VibeOS](https://github.com/pulpoff/vibeos/blob/main/LICENSE). Die [Lizenzhinweise zum TuxOS Store](store/LICENSE.upstream) findest du im Repository.
