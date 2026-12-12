@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=TuxOS Store
+Comment=Find, install and update apps and games
+Exec=tuxos-store
+Icon=org.tuxphone.Store
+Terminal=false
+StartupNotify=true
+DBusActivatable=false
+X-GNOME-UsesNotifications=true
+Categories=System;PackageManager;GTK;
+Keywords=Store;Apps;Games;Flatpak;Flathub;Install;Update;Uninstall;
+X-Purism-FormFactor=Workstation;Mobile;

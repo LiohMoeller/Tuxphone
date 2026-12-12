@@ -17,7 +17,7 @@ for component in main system; do
   curl -fsSL --retry 3 "$base/$path" -o "$component"
   echo "$digest  $component" | sha256sum --check --status
 done
-for pkg in vibeos vibeos-session vibeos-software vibeos-launcher gnome-shell-extension-vibeos vibeos-daemons vibeos-parallax-solar-system; do
+for pkg in vibeos vibeos-session vibeos-launcher gnome-shell-extension-vibeos vibeos-daemons vibeos-parallax-solar-system; do
   latest=
   while read -r version; do
     if [[ -z $latest ]] || dpkg --compare-versions "$version" gt "$latest"; then latest=$version; fi

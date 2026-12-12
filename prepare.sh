@@ -44,7 +44,8 @@ Packages=
         gnome-initial-setup
         vibeos
         vibeos-session
-        vibeos-software
+        python3-gi
+        gir1.2-gtk-4.0
         vibeos-launcher
         vibeos-parallax-solar-system
         modemmanager
@@ -68,6 +69,12 @@ cat >mkosi.postinst.d/095-session.chroot <<'SESSION'
 #!/bin/sh
 set -eu
 test -s /usr/share/wayland-sessions/vibeos.desktop
+for entry in /usr/share/wayland-sessions/vibeos.desktop /usr/share/gnome-session/sessions/vibeos.session; do
+  if test -f "$entry"; then sed -i -E "s/^Name(\\[[^]]+\\])?=VibeOS$/Name\\1=TuxOS/" "$entry"; fi
+done
+test -x /usr/bin/tuxos-store
+test ! -e /usr/bin/vibeos-software
+test ! -e /usr/bin/vibeos-installer
 test -x /usr/bin/waydroid
 while read -r pkg expected; do
   actual=$(dpkg-query -W -f='${Version}' "$pkg")
@@ -101,3 +108,15 @@ ExecStart=/usr/bin/mkdir -p %h/.local/state/tuxphone
 ExecStart=/usr/bin/touch %h/.local/state/tuxphone/flathub-ready
 UNIT
 ln -s ../tuxphone-flathub.service "$units/graphical-session.target.wants/"
+mkdir -p mkosi.pkgmngr/etc/apt/preferences.d
+cat >mkosi.pkgmngr/etc/apt/preferences.d/tuxos-store <<'PIN'
+Package: vibeos-software vibeos-installer gnome-software
+Pin: version *
+Pin-Priority: -1
+PIN
+src=$project/store
+install -Dm755 "$src/software.py" mkosi.extra/usr/bin/tuxos-store
+install -Dm644 "$src/software.css" "$share/software.css"
+install -Dm644 "$src/vibeos.Software.desktop.in" mkosi.extra/usr/share/applications/org.tuxphone.Store.desktop
+install -Dm644 "$src/vibeos.Software.svg" mkosi.extra/usr/share/icons/hicolor/scalable/apps/org.tuxphone.Store.svg
+install -Dm644 "$src/LICENSE.upstream" mkosi.extra/usr/share/doc/tuxos-store/copyright

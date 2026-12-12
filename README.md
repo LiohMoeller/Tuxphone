@@ -1,6 +1,6 @@
 # Tuxphone
 
-Ein mobiles Linux auf unveränderlicher Debian-Basis. Tuxphone kombiniert die [Geräteprofile von BengalOS](https://salsa.debian.org/BengalOS-team/bengalos-recipes/-/tree/98c9f9480a964c3e04e8d311a8a1222966c9ad61/docs/devices) mit der [VibeOS-Sitzung](https://github.com/pulpoff/vibeos). Eigenständiges Community-Projekt.
+Ein mobiles Linux auf unveränderlicher Debian-Basis. Tuxphone kombiniert die [Geräteprofile von BengalOS](https://salsa.debian.org/BengalOS-team/bengalos-recipes/-/tree/98c9f9480a964c3e04e8d311a8a1222966c9ad61/docs/devices) mit TuxOS, der Oberfläche auf Basis der [VibeOS-Sitzung](https://github.com/pulpoff/vibeos). Eigenständiges Community-Projekt.
 
 **Entwicklungsstand** · Build-Rezepte, keine Freigabe zum Flashen. Auf keinem Gerät getestet.
 
@@ -14,7 +14,7 @@ Die Geräte einer Plattform teilen sich das Systemimage. Der Bootloader bleibt m
 
 ## Oberfläche
 
-Der frühe Bootsplash verwendet das [Debian Open Use Logo](https://www.debian.org/logos/). Plymouth verwendet spinner. Das Wallpaper kommt aus VibeOS. GDM soll die VibeOS-Sitzung starten. Ersteinrichtung, PIN, Telefonie und Suspend sind auf Hardware zu prüfen.
+Der frühe Bootsplash verwendet das [Debian Open Use Logo](https://www.debian.org/logos/). Plymouth verwendet spinner. Das Wallpaper kommt aus VibeOS. GDM soll die TuxOS-Sitzung starten. Ersteinrichtung, PIN, Telefonie und Suspend sind auf Hardware zu prüfen.
 
 Waydroid wird als Systempaket installiert. Die App soll beim ersten Start die Einrichtung und den Download der passenden Android-System- und Vendor-Images anbieten. Android ist im Build nicht enthalten. Binder, Netzwerk, Grafik und der erste Download müssen pro Plattform getestet werden.
 
@@ -40,9 +40,9 @@ Der Build übernimmt damit die vier systemd-sysupdate-Transfers und prüft die S
 
 ## Software und Wochenrhythmus
 
-Automatisch montags um 03:27 UTC. Manuelle Testläufe bleiben möglich. Jeder Lauf lädt die signierten Paketindizes direkt von [VibeOS](https://vibeos.top/apt/) und vergleicht sieben zentrale ARM64-Pakete einschliesslich Launcher und Store mit den installierten Versionen. Bei Abweichungen stoppt der Build. Die Liste steht in upstream.txt. Ein neuer Git-Commit wird erst berücksichtigt, wenn Upstream passende Pakete veröffentlicht.
+Automatisch montags um 03:27 UTC. Manuelle Testläufe bleiben möglich. Jeder Lauf lädt die signierten Paketindizes direkt von [VibeOS](https://vibeos.top/apt/) und vergleicht sechs zentrale ARM64-Pakete einschliesslich Launcher mit den installierten Versionen. Bei Abweichungen stoppt der Build. Die Liste steht in upstream.txt. Ein neuer Git-Commit wird erst berücksichtigt, wenn Upstream passende Pakete veröffentlicht.
 
-[VibeOS Software](https://github.com/pulpoff/vibeos/blob/main/apps/software/src/sw-installer.h) arbeitet mit Debian-Paketen über PackageKit. Der Store bleibt installiert. Seine Systemaktualisierung ist für dieses unveränderliche Image ungeeignet. Flathub wird beim ersten grafischen Login je Benutzer über flatpak --user eingerichtet. Der VibeOS-Store hat dafür bisher keine grafische Integration.
+Der **TuxOS Store** unter store/ ist eine Abspaltung von [VibeOS Software](https://github.com/pulpoff/vibeos/tree/b72b5332444928fb0ff53f183a590ac514424a00/apps/software). Stylesheet, Symbol und angepasster Desktop-Eintrag stammen aus dem MIT-Stand vom 9. Dezember 2026. Die GTK4-App und ihr Flatpak-Backend sind neu. Sie verwenden nur Flathub im Benutzerkonto. Flathub wird beim ersten grafischen Login pro Benutzer eingerichtet. Der Store bietet Suche, Installation, Updates und Entfernen. Keine Verwaltung von Debian-Paketen oder Systemupdates. Der wöchentliche Store-Job meldet Änderungen am Upstream-Verzeichnis zur manuellen Prüfung. Es gibt keine automatischen Übernahmen.
 
 Im Terminal des normalen Benutzerkontos prüfen und verwalten:
 
