@@ -1,0 +1,72 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+pin=98c9f9480a964c3e04e8d311a8a1222966c9ad61
+mkdir work
+git clone --no-checkout "${RECIPES:-https://salsa.debian.org/BengalOS-team/bengalos-recipes.git}" work/base
+cd work/base
+git checkout --detach "$pin"
+while IFS=$'\t' read -r soc id name; do
+  test -f "mkosi.conf.d/mkosi.profiles/device-$soc/mkosi.conf"
+  grep -Fq "($id)" "docs/devices/$soc.md"
+done < ../../devices.tsv
+curl -fsSL https://www.debian.org/logos/openlogo-nd.svg -o ../debian.svg
+echo '89a3ca1a1bc91610edcc637457e7275a159309f4621829b2a0170e28970cac20  ../debian.svg' | sha256sum -c -
+python3 -c "import cairosvg; cairosvg.svg2png(url='../debian.svg',write_to='../logo.png',output_height=240,unsafe=True)"
+convert ../logo.png -background black -gravity center -extent 360x360 -alpha remove -type TrueColor BMP3:splash/tuxphone.bmp
+rm splash/bengalos-splash.bmp
+cd mkosi.conf.d
+sed -i -e 's/ImageId=BengalOS/ImageId=Tuxphone/' -e '/^RootPassword=/d' -e 's/bengalos-splash/tuxphone/' -e '/^        bengalos-base$/a\        waydroid' mkosi.conf
+sed -i -e 's/Phosh BengalOS roaming/Tuxphone Preview/' -e 's/Phosh BengalOS/Tuxphone/' -e 's/^ID=bengalos/ID=tuxphone/' -e 's|^HOME_URL=.*|HOME_URL="https://github.com/LiohMoeller/Tuxphone"|' -e 's|^\(SUPPORT_URL\|BUG_REPORT_URL\)=.*|\1="https://github.com/LiohMoeller/Tuxphone/issues"|' mkosi.postinst.d/004-os-release.sh.chroot
+cat >mkosi.postinst.d/005-motd.sh.chroot <<'MOTD'
+#!/bin/sh
+set -eu
+echo 'Tuxphone Preview' >/etc/motd
+MOTD
+sed -i 's/^Theme=phosh/Theme=spinner/' mkosi.extra/usr/share/plymouth/plymouthd.defaults mkosi.initrd.conf/mkosi.extra/etc/plymouth/plymouthd.conf
+# Preview builds have disposable keys. Do not follow upstream system updates.
+rm mkosi.profiles/image-immutable/mkosi.extra/usr/lib/sysupdate.d/*.{feature,transfer}
+rm mkosi.extra/usr/lib/systemd/import-pubring.pgp
+for f in mkosi.images/*/mkosi.postinst.d/01-os-release.sh.chroot; do sed -i 's/^ID=bengalos/ID=tuxphone/' "$f"; done
+grep -qx '        waydroid' mkosi.conf
+grep -qx 'ImageId=Tuxphone' mkosi.conf
+test -s ../splash/tuxphone.bmp
+# Retain the mobile hardware package source, use GNOME + VibeOS for the session.
+cp -a mkosi.profiles/phosh mkosi.profiles/tuxphone
+cd mkosi.profiles/tuxphone
+cat >mkosi.conf <<'CONF'
+[Content]
+Packages=
+        gdm3
+        gnome-initial-setup
+        vibeos
+        vibeos-session
+        vibeos-launcher
+        modemmanager
+        network-manager
+        pipewire-audio
+        feedbackd
+        polkitd
+CONF
+curl -fsSL https://raw.githubusercontent.com/pulpoff/vibeos/139584dd7b3d419205fc740a26451b8d6788d8ea/archive/vibeos-archive-keyring.gpg -o archive.gpg
+echo '0fac990ea794833aa194bb0e966d2303e55cbf60882548276da7c9ca9af1ecae  archive.gpg' | sha256sum -c -
+{
+  echo 'Types: deb'
+  echo 'URIs: https://vibeos.top/apt'
+  echo 'Suites: forky'
+  echo 'Components: main system'
+  echo 'Signed-By:'
+  gpg --enarmor <archive.gpg | sed -e 's/PGP ARMORED FILE/PGP PUBLIC KEY BLOCK/g' -e '/^Comment:/d' -e 's/^$/./' -e 's/^/ /'
+} >mkosi.pkgmngr/etc/apt/sources.list.d/vibeos.sources
+mkdir -p mkosi.postinst.d
+cat >mkosi.postinst.d/095-session.chroot <<'SESSION'
+#!/bin/sh
+set -eu
+test -s /usr/share/wayland-sessions/vibeos.desktop
+test -x /usr/bin/waydroid
+test -s /usr/share/applications/Waydroid.desktop
+mkdir -p /etc/gdm3
+printf '[daemon]\nDefaultSession=vibeos.desktop\n' >/etc/gdm3/daemon.conf
+systemctl enable gdm3.service
+SESSION
+chmod +x mkosi.postinst.d/095-session.chroot
