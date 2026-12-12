@@ -21,11 +21,11 @@ cp work/base/mkosi.conf.d/mkosi.profiles/tuxphone/mkosi.extra/usr/share/tuxphone
 cd work/base
 version=$(date -u +%Y%m%d%H%M%S)
 ./bengalos-builder.py --version "$version" preview
-mkosi -C preview -B --hostname tuxphone --profile "image-immutable,device-$soc,tuxphone" build
+mkosi -C preview --hostname tuxphone --profile "image-immutable,device-$soc,tuxphone" build
 cd preview/mkosi.output
 for suffix in img usr.raw usr-verity.raw usr-verity-sig.raw efi; do
   file=Tuxphone_$version.$suffix
-  test -s "$file"
+  test -s "$file" || { echo "Missing $file" >&2; ls -lh; exit 1; }
   xz -T2 -3 -c "$file" >"$out/$file.xz"
 done
 cd "$out"
