@@ -25,6 +25,10 @@ set -eu
 echo 'Tuxphone Preview' >/etc/motd
 MOTD
 sed -i 's/^Theme=phosh/Theme=spinner/' mkosi.extra/usr/share/plymouth/plymouthd.defaults mkosi.initrd.conf/mkosi.extra/etc/plymouth/plymouthd.conf
+# Toolbx is optional for CLI development on the host. Keep Waydroid's LXC stack.
+immutable=mkosi.profiles/image-immutable/mkosi.conf
+grep -qx '        podman-toolbox' "$immutable"
+sed -i '/^        podman-toolbox$/d' "$immutable"
 # Preview builds have disposable keys. Do not follow upstream system updates.
 rm mkosi.profiles/image-immutable/mkosi.extra/usr/lib/sysupdate.d/*.{feature,transfer}
 rm mkosi.extra/usr/lib/systemd/import-pubring.pgp
