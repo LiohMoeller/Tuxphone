@@ -33,66 +33,43 @@ mv mkosi.images ../../unused-images
 grep -qx '        waydroid' mkosi.conf
 grep -qx 'ImageId=Tuxphone' mkosi.conf
 test -s ../splash/tuxphone.bmp
-# Retain the mobile hardware package source, use GNOME + VibeOS for the session.
+# Sid for the target. Keep the known mkosi toolchain and the hardware archive.
+sed -i 's/^Release=forky$/Release=sid/' mkosi.conf
+sed -i 's/^VERSION_CODENAME=roaming/VERSION_CODENAME=sid/' mkosi.postinst.d/004-os-release.sh.chroot
+mobile=$project/mobile
+echo "45fb299eed093c5eeb232e723221bc72fd5db989ac01a49274279b6d74332d0c  $mobile/solar-system.jpg" | sha256sum -c -
+for tree in mkosi.extra mkosi.initrd.conf/mkosi.extra; do
+  python3 "$mobile/spinner.py" "$tree/usr/share/plymouth/themes/spinner"
+done
+# Reuse BengalOS' authenticated hardware archive, without its UI metapackage.
 cp -a mkosi.profiles/phosh mkosi.profiles/tuxphone
 cd mkosi.profiles/tuxphone
-cat >mkosi.conf <<'CONF'
-[Content]
-Packages=
-        gdm3
-        flatpak
-        gnome-initial-setup
-        vibeos
-        vibeos-session
-        python3-gi
-        gir1.2-gtk-4.0
-        vibeos-launcher
-        vibeos-parallax-solar-system
-        modemmanager
-        network-manager
-        pipewire-audio
-        feedbackd
-        polkitd
-CONF
-curl -fsSL --retry 3 https://raw.githubusercontent.com/pulpoff/vibeos/139584dd7b3d419205fc740a26451b8d6788d8ea/archive/vibeos-archive-keyring.gpg -o archive.gpg
-echo '0fac990ea794833aa194bb0e966d2303e55cbf60882548276da7c9ca9af1ecae  archive.gpg' | sha256sum -c -
-{
-  echo 'Types: deb'
-  echo 'URIs: https://vibeos.top/apt'
-  echo 'Suites: forky'
-  echo 'Components: main system'
-  echo 'Signed-By:'
-  gpg --enarmor <archive.gpg | sed -e 's/PGP ARMORED FILE/PGP PUBLIC KEY BLOCK/g' -e '/^Comment:/d' -e 's/^$/./' -e 's/^/ /'
-} >mkosi.pkgmngr/etc/apt/sources.list.d/vibeos.sources
+cp "$mobile/profile" mkosi.conf
+mkdir -p mkosi.pkgmngr/etc/apt/preferences.d
+# The BengalOS build of systemd-container includes updatectl and sysupdated.
+# Keep the entire systemd family on a consistent version.
+cat >mkosi.pkgmngr/etc/apt/preferences.d/tuxphone <<'PIN'
+Package: *
+Pin: origin "deb.phosh.mobi"
+Pin-Priority: 990
+PIN
 mkdir -p mkosi.postinst.d
-cat >mkosi.postinst.d/095-session.chroot <<'SESSION'
-#!/bin/sh
-set -eu
-test -s /usr/share/wayland-sessions/vibeos.desktop
-for entry in /usr/share/wayland-sessions/vibeos.desktop /usr/share/gnome-session/sessions/vibeos.session; do
-  if test -f "$entry"; then sed -i -E "s/^Name(\\[[^]]+\\])?=VibeOS$/Name\\1=TuxOS/" "$entry"; fi
-done
-test -x /usr/bin/tuxos-store
-test ! -e /usr/bin/vibeos-software
-test ! -e /usr/bin/vibeos-installer
-test -x /usr/bin/waydroid
-while read -r pkg expected; do
-  actual=$(dpkg-query -W -f='${Version}' "$pkg")
-  echo "$pkg upstream=$expected installed=$actual"
-  test "$actual" = "$expected" || exit 1
-done </usr/share/tuxphone/upstream.txt
-test -s /usr/share/applications/Waydroid.desktop
-mkdir -p /etc/gdm3
-printf '[daemon]\nDefaultSession=vibeos.desktop\n' >/etc/gdm3/daemon.conf
-systemctl enable gdm3.service
-SESSION
-chmod +x mkosi.postinst.d/095-session.chroot
-printf "\nL? /etc/gdm3\nL? /etc/X11/default-display-manager\n" >>../image-immutable/mkosi.extra/usr/lib/tmpfiles.d/bengalos-etc.conf
+install -Dm755 "$mobile/install.chroot" mkosi.postinst.d/095-session.chroot
 share=mkosi.extra/usr/share/tuxphone
-units=mkosi.extra/usr/lib/systemd/user
-mkdir -p "$share" "$units/graphical-session.target.wants"
-"$project/tools/upstream.sh" archive.gpg >"$share/upstream.txt"
-cat "$share/upstream.txt"
+lib=mkosi.extra/usr/lib
+units=$lib/systemd/user
+mkdir -p "$share" "$units/graphical-session.target.wants" "$lib/tuxphone" "$lib/systemd/system"
+install -m644 "$mobile"/{account.py,welcome.py,Welcome.qml,solar-system.jpg,CREDITS} "$lib/tuxphone/"
+install -m755 "$mobile/session" "$lib/tuxphone/"
+install -m644 "$mobile"/tuxphone-account* "$lib/systemd/system/"
+install -Dm644 "$mobile/greetd.toml" mkosi.extra/etc/greetd/config.toml
+install -Dm644 "$mobile/kwinrc" mkosi.extra/etc/xdg/kwinrc
+install -Dm644 "$mobile/flatpak.rules" mkosi.extra/usr/share/polkit-1/rules.d/00-tuxphone-flatpak.rules
+mkdir -p "$lib/systemd/system-preset" "$lib/systemd/system/graphical.target.wants" "$lib/systemd/system/sockets.target.wants"
+printf 'enable greetd.service\nenable systemd-homed.service\ndisable ssh.service\ndisable ssh.socket\n' > "$lib/systemd/system-preset/01-tuxphone.preset"
+ln -s ../greetd.service "$lib/systemd/system/graphical.target.wants/greetd.service"
+ln -s ../tuxphone-account.socket "$lib/systemd/system/sockets.target.wants/"
+ln -s /dev/null "$lib/systemd/system/packagekit.service"
 curl -fsSL --retry 3 https://dl.flathub.org/repo/flathub.flatpakrepo -o "$share/flathub.flatpakrepo"
 echo "3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a  $share/flathub.flatpakrepo" | sha256sum -c -
 cat >"$units/tuxphone-flathub.service" <<'UNIT'
@@ -108,15 +85,3 @@ ExecStart=/usr/bin/mkdir -p %h/.local/state/tuxphone
 ExecStart=/usr/bin/touch %h/.local/state/tuxphone/flathub-ready
 UNIT
 ln -s ../tuxphone-flathub.service "$units/graphical-session.target.wants/"
-mkdir -p mkosi.pkgmngr/etc/apt/preferences.d
-cat >mkosi.pkgmngr/etc/apt/preferences.d/tuxos-store <<'PIN'
-Package: vibeos-software vibeos-installer gnome-software
-Pin: version *
-Pin-Priority: -1
-PIN
-src=$project/store
-install -Dm755 "$src/software.py" mkosi.extra/usr/bin/tuxos-store
-install -Dm644 "$src/software.css" "$share/software.css"
-install -Dm644 "$src/vibeos.Software.desktop.in" mkosi.extra/usr/share/applications/org.tuxphone.Store.desktop
-install -Dm644 "$src/vibeos.Software.svg" mkosi.extra/usr/share/icons/hicolor/scalable/apps/org.tuxphone.Store.svg
-install -Dm644 "$src/LICENSE.upstream" mkosi.extra/usr/share/doc/tuxos-store/copyright

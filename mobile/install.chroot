@@ -1,0 +1,29 @@
+#!/bin/bash
+set -eu
+for file in /usr/bin/{updatectl,plasma-discover,plasma-keyboard,startplasmamobile,cage,mkpasswd} \
+            /usr/lib/systemd/systemd-sysupdated /usr/lib/aarch64-linux-gnu/libexec/plasma-dbus-run-session-if-needed; do
+  test -x "$file" || { echo "Missing $file" >&2; exit 1; }
+done
+test -f /usr/share/wayland-sessions/plasma-mobile.desktop
+test -f /usr/share/applications/org.kde.plasma.keyboard.desktop
+grep -q 'pam_systemd_home.so' /etc/pam.d/common-auth
+# Only the phone session can be launched by our greeter.
+find /usr/share/wayland-sessions -name '*.desktop' ! -name plasma-mobile.desktop -delete
+if test -d /usr/share/xsessions; then find /usr/share/xsessions -name '*.desktop' -delete; fi
+systemctl enable greetd.service systemd-homed.service tuxphone-account.socket
+# Debian Discover depends on PackageKit. Drop native and third-party backends
+# from this image and keep only Discover's Flatpak plugin and its notifier.
+plugins=/usr/lib/aarch64-linux-gnu/qt6/plugins
+test -s "$plugins/discover/flatpak-backend.so"
+find "$plugins/discover" -name '*.so' ! -name flatpak-backend.so -delete
+find "$plugins/discover-notifier" -name '*.so' ! -iname '*flatpak*' -delete
+systemctl disable ssh.service ssh.socket || true
+mkdir -p /etc/ssh/sshd_config.d
+printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' >/etc/ssh/sshd_config.d/00-tuxphone.conf
+# Only initialise the wallpaper on creation of a new Plasma Mobile desktop.
+layout=/usr/share/plasma/shells/org.kde.plasma.mobileshell/contents/layout.js
+grep -Fq 'desktopsArray[j].wallpaperPlugin' "$layout"
+sed -i '/desktopsArray\[j\].wallpaperPlugin =/a\    desktopsArray[j].currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];\n    desktopsArray[j].writeConfig("Image", "file:///usr/lib/tuxphone/solar-system.jpg");' "$layout"
+dpkg-query -W plasma-mobile plasma-keyboard plasma-discover plasma-discover-backend-flatpak \
+    systemd-container systemd-homed greetd waydroid > /usr/share/tuxphone/upstream.txt
+cat /usr/share/tuxphone/upstream.txt

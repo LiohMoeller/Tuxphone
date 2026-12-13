@@ -13,17 +13,21 @@ set -e
 . /usr/lib/os-release
 test "$ID" = tuxphone
 test "$VARIANT_ID" = qemu
-test -x /usr/bin/vibeos-launcher
-test -s /usr/share/wayland-sessions/vibeos.desktop
-test -x /usr/bin/tuxos-store
+test -x /usr/bin/startplasmamobile
+test -s /usr/share/wayland-sessions/plasma-mobile.desktop
+test -x /usr/bin/plasma-keyboard
+test -x /usr/bin/plasma-discover
+test -x /usr/bin/updatectl
+test -S /run/tuxphone-account
+test -f /usr/lib/tuxphone/Welcome.qml
 test -s /usr/lib/udev/hwdb.bin || exit 13
 mountpoint -q /home || exit 14
 probe=$(mktemp /home/.tuxphone-check.XXXXXX) || exit 14
 rm -f "$probe"
 if systemctl is-active --quiet emergency.target; then exit 15; fi
 test -c /dev/dri/card0 || test -c /dev/dri/card1 || exit 10
-systemctl is-active --quiet gdm.service || exit 11
-pgrep -x gnome-shell >/dev/null || exit 12
+systemctl is-active --quiet greetd.service || exit 11
+pgrep -f "^/usr/bin/python3 -I /usr/lib/tuxphone/welcome.py" >/dev/null || exit 12
 """
 
 
@@ -79,11 +83,11 @@ def ready(path, diagnose=False):
                     if diagnose:
                         report(stream, """
                         systemctl --no-pager --failed
-                        systemctl --no-pager status gdm.service home.mount
-                        journalctl -b -u gdm.service -n 25 --no-pager
-                        journalctl -b _COMM=gnome-shell -n 15 --no-pager
+                        systemctl --no-pager status greetd.service home.mount
+                        journalctl -b -u greetd.service -n 25 --no-pager
+                        journalctl -b _COMM=cage -n 15 --no-pager
                         """)
-                    reason = {10: "DRM device", 11: "GDM service", 12: "GNOME Shell",
+                    reason = {10: "DRM device", 11: "greetd", 12: "Qt greeter process",
                               14: "writable /home mount"}
                     print("Waiting for", reason.get(code, "Tuxphone session files"), flush=True)
                     return False
@@ -105,7 +109,7 @@ def main():
                 try:
                     diagnose = time.monotonic() > diagnose_at
                     if ready(path, diagnose):
-                        print("Tuxphone QEMU: writable /home, DRM, GDM and GNOME Shell confirmed.")
+                        print("Tuxphone QEMU: writable /home, DRM, greetd and Qt greeter process confirmed.")
                         return
                     if diagnose:
                         diagnose_at = time.monotonic() + 300

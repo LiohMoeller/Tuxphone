@@ -1,0 +1,6 @@
+[terminal]
+vt = 7
+
+[default_session]
+user = "_greetd"
+command = "env QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software QT_QUICK_CONTROLS_STYLE=Basic cage -- /usr/bin/python3 -I /usr/lib/tuxphone/welcome.py"

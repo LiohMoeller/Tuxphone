@@ -1,0 +1,13 @@
+[Unit]
+Description=Tuxphone first account provisioning
+RequiresMountsFor=/home /var/lib
+
+[Socket]
+ListenStream=/run/tuxphone-account
+SocketUser=_greetd
+SocketMode=0600
+Accept=yes
+MaxConnections=1
+
+[Install]
+WantedBy=sockets.target

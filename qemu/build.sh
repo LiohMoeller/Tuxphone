@@ -8,11 +8,20 @@ out=$PWD/out/qemu
 mkdir -p "$out"
 install -Dm644 qemu/mkosi.conf work/base/mkosi.conf.d/mkosi.profiles/device-qemu/mkosi.conf
 install -m644 qemu/start.sh "$out/start.sh"
-cp work/base/mkosi.conf.d/mkosi.profiles/tuxphone/mkosi.extra/usr/share/tuxphone/upstream.txt "$out/"
 cd work/base
 version=$(date -u +%Y%m%d%H%M%S)
 ./bengalos-builder.py --version "$version" preview
 mkosi -C preview --hostname tuxphone --profile image-immutable,device-qemu,tuxphone build
+python3 - "$out/upstream.txt" <<'PYTHON'
+import json, glob, sys
+paths = glob.glob('preview/mkosi.output/*.manifest')
+with open(sys.argv[1], 'w') as out:
+    if paths:
+        for pkg in json.load(open(paths[0]))['packages']:
+            print(pkg['name'], pkg['version'], file=out)
+    else:
+        print(open('../../mobile/profile').read(), file=out)
+PYTHON
 raw="$PWD/preview/mkosi.output/Tuxphone_${version}.raw"
 test -s "$raw"
 cd "$out"
