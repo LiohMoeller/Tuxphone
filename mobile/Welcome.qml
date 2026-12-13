@@ -61,7 +61,7 @@ Window {
             step--
             previous = ""
             value = step === 0 ? realName : step === 1 ? user : ""
-        } else if (fullNameStep && (k === " " || /^[a-zA-Z'-]$/.test(k)) && value.length < 80) value += k
+        } else if (fullNameStep && (k === " " || /^[a-zA-ZäöüÄÖÜßéèàç'-]$/.test(k)) && value.length < 80) value += k
         else if (usernameStep && /^[a-z0-9]$/.test(k) && value.length < 24) value += k
         else if (pinStep && /^[0-9]$/.test(k) && value.length < 16) value += k
     }
@@ -167,7 +167,7 @@ Window {
         Column {
             y: 338*u; width: parent.width; spacing: 7*u; visible: !busy
             Repeater {
-                model: naming ? ["qwertyuiop", "asdfghjkl", "zxcvbnm⌫", "␣↵"] :
+                model: naming ? ["qwertyuiop", "asdfghjkl", "zxcvbnm⌫", "äöüß", "␣↵"] :
                                 ["123","456","789","⌫0↵"]
                 delegate: Row {
                     id: keys
@@ -179,7 +179,7 @@ Window {
                         delegate: Rectangle {
                             required property string modelData
                             readonly property bool next: modelData === "↵"
-                            width: (naming ? (next ? 56 : modelData === "␣" ? 230 : 31) : 96)*u
+                            width: (naming ? (next ? 56 : modelData === "␣" ? 230 : modelData.length > 1 ? 42 : 31) : 96)*u
                             height: (naming ? 48 : 60)*u; radius: (naming ? 8 : 19)*u
                             color: touch.pressed ? "#6f94c4" : next ? "#a7d6ff" : "#ec28344e"
                             opacity: next && !valid ? 0.45 : 1
