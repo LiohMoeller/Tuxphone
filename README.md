@@ -76,6 +76,8 @@ Die VM kann den Start und die Anmeldung testen. Mobilfunk, Kamera, Sensoren und 
 
 ## Tuxphone auf dem OnePlus 6 installieren
 
+Für einen Hardwaretest müssen der OnePlus-6-Build und der QEMU-Anmeldetest für denselben Commit aus `plasma-mobile` erfolgreich sein. QEMU prüft den Start und die Anmeldung. Mobilfunk, Kamera, Haptik und Touchscreen werden auf dem Telefon geprüft. Der erste Hardwaretest steht aus.
+
 > [!CAUTION]
 > **Du flashst auf eigene Gefahr.** Dabei werden das bisherige System und alle Daten auf deinem Smartphone gelöscht. Sichere deine Daten vorher auf einem anderen Gerät. Ein falscher Bootloader oder ein abgebrochener Flash-Vorgang kann dazu führen, dass dein Telefon nicht mehr startet.
 
@@ -83,7 +85,7 @@ Diese Anleitung gilt ausschliesslich für das **OnePlus 6 (enchilada)**. Das One
 
 ### 1. Computer vorbereiten
 
-Du brauchst einen entsperrten Bootloader, ein geladenes Smartphone und ein zuverlässiges USB-Datenkabel. Auf einem Computer mit Debian oder Ubuntu öffnest du ein Terminal und führst diese Befehle aus.
+Du brauchst einen entsperrten Bootloader, ein geladenes Smartphone und ein zuverlässiges USB-Datenkabel. Sichere deine persönlichen Dateien ausserhalb des Telefons und prüfe, ob du sie dort öffnen kannst. Halte vorab ein Wiederherstellungsimage samt Anleitung für dein OnePlus 6 bereit. Die Wiederherstellung von Android kann das Zurückspielen der ursprünglichen Boot- und DTBO-Images sowie das Formatieren von `userdata` erfordern. Der zweite Slot verwendet dieselbe Datenpartition. Ein Slotwechsel stellt die Daten daher nicht wieder her. Auf einem Computer mit Debian oder Ubuntu öffnest du ein Terminal und führst diese Befehle aus.
 
 ```sh
 sudo apt install fastboot unzip xz-utils
@@ -117,32 +119,39 @@ Schalte das OnePlus 6 aus. Halte die Lauter-Taste und die Einschalttaste gleichz
 
 ```sh
 fastboot devices
+fastboot getvar product
 fastboot getvar unlocked
+fastboot getvar is-userspace
 fastboot getvar current-slot
+fastboot getvar has-slot:boot
+fastboot getvar has-slot:dtbo
+fastboot getvar partition-size:userdata
+fastboot getvar max-download-size
 ```
 
-Prüfe, dass genau ein Gerät angezeigt wird, der Bootloader entsperrt ist und als aktiver Slot `a` oder `b` erscheint. Bei unklarer Ausgabe bitte hier aufhören.
+Prüfe am Gerät, dass genau ein OnePlus 6 (enchilada) verbunden ist. Der Bootloader muss entsperrt sein. Verwende den Fastboot-Modus des Bootloaders. Bei `is-userspace: yes` bist du in Fastbootd. Prüfe, dass `boot` und `dtbo` für beide Slots vorhanden sind. Prüfe den aktiven Slot `a` oder `b`, die Grösse von `userdata` gegen die im Buildprotokoll angegebene expandierte Imagegrösse und das angegebene Downloadlimit gegen die Fastboot-Blockgrösse. Halte bei unklarer Ausgabe an.
 
 ### 4. U-Boot und Tuxphone flashen
 
-**Ab hier wird dein Smartphone überschrieben.** Führe nur den Befehl für deinen aktiven Slot aus. Warte nach jedem Schritt auf `OKAY`. Brich bei einem Fehler ab.
+**Ab hier wird dein Smartphone überschrieben.** Bestätige vorab ausdrücklich, dass du den geprüften Build auf diesem Gerät installieren und die Daten löschen möchtest. Führe nur den Befehl für deinen aktiven Slot aus. Warte nach jedem Schritt auf `OKAY`. Brich bei einem Fehler ab.
 
 Für Slot **a** gilt
 
 ```sh
 fastboot flash boot_a u-boot-oneplus-enchilada.img
+fastboot erase dtbo_a
 ```
 
 Für Slot **b** gilt
 
 ```sh
 fastboot flash boot_b u-boot-oneplus-enchilada.img
+fastboot erase dtbo_b
 ```
 
 Anschliessend führst du für beide Varianten dieselben Schritte aus. Lass das Kabel während der Übertragung angeschlossen.
 
 ```sh
-fastboot erase dtbo
 fastboot -S 100M flash userdata Tuxphone_*.img
 fastboot reboot
 ```

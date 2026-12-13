@@ -19,6 +19,7 @@ test -x /usr/bin/plasma-keyboard
 test -x /usr/bin/plasma-discover
 test -x /usr/bin/updatectl
 test -S /run/tuxphone-account
+test "$(systemctl is-enabled plasma-mobile.service)" = masked || exit 16
 test -f /usr/lib/tuxphone/Welcome.qml
 test -s /usr/lib/udev/hwdb.bin || exit 13
 mountpoint -q /home || exit 14
@@ -78,17 +79,19 @@ def ready(path, diagnose=False):
                         findmnt -n -o SOURCE,FSTYPE,TARGET /home
                         """)
                         return True
-                    if code in (13, 15):
+                    if code in (13, 15, 16):
                         raise SystemExit({13: "Missing prebuilt hardware database",
-                                          15: "Guest entered emergency mode"}[code])
+                                          15: "Guest entered emergency mode",
+                                          16: "Direct Plasma login service is not masked"}[code])
                     if diagnose:
                         report(stream, """
                         systemctl --no-pager --failed
-                        systemctl --no-pager status greetd.service home.mount
+                        systemctl --no-pager status greetd.service home.mount plasma-mobile.service
                         journalctl -b -u greetd.service -n 25 --no-pager
                         tail -n 60 /var/lib/greetd/greeter.log
                         journalctl -b --no-pager | grep -Ei "greeter|session-c[0-9]|kwin|greetd|signal|segfault|denied|killed process" | tail -40
                         ps -eo pid,ppid,sid,pgid,state,wchan,comm | grep -Ei 'greet|kwin|catatonit|python|welcome'
+                        cat /sys/class/tty/tty0/active
                         loginctl seat-status seat0 | head -12
                         test ! -e /dev/vcs7 || head -c 3500 /dev/vcs7
                         journalctl -b -u systemd-logind --no-pager -n 10
@@ -130,13 +133,20 @@ def check_plasma(path):
     script = """
     set -eu
     test "$(cat /var/lib/tuxphone/owner)" = tuxcheck || exit 20
-    mountpoint -q /home/tuxcheck || exit 21
+    source=$(findmnt -n -M /home/tuxcheck -o SOURCE) || exit 21
+    test "$(lsblk -dn -o TYPE "$source")" = crypt || exit 26
+    cryptsetup isLuks /home/tuxcheck.home || exit 26
+    runuser -u tuxcheck -- test -w /home/tuxcheck || exit 26
+    sid=$(loginctl show-seat seat0 -p ActiveSession --value)
+    test -n "$sid" || exit 27
+    test "$(loginctl show-session "$sid" -p Name --value)" = tuxcheck || exit 27
+    test "$(loginctl show-session "$sid" -p Type --value)" = wayland || exit 27
     pgrep -u tuxcheck -x kwin_wayland >/dev/null || exit 22
     pid=$(pgrep -u tuxcheck -x plasmashell | head -1)
     test -n "$pid" || exit 23
     tr '\\000' '\\n' <"/proc/$pid/environ" | grep -qx 'PLASMA_PLATFORM=phone:handset' || exit 24
-    grep -q 'plasma.keyboard.desktop' /home/tuxcheck/.config/plasma-mobile/kwinrc ||
-        grep -q 'plasma.keyboard.desktop' /home/tuxcheck/.config/kwinrc || exit 25
+    tr '\\000' '\\n' <"/proc/$pid/environ" | grep -qx 'PLASMA_DEFAULT_SHELL=org.kde.plasma.mobileshell' || exit 24
+    pgrep -u tuxcheck -fx '(/usr/bin/)?plasma-keyboard( .*)?' >/dev/null || exit 25
     """
     last = None
     deadline = time.monotonic() + 840
@@ -151,12 +161,13 @@ def check_plasma(path):
                     if result["exited"]:
                         code = result.get("exitcode")
                         if code == 0:
-                            print("Confirmed encrypted home mount, KWin, mobile plasmashell and keyboard configuration.")
+                            print("Confirmed writable LUKS home, active Wayland login, mobile plasmashell and Plasma Keyboard process.")
                             return
                         if last != code:
                             print("Waiting for", {20: "first account", 21: "home login",
                                   22: "KWin", 23: "Plasma", 24: "phone environment",
-                                  25: "keyboard configuration"}.get(code, code), flush=True)
+                                  25: "Plasma Keyboard", 26: "writable LUKS home",
+                                  27: "active Wayland login"}.get(code, code), flush=True)
                             last = code
                         break
                     time.sleep(2)

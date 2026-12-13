@@ -23,6 +23,12 @@ echo 'LXC present, Podman and Toolbx absent'
 # Only the phone session can be launched by our greeter.
 find /usr/share/wayland-sessions -name '*.desktop' ! -name plasma-mobile.desktop -delete
 if test -d /usr/share/xsessions; then find /usr/share/xsessions -name '*.desktop' -delete; fi
+# Debian also ships a direct Plasma login on tty7 for UID 1000.
+# greetd owns that VT and starts Plasma only after the homed PIN login.
+systemctl disable plasma-mobile.service
+systemctl mask plasma-mobile.service
+install -d /usr/lib/systemd/system-preset
+printf 'disable plasma-mobile.service\n' >/usr/lib/systemd/system-preset/00-tuxphone-session.preset
 systemctl enable greetd.service systemd-homed.service tuxphone-account.socket
 mkdir -p /usr/lib/systemd/system/{graphical,sockets}.target.wants /usr/lib/systemd/user/graphical-session.target.wants
 ln -sfn ../greetd.service /usr/lib/systemd/system/graphical.target.wants/greetd.service
