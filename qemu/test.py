@@ -28,7 +28,7 @@ if systemctl is-active --quiet emergency.target; then exit 15; fi
 test -c /dev/dri/card0 || test -c /dev/dri/card1 || exit 10
 systemctl is-active --quiet greetd.service || exit 11
 test -f "/run/user/$(id -u _greetd)/tuxphone-visible" || exit 12
-pgrep -x cage >/dev/null || exit 12
+pgrep -x kwin_wayland >/dev/null || exit 12
 """
 
 
@@ -86,12 +86,13 @@ def ready(path, diagnose=False):
                         systemctl --no-pager --failed
                         systemctl --no-pager status greetd.service home.mount
                         journalctl -b -u greetd.service -n 25 --no-pager
-                        tail -n 50 /var/lib/greetd/greeter.log
+                        tail -n 60 /var/lib/greetd/greeter.log
+                        journalctl -b -k --no-pager | grep -Ei "segfault|trap|fault|killed process" | tail -12
                         test ! -e /dev/vcs7 || head -c 3500 /dev/vcs7
                         journalctl -b -u systemd-logind --no-pager -n 10
                         loginctl list-sessions
                         ls -ld /var/lib/greetd /usr/lib/tuxphone/* /etc/greetd /dev/dri/*
-                        journalctl -b _UID="$(id -u _greetd)" --no-pager | grep -Ei "fail|error|unable|cage|python|xdg_runtime" | tail -25
+                        journalctl -b _UID="$(id -u _greetd)" --no-pager | grep -Ei "fail|error|unable|kwin|python|xdg_runtime" | tail -25
                         systemctl cat greetd.service
                         ps -u _greetd -o pid,stat,comm,args
                         ls -la /run/user/$(id -u _greetd)

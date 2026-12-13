@@ -23,7 +23,8 @@ Packages=
         libspa-0.2-bluetooth
         polkit-kde-agent-1
         greetd
-        cage
+        kwin-wayland
+        libgl1-mesa-dri
         dbus-user-session
         qt6-wayland
         python3-pyside6.qtquick

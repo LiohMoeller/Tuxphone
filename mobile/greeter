@@ -2,12 +2,19 @@
 set -eu
 export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 umask 077
-# greetd redirects its child output. Retain only the current launch diagnostics in the greeter directory.
-exec >/var/lib/greetd/greeter.log 2>&1
-export QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software QT_QUICK_CONTROLS_STYLE=Basic
-export WLR_RENDERER=pixman
-export XDG_SESSION_TYPE=wayland
+exec >>/var/lib/greetd/greeter.log 2>&1
+echo "Starting KWin pre-login session"
 : "${XDG_RUNTIME_DIR:?Missing PAM runtime directory}"
+: "${GREETD_SOCK:?Missing greetd socket}"
 rm -f "$XDG_RUNTIME_DIR/tuxphone-visible"
-echo 'Starting Qt welcome screen'
-exec /usr/bin/cage -- /usr/bin/python3 -I /usr/lib/tuxphone/welcome.py
+export XDG_SESSION_TYPE=wayland
+export QT_QUICK_BACKEND=software
+if grep -q '^VARIANT_ID=qemu$' /usr/lib/os-release; then
+    export LIBGL_ALWAYS_SOFTWARE=1 KWIN_COMPOSE=Q
+fi
+set +e
+/usr/bin/kwin_wayland --no-lockscreen --no-global-shortcuts --no-kactivities \
+    --exit-with-session=/usr/lib/tuxphone/run-welcome
+rc=$?
+echo "Pre-login KWin exited with code $rc"
+exit "$rc"
