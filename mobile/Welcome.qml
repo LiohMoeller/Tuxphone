@@ -16,7 +16,7 @@ Window {
     property string language: "de"
     readonly property bool fullNameStep: step === 0
     readonly property bool usernameStep: step === 1
-    readonly property bool pinStep: step === 2 || step === 3
+    readonly property bool pinStep: step === 2 || step === 3 || step === 4
     readonly property bool naming: fullNameStep || usernameStep
     readonly property bool valid: fullNameStep ? value.trim().length >= 2 && value.trim().length <= 80 : usernameStep ? /^[a-z][a-z0-9]{1,23}$/.test(value) : /^[0-9]{4,16}$/.test(value)
     function suggestUsername(name) {
@@ -70,7 +70,7 @@ Window {
         function onFinished(result, name) {
             if (result === "ok") { Qt.quit(); return }
             busy = false
-            if (name.length) { user = name; step = 3 }
+            if (name.length) { user = name; step = 4 }
             else step = 0
             error = result === "auth" ? translated("Anmeldung fehlgeschlagen.", "Sign-in failed.") :
                     result === "name" ? translated("Wähle einen anderen Namen.", "Choose a different username.") :
