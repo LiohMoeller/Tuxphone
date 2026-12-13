@@ -149,7 +149,7 @@ jobs:
         shell: bash
         run: |
           latest=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate \
-            --jq '[.[] | select(.draft == false) | .tag_name | select(test("^oneplus6-test-[0-9]+-[0-9]+$"))] | .[]' |
+            --jq '[.[] | select(.draft == false) | .tag_name | select(test("^oneplus6-preview-[0-9]+-[0-9]+$"))] | .[]' |
             cut -d- -f3 | sort -n | tail -n1)
           if [[ -n "$latest" ]] && (( latest >= GITHUB_RUN_NUMBER )); then
             exit 0
@@ -168,10 +168,10 @@ jobs:
           sha256sum "$image" > SHA256SUMS
           split -b 1900M -d -a 2 "$image" "$image.part-"
           printf '%s\n' "$image".part-* > parts.txt
-          tag="oneplus6-test-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
+          tag="oneplus6-preview-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
-            --title "Tuxphone OnePlus 6 test build $GITHUB_RUN_NUMBER" \
-            --notes "Plasma Mobile test build for OnePlus 6 (enchilada) and QEMU ARM64. The README has commands to download, verify and start either image."
+            --title "Tuxphone OnePlus 6 Preview $GITHUB_RUN_NUMBER" \
+            --notes "Plasma Mobile Preview für OnePlus 6 (enchilada) und QEMU ARM64. The README has commands to download, verify and start either image."
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" \
             ../tools/flash-oneplus6.sh "$image".part-* parts.txt SHA256SUMS \
             ../start-qemu.sh ../Tuxphone-qemu-arm64.tar.part-* \
