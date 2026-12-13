@@ -55,7 +55,7 @@ The VM can check boot and sign-in. Check cellular service, the camera, haptics a
 > [!IMPORTANT]
 > **Earlier builds up to and including `541bcb9` from 13 December 2026 can leave OnePlus 6 fastboot hanging because of long GPT partition names. Use a build that passes the «GPT labels are shorter than 25 UTF-16 code units» check.**
 
-Use a commit from `plasma-mobile` with both a successful OnePlus 6 build and a successful QEMU sign-in test. This guide is for the **OnePlus 6 (enchilada)** only. The OnePlus 6T requires its own U-Boot image.
+Use an approved workflow run with both the signed OnePlus 6 build and the QEMU sign-in and system update test passing. This guide is for the **OnePlus 6 (enchilada)** only. The OnePlus 6T requires its own U-Boot image.
 
 ### 1. Prepare your phone and computer
 
@@ -69,21 +69,23 @@ mkdir -p ~/Tuxphone
 cd ~/Tuxphone
 ```
 
+On RHEL 10, you can use `fastboot` from the [Android SDK Platform-Tools for Linux](https://developer.android.com/tools/releases/platform-tools).
+
 ### 2. Download and verify the two archives
 
 Start with an empty `~/Tuxphone` directory and keep the approved commit ID, exact image filename and SHA-256 at hand.
 
-- **System image**. Sign in to GitHub and open the approved [OnePlus 6 workflow run](https://github.com/LiohMoeller/Tuxphone/actions/workflows/plasma-test.yml). Download `Tuxphone-Plasma-sdm845-test.zip` under «Artifacts».
+- **System image**. Sign in to GitHub and open the approved [signed Plasma image workflow run](https://github.com/LiohMoeller/Tuxphone/actions/workflows/preview.yml). Download `Tuxphone-Plasma-sdm845-OTA-flash.zip` under «Artifacts».
 - **Bootloader**. Download the [pinned Tauchgang U-Boot archive for OnePlus 6](https://gitlab.nura.eco/tauchgang/u-boot/-/jobs/1616175/artifacts/download?file_type=archive) as `artifacts.zip`.
 
 ```sh
-unzip Tuxphone-Plasma-sdm845-test.zip
+unzip Tuxphone-Plasma-sdm845-OTA-flash.zip
 unzip -j artifacts.zip binaries/u-boot-oneplus-enchilada.img
 sha256sum -c SHA256SUMS
 echo '9ecf774f90c98c607ebe60a5b128f06ad09a22eb736c7976f09cf4ac797b8ae3  u-boot-oneplus-enchilada.img' | sha256sum -c -
 ```
 
-Continue when every checksum reports `OK` and the exact compressed image filename and SHA-256 match the «Verify test image and hashes» workflow step. To validate the Android Sparse image and its GPT, replace the example filename with that build's exact name. This check needs additional disk space for the expanded image.
+Continue once every checksum reports `OK` and the compressed image filename and SHA-256 match the approved build. The «phone» job log shows the GPT checks. To validate the Android Sparse image and its GPT, replace the example filename with that build's exact name. This check needs additional disk space for the expanded image.
 
 ```sh
 image=Tuxphone_YYYYMMDDHHMMSS.img
@@ -108,12 +110,11 @@ fastboot getvar unlocked
 fastboot getvar is-userspace
 fastboot getvar current-slot
 fastboot getvar has-slot:boot
-fastboot getvar has-slot:dtbo
 fastboot getvar partition-size:userdata
 fastboot getvar max-download-size
 ```
 
-Check that exactly one OnePlus 6 (enchilada) is connected, the bootloader is unlocked, and `boot` and `dtbo` are slotted. The active slot must be `a` or `b`. Use bootloader Fastboot. If `is-userspace` reports `yes`, you are in Fastbootd. Check that `userdata` can hold the expanded image size shown in the workflow log and that Fastboot's download limit supports 100 MiB chunks. Stop if the results are unclear.
+Check that exactly one OnePlus 6 (enchilada) is connected and the bootloader is unlocked. The active slot must be `a` or `b`. Use bootloader Fastboot. If `is-userspace` reports `yes`, you are in Fastbootd. Some OnePlus bootloaders report «Variable Not found» for this variable. Confirm the mode on the phone's screen. Check that `userdata` can hold the expanded image size shown in the workflow log and that Fastboot's download limit supports 100 MiB chunks. Stop if the results are unclear.
 
 ### 4. Flash after confirming the data wipe
 
@@ -123,19 +124,18 @@ For slot **a**:
 
 ```sh
 fastboot flash boot_a u-boot-oneplus-enchilada.img
-fastboot erase dtbo_a
 ```
 
 For slot **b**:
 
 ```sh
 fastboot flash boot_b u-boot-oneplus-enchilada.img
-fastboot erase dtbo_b
 ```
 
 For either slot, keep the cable connected and run:
 
 ```sh
+fastboot erase dtbo
 fastboot -S 100M flash userdata "$image"
 fastboot reboot
 ```

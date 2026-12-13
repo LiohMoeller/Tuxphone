@@ -81,7 +81,7 @@ Die VM kann den Start und die Anmeldung testen. Mobilfunk, Kamera, Sensoren und 
 > [!IMPORTANT]
 > **Frühere Builds bis einschliesslich `541bcb9` vom 13. Dezember 2026 können Fastboot auf dem OnePlus 6 durch zu lange GPT-Partitionsnamen blockieren. Verwende erst einen Build mit der Prüfung «GPT labels are shorter than 25 UTF-16 code units».**
 
-Für einen Hardwaretest müssen der OnePlus-6-Build und der QEMU-Anmeldetest für denselben Commit aus `plasma-mobile` erfolgreich sein. QEMU prüft den Start und die Anmeldung. Mobilfunk, Kamera, Haptik und Touchscreen werden auf dem Telefon geprüft. Der erste Hardwaretest steht aus.
+Für einen Hardwaretest müssen der signierte OnePlus-6-Build und der QEMU-Test mit Anmeldung und Systemupdate im selben Workflow-Lauf erfolgreich sein. Mobilfunk, Kamera, Haptik und Touchscreen werden auf dem Telefon geprüft. Der erste Hardwaretest steht aus.
 
 > [!CAUTION]
 > **Du flashst auf eigene Gefahr.** Dabei werden das bisherige System und alle Daten auf deinem Smartphone gelöscht. Sichere deine Daten vorher auf einem anderen Gerät. Ein falscher Bootloader oder ein abgebrochener Flash-Vorgang kann dazu führen, dass dein Telefon nicht mehr startet.
@@ -98,21 +98,23 @@ mkdir -p ~/Tuxphone
 cd ~/Tuxphone
 ```
 
+Unter RHEL 10 kannst du das `fastboot` aus den [Android SDK Platform-Tools für Linux](https://developer.android.com/tools/releases/platform-tools) verwenden.
+
 ### 2. Dateien herunterladen und prüfen
 
 Speichere beide ZIP-Dateien im leeren Ordner `~/Tuxphone`. Halte die Commit-ID, den genauen Dateinamen und die SHA-256 des freigegebenen Systemimages bereit.
 
-- **Systemimage** – Öffne nach der Freigabe den angegebenen Lauf in [GitHub Actions](https://github.com/LiohMoeller/Tuxphone/actions/workflows/plasma-test.yml). Melde dich bei GitHub an und lade unter «Artifacts» die Datei `Tuxphone-Plasma-sdm845-test.zip` herunter. Ein grüner Haken allein ist keine Freigabe.
+- **Systemimage** – Öffne nach der Freigabe den angegebenen [Lauf für signierte Plasma-Images](https://github.com/LiohMoeller/Tuxphone/actions/workflows/preview.yml). Melde dich bei GitHub an und lade unter «Artifacts» die Datei `Tuxphone-Plasma-sdm845-OTA-flash.zip` herunter.
 - **Bootloader** – Lade [U-Boot für das OnePlus 6](https://gitlab.nura.eco/tauchgang/u-boot/-/jobs/1616175/artifacts/download?file_type=archive) herunter und speichere das Archiv als `artifacts.zip`.
 
 ```sh
-unzip Tuxphone-Plasma-sdm845-test.zip
+unzip Tuxphone-Plasma-sdm845-OTA-flash.zip
 unzip -j artifacts.zip binaries/u-boot-oneplus-enchilada.img
 sha256sum -c SHA256SUMS
 echo '9ecf774f90c98c607ebe60a5b128f06ad09a22eb736c7976f09cf4ac797b8ae3  u-boot-oneplus-enchilada.img' | sha256sum -c -
 ```
 
-Die Prüfsummen im ZIP erkennen Übertragungsfehler. Prüfe zusätzlich die Herkunft des Archivs. Fahre nur fort, wenn **alle Dateien mit `OK` bestätigt** wurden und der konkrete Build für deinen Test freigegeben ist. Vergleiche auch die SHA-256 und den Dateinamen des komprimierten Images mit dem Eintrag im Schritt «Verify test image and hashes».
+Fahre erst fort, wenn **alle Dateien mit `OK` bestätigt** wurden und die SHA-256 und der Dateiname des komprimierten Images mit dem freigegebenen Build übereinstimmen. Die GPT-Prüfung findest du im Buildprotokoll des Jobs «phone».
 
 Prüfe das Android-Sparse-Format und die darin enthaltene GPT. Ersetze den Beispielnamen durch den exakten Namen aus dem Build. Für diese Prüfung brauchst du zusätzlich Platz für das expandierte Image.
 
@@ -139,12 +141,11 @@ fastboot getvar unlocked
 fastboot getvar is-userspace
 fastboot getvar current-slot
 fastboot getvar has-slot:boot
-fastboot getvar has-slot:dtbo
 fastboot getvar partition-size:userdata
 fastboot getvar max-download-size
 ```
 
-Prüfe am Gerät, dass genau ein OnePlus 6 (enchilada) verbunden ist. Der Bootloader muss entsperrt sein. Verwende den Fastboot-Modus des Bootloaders. Bei `is-userspace: yes` bist du in Fastbootd. Prüfe, dass `boot` und `dtbo` für beide Slots vorhanden sind. Prüfe den aktiven Slot `a` oder `b`, die Grösse von `userdata` gegen die im Buildprotokoll angegebene expandierte Imagegrösse und das angegebene Downloadlimit gegen die Fastboot-Blockgrösse. Halte bei unklarer Ausgabe an.
+Prüfe am Gerät, dass genau ein OnePlus 6 (enchilada) verbunden ist. Der Bootloader muss entsperrt sein. Verwende den Fastboot-Modus des Bootloaders. Bei `is-userspace: yes` bist du in Fastbootd. Manche OnePlus-Bootloader liefern für `is-userspace` «Variable Not found». Entscheidend ist die Fastboot-Anzeige direkt am Telefon. Prüfe den aktiven Slot `a` oder `b`, die Grösse von `userdata` gegen die im Buildprotokoll angegebene expandierte Imagegrösse und das angegebene Downloadlimit gegen die Fastboot-Blockgrösse. Halte bei unklarer Ausgabe an.
 
 ### 4. U-Boot und Tuxphone flashen
 
@@ -154,19 +155,18 @@ Für Slot **a** gilt
 
 ```sh
 fastboot flash boot_a u-boot-oneplus-enchilada.img
-fastboot erase dtbo_a
 ```
 
 Für Slot **b** gilt
 
 ```sh
 fastboot flash boot_b u-boot-oneplus-enchilada.img
-fastboot erase dtbo_b
 ```
 
 Anschliessend führst du für beide Varianten dieselben Schritte aus. Lass das Kabel während der Übertragung angeschlossen.
 
 ```sh
+fastboot erase dtbo
 fastboot -S 100M flash userdata "$image"
 fastboot reboot
 ```

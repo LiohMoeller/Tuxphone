@@ -382,7 +382,8 @@ def ota_update(path, pin, vm):
         sock.connect(path)
         with sock.makefile("rwb") as agent:
             stage = r'''
-                set -eu
+                exec >/dev/ttyAMA0 2>&1
+                set -eux
                 . /usr/lib/os-release
                 test "$VERSION_ID" = "$1"
                 setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups sh -ec '
@@ -405,23 +406,30 @@ for i in range(30):
         time.sleep(1)
 else:
     raise SystemExit("Local OTA feed did not start")'
-                /usr/lib/systemd/systemd-sysupdate --no-pager update
+                SYSTEMD_LOG_LEVEL=debug SYSTEMD_COLORS=false SYSTEMD_URLIFY=false \
+                    /usr/lib/systemd/systemd-sysupdate --no-pager update
                 bootctl list --no-pager
             '''
-            pid = call(agent, "guest-exec", path="/bin/sh", arg=["-c", stage, "ota", old_version],
-                       **{"capture-output": True})["pid"]
+            print(f"Installing signed OTA {old_version} -> {new_version}.", flush=True)
+            pid = call(agent, "guest-exec", path="/bin/sh", arg=["-c", stage, "ota", old_version])["pid"]
 
             def installed():
                 result = call(agent, "guest-exec-status", pid=pid)
                 if not result["exited"]:
                     return False
-                for key in ("out-data", "err-data"):
-                    print(base64.b64decode(result.get(key, "")).decode(errors="replace"), flush=True)
                 if result.get("exitcode") != 0:
                     raise SystemExit("Failed to stage a signed OTA update")
                 return True
 
-            wait_for(installed, "Timed out installing the signed OTA update", duration=1200)
+            try:
+                wait_for(installed, "Timed out installing the signed OTA update", duration=1200)
+            except SystemExit:
+                report(agent, """
+                    journalctl -u tuxphone-test-feed --no-pager -n 30
+                    lsblk -o NAME,PARTLABEL,TYPE,SIZE,MOUNTPOINTS
+                    ps -eo pid,ppid,state,wchan:24,etime,args | grep -E 'sysupdate|systemd-pull|http.server'
+                """)
+                raise
             call(agent, "guest-exec", path="/usr/bin/systemctl", arg=["reboot", "--no-block"])
 
     time.sleep(30)
