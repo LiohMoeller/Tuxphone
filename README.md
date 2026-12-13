@@ -2,7 +2,7 @@
 
 Deutsch · [English](README.en.md)
 
-Tuxphone kombiniert **KDE Plasma Mobile** mit einem unveränderlichen Debian Sid und den [Geräteprofilen von BengalOS](https://salsa.debian.org/BengalOS-team/bengalos-recipes/-/tree/98c9f9480a964c3e04e8d311a8a1222966c9ad61/docs/devices). Die Telefon- und Systempakete aus dem BengalOS-Archiv ergänzen Debian. Tuxphone setzt auf die native Plasma-Mobile-Oberfläche mit Wayland, eine Bedienung per Touchscreen und Apps im Benutzerkonto.
+Tuxphone kombiniert **KDE Plasma Mobile** mit einem unveränderlichen Debian Sid und den [Geräteprofilen von BengalOS](https://salsa.debian.org/BengalOS-team/bengalos-recipes/-/tree/98c9f9480a964c3e04e8d311a8a1222966c9ad61/docs/devices). Die Telefon- und Systempakete aus dem BengalOS-Archiv ergänzen Debian. Die native Plasma-Mobile-Oberfläche läuft unter Wayland und ist für Touchscreens ausgelegt. Zusätzliche Apps installierst du über Discover als Flatpaks in deinem Benutzerkonto. Dein persönliches Verzeichnis ist mit LUKS2 verschlüsselt.
 
 > [!WARNING]
 > **Plasma Mobile im Test.** Das erste Zielgerät ist das OnePlus 6 (enchilada). Prüfe vor dem Flashen den freigegebenen Build und sichere deine Daten. Telefonie, Kamera und der Start auf dem Gerät werden im Hardwaretest geprüft.
