@@ -42,7 +42,7 @@ def create(user, pin, language=None, real_name=None):
     if not hashed.startswith('$y$'):
         return 'failed'
     record = {'userName': user, 'realName': real_name, 'storage': 'luks', 'fileSystemType': 'ext4',
-              'memberOf': ['sudo', 'netdev', 'dialout'], 'enforcePasswordPolicy': False,
+              'memberOf': ['netdev', 'dialout'], 'enforcePasswordPolicy': False,
               'privileged': {'hashedPassword': [hashed]}, 'secret': {'password': [pin]}}
     if language is not None:
         record['preferredLanguage'] = LOCALES[language]
