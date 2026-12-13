@@ -52,10 +52,7 @@ The VM can check boot and sign-in. Check cellular service, the camera, haptics a
 
 ## Install Tuxphone on a OnePlus 6
 
-> [!IMPORTANT]
-> **Earlier builds up to and including `541bcb9` from 13 December 2026 can leave OnePlus 6 fastboot hanging because of long GPT partition names. Use a build that passes the «GPT labels are shorter than 25 UTF-16 code units» check.**
-
-Use an approved workflow run with both the signed OnePlus 6 build and the QEMU sign-in and system update test passing. This guide is for the **OnePlus 6 (enchilada)** only. The OnePlus 6T requires its own U-Boot image.
+This guide is for the **OnePlus 6 (enchilada)** only. The OnePlus 6T requires its own U-Boot image.
 
 ### 1. Prepare your phone and computer
 
