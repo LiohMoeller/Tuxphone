@@ -32,6 +32,10 @@ with open(sys.argv[1], 'w') as out:
         print(open('../../mobile/profile').read(), file=out)
 PYTHON
 cd preview/mkosi.output
+# The SDM845 bootloader reads a GPT with 4096-byte sectors inside userdata.
+if [[ "$soc" = sdm845 ]]; then
+  sfdisk --sector-size 4096 --verify "Tuxphone_$version.raw"
+fi
 for suffix in img usr.raw usr-verity.raw usr-verity-sig.raw efi; do
   file=Tuxphone_$version.$suffix
   test -s "$file" || { echo "Missing $file" >&2; ls -lh; exit 1; }

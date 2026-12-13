@@ -183,10 +183,17 @@ def check_plasma(path):
     script = """
     set -eu
     test "$(cat /var/lib/tuxphone/owner)" = tuxcheck || exit 20
-    source=$(findmnt -n -M /home/tuxcheck -o SOURCE) || exit 21
-    test "$(lsblk -dn -o TYPE "$source")" = crypt || exit 26
-    cryptsetup isLuks /home/tuxcheck.home || exit 26
-    runuser -u tuxcheck -- test -w /home/tuxcheck || exit 26
+    source=$(findmnt --nofsroot -n -M /home/tuxcheck -o SOURCE) || exit 21
+    device=$(readlink -f "$source") || exit 26
+    mapper=/sys/class/block/${device##*/}
+    grep -q '^CRYPT-LUKS2-' "$mapper/dm/uuid" || exit 26
+    # homed stores LUKS inside a GPT partition of the backing image.
+    set -- "$mapper"/slaves/*
+    test "$#" = 1 && cryptsetup isLuks "/dev/${1##*/}" || exit 28
+    setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups sh -ec '
+        probe=$(mktemp /home/tuxcheck/.tuxphone-check.XXXXXX)
+        rm -f "$probe"
+    ' || exit 29
     sid=$(loginctl show-seat seat0 -p ActiveSession --value)
     test -n "$sid" || exit 27
     test "$(loginctl show-session "$sid" -p Name --value)" = tuxcheck || exit 27
@@ -216,8 +223,9 @@ def check_plasma(path):
                         if last != code:
                             print("Waiting for", {20: "first account", 21: "home login",
                                   22: "KWin", 23: "Plasma", 24: "phone environment",
-                                  25: "Plasma Keyboard", 26: "writable LUKS home",
-                                  27: "active Wayland login"}.get(code, code), flush=True)
+                                  25: "Plasma Keyboard", 26: "LUKS2 mapping",
+                                  27: "active Wayland login", 28: "LUKS header on the backing device",
+                                  29: "write access as the signed-in user"}.get(code, code), flush=True)
                             last = code
                         break
                     time.sleep(2)
@@ -228,6 +236,8 @@ def check_plasma(path):
             journalctl -b _COMM=kwin_wayland --no-pager -n 12
             tail -n 45 /var/lib/greetd/greeter.log
             loginctl list-sessions
+            findmnt -M /home/tuxcheck -o SOURCE,FSROOT,FSTYPE,OPTIONS
+            lsblk -o NAME,TYPE,FSTYPE,MOUNTPOINTS
             ps -eo user,pid,comm | grep -Ei 'tuxcheck|greetd|kwin'
             """)
             raise SystemExit("No verified Plasma Mobile login in the disposable VM")
