@@ -139,8 +139,7 @@ Window {
         Text {
             objectName: "setupTitle"
             anchors.horizontalCenter: parent.horizontalCenter; y: 150*u; width: 336*u
-            text: busy ? (step === 3 ? translated("Konto wird angelegt …", "Creating account …") :
-                  translated("Anmeldung …", "Signing in …")) :
+            text: busy ? translated("Tuxphone startet …", "Starting Tuxphone …") :
                   [translated("Wie heisst du?", "What is your name?"), translated("Benutzername", "Username"), translated("PIN festlegen", "Choose a PIN"), translated("PIN bestätigen", "Confirm your PIN"), user][step]
             horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
             font.pixelSize: 27*u; font.bold: true; color: "white"
@@ -148,12 +147,27 @@ Window {
         Text {
             x: 19*u; y: 196*u; width: 322*u; horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap; font.pixelSize: 15*u; color: error ? "#ffd0bd" : "#e1eaff"
-            text: error || (busy ? translated("Bitte warten", "Please wait") : [
+            text: error || (busy ? translated("Einen Moment bitte", "Please wait a moment") : [
                 translated("Gib deinen vollständigen Namen ein.", "Enter your full name."),
                 translated("Der Loginname wird vorgeschlagen und kann geändert werden.", "A username is suggested and can be changed."),
                 translated("4 bis 16 Ziffern. Wir empfehlen mindestens 8 zufällige Ziffern.", "4 to 16 digits. We recommend at least 8 random digits."),
                 translated("Gib dieselbe PIN noch einmal ein.", "Enter the same PIN again."),
                 translated("Gib deine PIN ein.", "Enter your PIN.")][step])
+        }
+        Image {
+            id: transitionSpinner
+            objectName: "transitionSpinner"
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 270*u
+            width: 64*u; height: 64*u
+            source: "transition-spinner.svg"
+            visible: busy
+            RotationAnimator on rotation {
+                from: 0; to: 360
+                duration: 1100
+                loops: Animation.Infinite
+                running: busy
+            }
         }
         Rectangle {
             y: 256*u; x: 24*u; width: 312*u; height: 52*u; radius: 16*u
