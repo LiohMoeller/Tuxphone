@@ -43,13 +43,6 @@ Wähle bei Bedarf die passende Installationshilfe für deinen Computer.
 | Arch Linux | `sudo pacman -Syu qemu-full edk2-aarch64 unzip` |
 | Fedora | `sudo dnf install qemu-system-aarch64 qemu-ui-gtk edk2-aarch64 unzip` |
 
-Falls deine Distribution keinen ARM64-Emulator anbietet, kannst du mit [Toolbx](https://containertoolbx.org/distros/) eine Fedora-Umgebung verwenden. Führe nach dem Wechsel in die Umgebung den Fedora-Befehl aus der Tabelle aus und starte die VM dort.
-
-```sh
-toolbox create --container tuxphone-qemu --distro fedora --release 44
-toolbox enter tuxphone-qemu
-```
-
 ### Image laden und starten
 
 1. Melde dich bei GitHub an. Öffne einen erfolgreichen [QEMU-Lauf für Plasma Mobile](https://github.com/LiohMoeller/Tuxphone/actions/workflows/qemu.yml) für den gewünschten Teststand.
