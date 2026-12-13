@@ -75,7 +75,7 @@ Continue if Fastboot reports `unlocked: yes`. If the bootloader is locked, enabl
 
 ### 2. Flash the latest build
 
-The block downloads the [latest OnePlus 6 test build](https://github.com/LiohMoeller/Tuxphone/releases/latest), combines the image parts and verifies the SHA-256. Enter `y` if you need to flash U-Boot or are unsure. The installer writes U-Boot only to the active slot. If that slot already has the same U-Boot, press Enter. Keep the USB cable connected until the phone reboots.
+The block downloads the [latest OnePlus 6 preview](https://github.com/LiohMoeller/Tuxphone/releases/latest), combines the image parts and verifies the SHA-256. Enter `y` if you need to flash U-Boot or are unsure. The installer writes U-Boot only to the active slot. If that slot already has the same U-Boot, press Enter. Keep the USB cable connected until the phone reboots.
 
 ```bash
 (
