@@ -91,7 +91,7 @@ ConditionPathExists=!%h/.local/state/tuxphone/flathub-ready
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/flatpak remote-add --user --if-not-exists --from flathub /usr/share/tuxphone/flathub.flatpakrepo
+ExecStart=/usr/bin/flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 ExecStart=/usr/bin/mkdir -p %h/.local/state/tuxphone
 ExecStart=/usr/bin/touch %h/.local/state/tuxphone/flathub-ready
 UNIT
