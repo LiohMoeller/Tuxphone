@@ -12,7 +12,7 @@ if [[ -z ${QEMU_EFI:-} ]]; then
   done
 fi
 [[ -r ${QEMU_EFI:-} ]] || { echo 'Set QEMU_EFI to the ARM64 UEFI firmware file (QEMU_EFI.fd).' >&2; exit 1; }
-args=(-machine "virt,gic-version=3,accel=tcg" -cpu max -smp 4 -m 4096
+args=(-machine "virt,gic-version=3,accel=tcg" -cpu cortex-a76 -smp 2 -m 4096
       -bios "$QEMU_EFI" -monitor none
       -drive "if=none,id=os,file=$disk,format=qcow2,snapshot=on"
       -device "virtio-blk-pci,drive=os" -device virtio-rng-pci

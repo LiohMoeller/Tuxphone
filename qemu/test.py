@@ -16,6 +16,11 @@ test "$VARIANT_ID" = qemu
 test -x /usr/bin/vibeos-launcher
 test -s /usr/share/wayland-sessions/vibeos.desktop
 test -x /usr/bin/tuxos-store
+test -s /usr/lib/udev/hwdb.bin || exit 13
+mountpoint -q /home || exit 14
+probe=$(mktemp /home/.tuxphone-check.XXXXXX) || exit 14
+rm -f "$probe"
+if systemctl is-active --quiet emergency.target; then exit 15; fi
 test -c /dev/dri/card0 || test -c /dev/dri/card1 || exit 10
 systemctl is-active --quiet gdm.service || exit 11
 pgrep -x gnome-shell >/dev/null || exit 12
@@ -38,13 +43,7 @@ def call(stream, name, **args):
     return reply["return"]
 
 
-def diagnostics(stream):
-    script = """
-    systemctl --no-pager --failed
-    systemctl --no-pager status gdm.service
-    journalctl -b -u gdm.service -n 25 --no-pager
-    journalctl -b _COMM=gnome-shell -n 15 --no-pager
-    """
+def report(stream, script):
     pid = call(stream, "guest-exec", path="/bin/sh", arg=["-c", script],
                **{"capture-output": True})["pid"]
     for _ in range(30):
@@ -67,10 +66,25 @@ def ready(path, diagnose=False):
                 if result["exited"]:
                     code = result.get("exitcode")
                     if code == 0:
+                        report(stream, """
+                        systemd-analyze critical-chain home.mount
+                        systemd-analyze blame | head -15
+                        systemctl --failed --no-pager
+                        findmnt -n -o SOURCE,FSTYPE,TARGET /home
+                        """)
                         return True
+                    if code in (13, 15):
+                        raise SystemExit({13: "Missing prebuilt hardware database",
+                                          15: "Guest entered emergency mode"}[code])
                     if diagnose:
-                        diagnostics(stream)
-                    reason = {10: "DRM device", 11: "GDM service", 12: "GNOME Shell"}
+                        report(stream, """
+                        systemctl --no-pager --failed
+                        systemctl --no-pager status gdm.service home.mount
+                        journalctl -b -u gdm.service -n 25 --no-pager
+                        journalctl -b _COMM=gnome-shell -n 15 --no-pager
+                        """)
+                    reason = {10: "DRM device", 11: "GDM service", 12: "GNOME Shell",
+                              14: "writable /home mount"}
                     print("Waiting for", reason.get(code, "Tuxphone session files"), flush=True)
                     return False
                 time.sleep(1)
@@ -91,7 +105,7 @@ def main():
                 try:
                     diagnose = time.monotonic() > diagnose_at
                     if ready(path, diagnose):
-                        print("Tuxphone QEMU: DRM, GDM and GNOME Shell are running.")
+                        print("Tuxphone QEMU: writable /home, DRM, GDM and GNOME Shell confirmed.")
                         return
                     if diagnose:
                         diagnose_at = time.monotonic() + 300
