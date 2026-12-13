@@ -78,6 +78,9 @@ Die VM kann den Start und die Anmeldung testen. Mobilfunk, Kamera, Sensoren und 
 
 ## Tuxphone auf dem OnePlus 6 installieren
 
+> [!IMPORTANT]
+> **Frühere Builds bis einschliesslich `541bcb9` vom 13. Dezember 2026 können Fastboot auf dem OnePlus 6 durch zu lange GPT-Partitionsnamen blockieren. Verwende erst einen Build mit der Prüfung «GPT labels are shorter than 25 UTF-16 code units».**
+
 Für einen Hardwaretest müssen der OnePlus-6-Build und der QEMU-Anmeldetest für denselben Commit aus `plasma-mobile` erfolgreich sein. QEMU prüft den Start und die Anmeldung. Mobilfunk, Kamera, Haptik und Touchscreen werden auf dem Telefon geprüft. Der erste Hardwaretest steht aus.
 
 > [!CAUTION]

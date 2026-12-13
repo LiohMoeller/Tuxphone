@@ -35,6 +35,19 @@ cd preview/mkosi.output
 # The SDM845 bootloader reads a GPT with 4096-byte sectors inside userdata.
 if [[ "$soc" = sdm845 ]]; then
   sfdisk --sector-size 4096 --verify "Tuxphone_$version.raw"
+  sfdisk --sector-size 4096 --json "Tuxphone_$version.raw" | python3 -c '
+import json
+import sys
+
+table = json.load(sys.stdin)["partitiontable"]
+if table["label"] != "gpt":
+    sys.exit("Expected a GPT inside the userdata image")
+for partition in table["partitions"]:
+    name = partition.get("name", "")
+    if len(name.encode("utf-16-le")) >= 50:
+        sys.exit(f"GPT label too long for OnePlus 6 fastboot: {name!r}")
+print("GPT labels are shorter than 25 UTF-16 code units.")
+'
 fi
 for suffix in img usr.raw usr-verity.raw usr-verity-sig.raw efi; do
   file=Tuxphone_$version.$suffix

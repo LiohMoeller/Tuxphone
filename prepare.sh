@@ -29,6 +29,12 @@ sed -i 's/^Theme=phosh/Theme=spinner/' mkosi.extra/usr/share/plymouth/plymouthd.
 immutable=mkosi.profiles/image-immutable/mkosi.conf
 grep -qx '        podman-toolbox' "$immutable"
 sed -i '/^        podman-toolbox$/d' "$immutable"
+# OnePlus 6 ABL can hang in fastboot on 25-character nested GPT labels.
+# Keep the timestamp and both verity partitions with a short label prefix.
+for dir in mkosi.repart mkosi.extra/usr/lib/repart.d; do
+  sed -i 's/^Label=%M-%A/Label=tp-%A/' \
+    "mkosi.profiles/image-immutable/$dir/"{10-usr-verity-sig,11-usr-verity,12-usr}.conf
+done
 # Preview builds have disposable keys. Do not follow upstream system updates.
 rm mkosi.profiles/image-immutable/mkosi.extra/usr/lib/sysupdate.d/*.{feature,transfer}
 rm mkosi.extra/usr/lib/systemd/import-pubring.pgp
