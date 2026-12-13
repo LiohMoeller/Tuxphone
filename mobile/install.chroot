@@ -7,10 +7,16 @@ done
 test -f /usr/share/wayland-sessions/plasma-mobile.desktop
 test -f /usr/share/applications/org.kde.plasma.keyboard.desktop
 grep -q 'pam_systemd_home.so' /etc/pam.d/common-auth
+test -s /usr/lib/tuxphone/Welcome.qml
 # Only the phone session can be launched by our greeter.
 find /usr/share/wayland-sessions -name '*.desktop' ! -name plasma-mobile.desktop -delete
 if test -d /usr/share/xsessions; then find /usr/share/xsessions -name '*.desktop' -delete; fi
 systemctl enable greetd.service systemd-homed.service tuxphone-account.socket
+mkdir -p /usr/lib/systemd/system/{graphical,sockets}.target.wants /usr/lib/systemd/user/graphical-session.target.wants
+ln -sfn ../greetd.service /usr/lib/systemd/system/graphical.target.wants/greetd.service
+ln -sfn ../tuxphone-account.socket /usr/lib/systemd/system/sockets.target.wants/tuxphone-account.socket
+ln -sfn ../tuxphone-flathub.service /usr/lib/systemd/user/graphical-session.target.wants/tuxphone-flathub.service
+ln -sfn /dev/null /usr/lib/systemd/system/packagekit.service
 # Debian Discover depends on PackageKit. Drop native and third-party backends
 # from this image and keep only Discover's Flatpak plugin and its notifier.
 plugins=/usr/lib/aarch64-linux-gnu/qt6/plugins
