@@ -38,11 +38,12 @@ def authenticate(stream, user, pin, language):
             break
         response = exchange(stream, 'post_auth_message_response', response=answer)
     if response['type'] == 'success' and sent:
-        response = exchange(stream, 'start_session', cmd=['/usr/lib/tuxphone/session'],
-                            env=['XDG_SESSION_TYPE=wayland', 'XDG_CURRENT_DESKTOP=KDE',
-                                 'XDG_SESSION_DESKTOP=plasma-mobile',
-                                 'LANG=' + ('de_DE.UTF-8' if language == 'de' else 'en_US.UTF-8'),
-                                 'LC_ALL=' + ('de_DE.UTF-8' if language == 'de' else 'en_US.UTF-8')])
+        env = ['XDG_SESSION_TYPE=wayland', 'XDG_CURRENT_DESKTOP=KDE',
+               'XDG_SESSION_DESKTOP=plasma-mobile']
+        locales = {'de': 'de_CH.UTF-8', 'en': 'en_GB.UTF-8'}
+        if language in locales:
+            env.extend([f'LANG={locales[language]}', f'LANGUAGE={language}'])
+        response = exchange(stream, 'start_session', cmd=['/usr/lib/tuxphone/session'], env=env)
         if response['type'] == 'success':
             return True
     exchange(stream, 'cancel_session')
@@ -71,7 +72,7 @@ class Login(QObject):
                 client.settimeout(120)
                 client.connect(os.environ['GREETD_SOCK'])
                 with client.makefile('rwb') as stream:
-                    ok = authenticate(stream, user, pin, language)
+                    ok = authenticate(stream, user, pin, language if first else None)
             self.finished.emit('ok' if ok else 'auth', user)
         except Exception:
             self.finished.emit('failed', owner())

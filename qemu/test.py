@@ -207,7 +207,7 @@ def check_plasma(path):
     test -n "$pid" || exit 23
     tr '\\000' '\\n' <"/proc/$pid/environ" | grep -qx 'PLASMA_PLATFORM=phone:handset' || exit 24
     tr '\\000' '\\n' <"/proc/$pid/environ" | grep -qx 'PLASMA_DEFAULT_SHELL=org.kde.plasma.mobileshell' || exit 24
-    tr '\\000' '\\n' <"/proc/$pid/environ" | grep -qx 'LANG=de_DE.UTF-8' || exit 30
+    tr '\\000' '\\n' <"/proc/$pid/environ" | grep -Eq '^LANG=de_CH[.](UTF-8|utf8)$' || exit 30
     pgrep -u tuxcheck -fx '(/usr/bin/)?plasma-keyboard( .*)?' >/dev/null || exit 25
     """
     last = None
@@ -242,6 +242,10 @@ def check_plasma(path):
             journalctl -b _COMM=kwin_wayland --no-pager -n 12
             tail -n 45 /var/lib/greetd/greeter.log
             tail -n 60 "/run/user/$(id -u tuxcheck)/tuxphone-session.log" || true
+            pid=$(pgrep -u tuxcheck -x plasmashell | head -1)
+            if test -n "$pid"; then
+                tr '\\000' '\\n' <"/proc/$pid/environ" | grep -E '^(LANG|LANGUAGE|LC_ALL|LC_MESSAGES)=' || true
+            fi
             loginctl list-sessions
             findmnt -M /home/tuxcheck -o SOURCE,FSROOT,FSTYPE,OPTIONS
             lsblk -o NAME,TYPE,FSTYPE,MOUNTPOINTS
