@@ -1,6 +1,10 @@
 name: QEMU Preview
 on:
   workflow_call:
+    inputs:
+      ota:
+        type: boolean
+        default: false
   workflow_dispatch:
   push:
     branches: [main, plasma-mobile]
@@ -22,14 +26,14 @@ jobs:
           persist-credentials: false
       - name: Build generic ARM64 QCOW2 with the Plasma Mobile session
         run: |
-          docker run --rm --privileged -v "$PWD:/src" -w /src debian:forky bash -euc '
+          docker run --rm --privileged -e OTA_TEST="${{ inputs.ota }}" -v "$PWD:/src" -w /src debian:forky bash -euc '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update
-            apt-get install -y git curl ca-certificates python3-cairosvg imagemagick gnupg gpgv openssl mkosi make xz-utils qemu-utils
+            apt-get install -y git curl ca-certificates python3-cairosvg imagemagick gnupg gpgv openssl mkosi make xz-utils qemu-utils e2fsprogs
             git clone --depth 1 --branch v27.1 https://github.com/systemd/mkosi /opt/mkosi
             rm -f /opt/mkosi/mkosi/resources/mkosi-tools/mkosi.profiles/package-manager/mkosi.conf.d/debian-kali-ubuntu/mkosi.conf.d/dnf5.conf
             export PATH=/opt/mkosi/bin:$PATH XDG_CACHE_HOME=/src/work-cache
-            bash qemu/build.sh
+            if [[ "$OTA_TEST" == true ]]; then bash qemu/build.sh --ota; else bash qemu/build.sh; fi
           '
       - name: Remove disposable VM signing key
         if: always()
@@ -40,9 +44,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y qemu-system-arm qemu-efi-aarch64 qemu-system-gui
           sha256sum -c SHA256SUMS
+          if [[ "${{ inputs.ota }}" == true ]]; then
+            export TUXPHONE_OTA_DISK="$PWD/ota-feed.ext4"
+          fi
           python3 ../../qemu/test.py
           sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@v6
+        if: ${{ !inputs.ota }}
         with:
           name: Tuxphone-qemu-arm64
           path: out/qemu/

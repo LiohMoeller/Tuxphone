@@ -154,7 +154,7 @@ def tap(stream, x, y):
     time.sleep(0.4)
 
 
-def enter_setup(path):
+def enter_setup(path, pin=None):
     # Send real guest touch events. The PIN is generated for this snapshot only.
     with qmp_connection(path) as stream:
         width, height, _ = screenshot(stream, path)
@@ -164,19 +164,22 @@ def enter_setup(path):
             tap(stream, ((width - 360 * scale) / 2 + x * scale) / width,
                 ((height - 640 * scale) / 2 + y * scale) / height)
 
-        for letter in "tuxcheck":
-            for row, keys in enumerate(("1234567890", "qwertzuiop", "asdfghjkl", "yxcvbnm⌫")):
-                if letter in keys:
-                    press(180 + (keys.index(letter) - (len(keys) - 1) / 2) * 34,
-                          362 + row * 55)
-                    break
-        press(180, 582)
-        pin = [int(secrets.choice("0123456789")) for _ in range(4)]
-        for _ in range(2):
+        first = pin is None
+        if first:
+            for letter in "tuxcheck":
+                for row, keys in enumerate(("1234567890", "qwertzuiop", "asdfghjkl", "yxcvbnm⌫")):
+                    if letter in keys:
+                        press(180 + (keys.index(letter) - (len(keys) - 1) / 2) * 34,
+                              362 + row * 55)
+                        break
+            press(180, 582)
+            pin = [int(secrets.choice("0123456789")) for _ in range(4)]
+        for _ in range(2 if first else 1):
             for digit in pin:
                 pos = (digit or 11) - 1
                 press(74 + pos % 3 * 106, 368 + pos // 3 * 67)
             press(286, 569)
+    return pin
 
 
 def check_plasma(path):
@@ -370,6 +373,91 @@ def check_keyboard(path):
             print("Confirmed touch setup and a letter typed with Plasma Keyboard in the mobile session.")
 
 
+def ota_update(path, pin, vm):
+    old_version = Path("version.txt").read_text().strip()
+    new_version = Path("ota-version.txt").read_text().strip()
+    assert old_version.isdecimal() and new_version.isdecimal() and new_version > old_version
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(40)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            stage = r'''
+                set -eu
+                . /usr/lib/os-release
+                test "$VERSION_ID" = "$1"
+                setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups sh -ec '
+                    printf "%s\n" "$1" >/home/tuxcheck/ota-test-marker
+                ' marker "$1"
+                mkdir -p /run/tuxphone-feed /etc/sysupdate.d
+                mount -o ro /dev/vdb /run/tuxphone-feed
+                for config in /usr/lib/sysupdate.d/*.transfer; do
+                    sed 's|^Path=https://tuxphone-test.invalid/feed/|Path=http://127.0.0.1:8080/|' "$config" \
+                        >"/etc/sysupdate.d/${config##*/}"
+                done
+                systemd-run --unit=tuxphone-test-feed --service-type=exec \
+                    /usr/bin/python3 -m http.server --bind 127.0.0.1 --directory /run/tuxphone-feed 8080
+                /usr/bin/python3 -c 'import time, urllib.request
+for i in range(30):
+    try:
+        urllib.request.urlopen("http://127.0.0.1:8080/SHA256SUMS", timeout=1).close()
+        break
+    except OSError:
+        time.sleep(1)
+else:
+    raise SystemExit("Local OTA feed did not start")'
+                /usr/lib/systemd/systemd-sysupdate --no-pager update
+                bootctl list --no-pager
+            '''
+            pid = call(agent, "guest-exec", path="/bin/sh", arg=["-c", stage, "ota", old_version],
+                       **{"capture-output": True})["pid"]
+
+            def installed():
+                result = call(agent, "guest-exec-status", pid=pid)
+                if not result["exited"]:
+                    return False
+                for key in ("out-data", "err-data"):
+                    print(base64.b64decode(result.get(key, "")).decode(errors="replace"), flush=True)
+                if result.get("exitcode") != 0:
+                    raise SystemExit("Failed to stage a signed OTA update")
+                return True
+
+            wait_for(installed, "Timed out installing the signed OTA update", duration=1200)
+            call(agent, "guest-exec", path="/usr/bin/systemctl", arg=["reboot", "--no-block"])
+
+    time.sleep(30)
+    def booted_update():
+        if vm.poll() is not None:
+            raise SystemExit("QEMU exited while rebooting into the OTA update")
+        try:
+            with socket.socket(socket.AF_UNIX) as sock:
+                sock.settimeout(12)
+                sock.connect(path)
+                with sock.makefile("rwb") as agent:
+                    version_ok = guest_check(
+                        agent, f'. /usr/lib/os-release; test "$VERSION_ID" = {new_version}')
+            return version_ok and ready(path)
+        except (OSError, ValueError):
+            return False
+
+    wait_for(booted_update, "Did not boot the updated system version", duration=600)
+    time.sleep(15)
+    enter_setup(path, pin)
+    check_plasma(path)
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(40)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            script = f'''
+                set -e
+                test "$(cat /home/tuxcheck/ota-test-marker)" = {old_version}
+                bootctl list --no-pager | grep -Fq Tuxphone_{old_version}
+                findmnt --nofsroot -n -M /usr -o SOURCE
+            '''
+            if not guest_check(agent, script):
+                raise SystemExit("Updated system did not preserve the encrypted home or prior boot entry")
+    print(f"Verified signed OTA {old_version} -> {new_version}, existing PIN login and home data.", flush=True)
+
+
 def main():
     with tempfile.TemporaryDirectory() as d:
         path = str(Path(d) / "guest.sock")
@@ -395,9 +483,11 @@ def main():
             else:
                 raise SystemExit("No confirmed graphical login within 510 seconds")
             time.sleep(30)
-            enter_setup(path)
+            pin = enter_setup(path)
             check_plasma(path)
             check_keyboard(path)
+            if os.environ.get("TUXPHONE_OTA_DISK"):
+                ota_update(path, pin, vm)
         finally:
             vm.terminate()
             try:

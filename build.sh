@@ -53,8 +53,15 @@ for suffix in img usr.raw usr-verity.raw usr-verity-sig.raw efi; do
   file=Tuxphone_$version.$suffix
   test -s "$file" || { echo "Missing $file" >&2; ls -lh; exit 1; }
   xz -T3 -"${XZ_LEVEL:-3}" -c "$file" >"$out/$file.xz"
+  if [[ ${TUXPHONE_FEED:-} == */ota-plasma-* && "$suffix" != img ]] &&
+     (( $(stat -c%s "$out/$file.xz") >= 2147483648 )); then
+    xz -T2 -9 -c "$file" >"$out/$file.xz"
+    (( $(stat -c%s "$out/$file.xz") < 2147483648 )) ||
+      { echo "OTA asset exceeds the GitHub Releases limit: $file.xz" >&2; exit 1; }
+  fi
 done
 cd "$out"
+version_stem=Tuxphone_$version
 xz -t ./*.xz
 sha256sum upstream.txt *.xz >SHA256SUMS
 if [[ -n ${TUXPHONE_RELEASE_KEYS:-} ]]; then
@@ -63,4 +70,10 @@ if [[ -n ${TUXPHONE_RELEASE_KEYS:-} ]]; then
   gpg --batch --local-user "${TUXPHONE_SIGNER:?}" --armor --detach-sign -o SHA256SUMS.gpg SHA256SUMS
   chmod 0644 SHA256SUMS.gpg
   gpgv --keyring "$PWD/public.gpg" SHA256SUMS.gpg SHA256SUMS
+  if [[ "$TUXPHONE_FEED" == */ota-plasma-* ]]; then
+    sha256sum "$version_stem".{usr.raw,usr-verity.raw,usr-verity-sig.raw,efi}.xz >OTA_SHA256SUMS
+    gpg --batch --local-user "$TUXPHONE_SIGNER" --detach-sign -o OTA_SHA256SUMS.gpg OTA_SHA256SUMS
+    gpgv --keyring "$PWD/public.gpg" OTA_SHA256SUMS.gpg OTA_SHA256SUMS
+    chmod 644 OTA_SHA256SUMS OTA_SHA256SUMS.gpg
+  fi
 fi

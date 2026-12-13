@@ -3,7 +3,17 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 test "$(uname -m)" = aarch64
+project=$PWD
 ./prepare.sh
+if [[ ${1:-} == --ota ]]; then
+  export GNUPGHOME
+  GNUPGHOME=$(mktemp -d /dev/shm/tuxphone-qemu.XXXXXXXX)
+  trap 'gpgconf --kill gpg-agent || true; rm -rf "$GNUPGHOME" "$project/work/base/preview/mkosi.key"' EXIT
+  signer='Tuxphone QEMU disposable OTA'
+  gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key "$signer" ed25519 sign 1d
+  gpg --export "$signer" >"$GNUPGHOME/ota.gpg"
+  TUXPHONE_FEED=https://tuxphone-test.invalid/feed TUXPHONE_KEYRING="$GNUPGHOME/ota.gpg" ./channel.sh
+fi
 out=$PWD/out/qemu
 mkdir -p "$out"
 install -Dm644 qemu/mkosi.conf work/base/mkosi.conf.d/mkosi.profiles/device-qemu/mkosi.conf
@@ -33,3 +43,30 @@ qemu-img check -f qcow2 "$disk"
 printf '%s\n' "$version" >version.txt
 sha256sum "$disk" start.sh upstream.txt version.txt > SHA256SUMS
 chmod 644 "$disk" SHA256SUMS version.txt upstream.txt
+
+if [[ ${1:-} == --ota ]]; then
+  cd "$project/work/base"
+  rm -rf preview/mkosi.output
+  next=$(date -u +%Y%m%d%H%M%S)
+  if [[ "$next" == "$version" ]]; then
+    next=$(date -u -d '+1 second' +%Y%m%d%H%M%S)
+  fi
+  printf '%s\n' "$next" > preview/mkosi.version
+  mkosi -C preview --hostname tuxphone --profile image-immutable,device-qemu,tuxphone build
+  feed=$(mktemp -d "$PWD/ota-feed.XXXXXXXX")
+  for suffix in usr.raw usr-verity.raw usr-verity-sig.raw efi; do
+    file=Tuxphone_$next.$suffix
+    xz -T2 -0 -c "preview/mkosi.output/$file" >"$feed/$file.xz"
+  done
+  (
+    cd "$feed"
+    sha256sum *.xz >SHA256SUMS
+    gpg --batch --local-user "$signer" --detach-sign -o SHA256SUMS.gpg SHA256SUMS
+    gpgv --keyring "$GNUPGHOME/ota.gpg" SHA256SUMS.gpg SHA256SUMS
+  )
+  # Pass the feed to an isolated guest over a read-only block device.
+  truncate -s "$(( $(du -sb "$feed" | cut -f1) + 268435456 ))" "$out/ota-feed.ext4"
+  mkfs.ext4 -q -F -m 0 -d "$feed" "$out/ota-feed.ext4"
+  chmod 644 "$out/ota-feed.ext4"
+  printf '%s\n' "$next" >"$out/ota-version.txt"
+fi
