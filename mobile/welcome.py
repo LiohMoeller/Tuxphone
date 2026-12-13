@@ -8,6 +8,7 @@ import struct
 import threading
 from PySide6.QtCore import QObject, Signal, Slot, QUrl
 from PySide6.QtGui import QGuiApplication
+from PySide6.QtQuick import QQuickWindow
 from PySide6.QtQml import QQmlApplicationEngine
 
 OWNER = Path('/var/lib/tuxphone/owner')
@@ -88,4 +89,14 @@ if __name__ == '__main__':
     engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name('Welcome.qml'))))
     if not engine.rootObjects():
         raise SystemExit(1)
+    def ready():
+        marker = Path(os.environ['XDG_RUNTIME_DIR']) / 'tuxphone-visible'
+        marker.touch(mode=0o600)
+        print("Welcome screen rendered", flush=True)
+        window.frameSwapped.disconnect(ready)
+
+    window = engine.rootObjects()[0]
+    if not isinstance(window, QQuickWindow):
+        raise SystemExit(1)
+    window.frameSwapped.connect(ready)
     raise SystemExit(app.exec())

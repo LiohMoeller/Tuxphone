@@ -22,6 +22,7 @@ class Stub(QObject):
 
 def tap(x, y):
     QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, QPoint(round(x * scale), round((y + 60) * scale)))
+    QTest.qWait(32)
 
 
 def enter(digits):

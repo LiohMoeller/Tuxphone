@@ -27,7 +27,8 @@ rm -f "$probe"
 if systemctl is-active --quiet emergency.target; then exit 15; fi
 test -c /dev/dri/card0 || test -c /dev/dri/card1 || exit 10
 systemctl is-active --quiet greetd.service || exit 11
-pgrep -f "^/usr/bin/python3 -I /usr/lib/tuxphone/welcome.py" >/dev/null || exit 12
+test -f "/run/user/$(id -u _greetd)/tuxphone-visible" || exit 12
+pgrep -x cage >/dev/null || exit 12
 """
 
 
@@ -85,9 +86,13 @@ def ready(path, diagnose=False):
                         systemctl --no-pager --failed
                         systemctl --no-pager status greetd.service home.mount
                         journalctl -b -u greetd.service -n 25 --no-pager
-                        journalctl -b _COMM=cage -n 15 --no-pager
+                        journalctl -b -t tuxphone-greeter --no-pager -n 50
+                        journalctl -b _UID="$(id -u _greetd)" -n 40 --no-pager
+                        systemctl cat greetd.service
+                        ps -u _greetd -o pid,stat,comm,args
+                        ls -la /run/user/$(id -u _greetd)
                         """)
-                    reason = {10: "DRM device", 11: "greetd", 12: "Qt greeter process",
+                    reason = {10: "DRM device", 11: "greetd", 12: "Qt greeter frame",
                               14: "writable /home mount"}
                     print("Waiting for", reason.get(code, "Tuxphone session files"), flush=True)
                     return False
@@ -163,24 +168,24 @@ def main():
         vm = subprocess.Popen(["bash", "start.sh", "--test"],
                               env=dict(os.environ, QGA_SOCKET=path))
         try:
-            deadline = time.monotonic() + 1200
-            diagnose_at = time.monotonic() + 540
+            deadline = time.monotonic() + 510
+            diagnose_at = time.monotonic() + 180
             while time.monotonic() < deadline:
                 if vm.poll() is not None:
                     raise SystemExit(f"QEMU exited before login, status {vm.returncode}")
                 try:
                     diagnose = time.monotonic() > diagnose_at
                     if ready(path, diagnose):
-                        print("Tuxphone QEMU: writable /home, DRM, greetd and Qt greeter process confirmed.")
+                        print("Tuxphone QEMU: writable /home, DRM, greetd and Qt greeter frame confirmed.")
                         break
                     if diagnose:
-                        diagnose_at = time.monotonic() + 300
+                        diagnose_at = time.monotonic() + 120
                 except (OSError, ValueError):
                     # The channel exists before the agent is started in the guest.
                     pass
                 time.sleep(5)
             else:
-                raise SystemExit("No confirmed graphical login within 20 minutes")
+                raise SystemExit("No confirmed graphical login within 510 seconds")
             time.sleep(30)
             enter_setup(path)
             check_plasma(path)

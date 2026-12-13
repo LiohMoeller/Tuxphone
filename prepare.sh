@@ -53,10 +53,6 @@ Package: *
 Pin: origin "deb.phosh.mobi"
 Pin-Priority: 990
 
-# The separate games collection is optional, even for the full phone profile.
-Package: plasma-mobile-games
-Pin: version *
-Pin-Priority: -1
 PIN
 mkdir -p mkosi.postinst.d
 install -Dm755 "$mobile/install.chroot" mkosi.postinst.d/095-session.chroot
@@ -65,9 +61,10 @@ lib=mkosi.extra/usr/lib
 units=$lib/systemd/user
 mkdir -p "$share" "$units/graphical-session.target.wants" "$lib/tuxphone" "$lib/systemd/system"
 install -m644 "$mobile"/{account.py,welcome.py,Welcome.qml,solar-system.jpg,CREDITS} "$lib/tuxphone/"
-install -m755 "$mobile/session" "$lib/tuxphone/"
+install -m755 "$mobile/greeter" "$mobile/session" "$lib/tuxphone/"
 install -m644 "$mobile"/tuxphone-account* "$lib/systemd/system/"
-install -Dm644 "$mobile/greetd.toml" mkosi.extra/etc/greetd/config.toml
+install -Dm644 "$mobile/greetd.toml" "$lib/tuxphone/greetd.toml"
+install -Dm644 "$mobile/10-tuxphone.conf" "$lib/systemd/system/greetd.service.d/10-tuxphone.conf"
 install -Dm644 "$mobile/kwinrc" mkosi.extra/etc/xdg/kwinrc
 install -Dm644 "$mobile/flatpak.rules" mkosi.extra/usr/share/polkit-1/rules.d/00-tuxphone-flatpak.rules
 mkdir -p "$lib/systemd/system-preset"

@@ -37,7 +37,7 @@ jobs:
           # A test install needs only the sparse image, not the separate OTA partitions.
           mkdir ../../phone-test
           cp upstream.txt ../../phone-test/
-          mv Tuxphone_*.img.xz ../../phone-test/
+          cp Tuxphone_*.img.xz ../../phone-test/
           grep -E " (upstream.txt|Tuxphone_[0-9]+\.img\.xz)$" SHA256SUMS | tee ../../phone-test/SHA256SUMS
           cd ../../phone-test
           sha256sum -c SHA256SUMS

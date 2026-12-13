@@ -1,0 +1,11 @@
+#!/bin/bash
+set -eu
+# greetd redirects its child output. Keep graphics and QML diagnostics in journald.
+exec > >(systemd-cat -t tuxphone-greeter) 2>&1
+export QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software QT_QUICK_CONTROLS_STYLE=Basic
+export WLR_RENDERER=pixman
+export XDG_SESSION_TYPE=wayland
+: "${XDG_RUNTIME_DIR:?Missing PAM runtime directory}"
+rm -f "$XDG_RUNTIME_DIR/tuxphone-visible"
+echo 'Starting Qt welcome screen'
+exec /usr/bin/cage -- /usr/bin/python3 -I /usr/lib/tuxphone/welcome.py
