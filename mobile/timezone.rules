@@ -1,0 +1,8 @@
+// Permit active local users to change only the system timezone.
+// Other timedate1 operations remain protected by their normal policies.
+polkit.addRule(function(action, subject) {
+    if (action.id === "org.freedesktop.timedate1.set-timezone" &&
+        subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});
