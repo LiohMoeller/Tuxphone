@@ -78,82 +78,36 @@ Die VM kann den Start und die Anmeldung testen. Mobilfunk, Kamera, Sensoren und 
 
 ## Tuxphone auf dem OnePlus 6 installieren
 
-> [!CAUTION]
-> **Du flashst auf eigene Gefahr.** Dabei werden das bisherige System und alle Daten auf deinem Smartphone gelöscht. Sichere deine Daten vorher auf einem anderen Gerät. Ein falscher Bootloader oder ein abgebrochener Flash-Vorgang kann dazu führen, dass dein Telefon nicht mehr startet.
+Diese Anleitung gilt für das **OnePlus 6 (enchilada)**. Beim Flashen werden das bisherige System und alle Daten gelöscht. Sichere deine Daten ausserhalb des Telefons und halte ein Wiederherstellungsimage bereit.
 
-Diese Anleitung gilt ausschliesslich für das **OnePlus 6 (enchilada)**. Das OnePlus 6T braucht einen anderen Bootloader. Auch wenn mehrere Modelle dasselbe Systemimage nutzen, muss U-Boot genau zu deinem Gerät passen.
+### 1. Fastboot vorbereiten
 
-### 1. Computer vorbereiten
+Auf Debian oder Ubuntu installierst du die Werkzeuge mit `sudo apt install fastboot curl xz-utils unzip`. Unter RHEL 10 installierst du `curl`, `xz` und `unzip` mit `dnf`. Entpacke die [Android SDK Platform-Tools für Linux](https://developer.android.com/tools/releases/platform-tools) in deinen Home-Ordner und führe `export PATH="$HOME/platform-tools:$PATH"` aus. Die Platform-Tools kannst du auch auf anderen Linux-Distributionen verwenden.
 
-Du brauchst einen entsperrten Bootloader, ein geladenes Smartphone und ein zuverlässiges USB-Datenkabel. Sichere deine persönlichen Dateien ausserhalb des Telefons und prüfe, ob du sie dort öffnen kannst. Halte vorab ein Wiederherstellungsimage samt Anleitung für dein OnePlus 6 bereit. Die Wiederherstellung von Android kann das Zurückspielen der ursprünglichen Boot- und DTBO-Images sowie das Formatieren von `userdata` erfordern. Der zweite Slot verwendet dieselbe Datenpartition. Ein Slotwechsel stellt die Daten daher nicht wieder her. Auf einem Computer mit Debian oder Ubuntu öffnest du ein Terminal und führst diese Befehle aus.
+Schalte das Telefon aus, halte **Lauter + Ein/Aus** gedrückt und verbinde es im Fastboot-Modus per USB.
 
 ```sh
-sudo apt install fastboot unzip xz-utils
-mkdir -p ~/Tuxphone
-cd ~/Tuxphone
+sudo "$(command -v fastboot)" getvar unlocked
 ```
 
-Alternativ kannst du `fastboot` aus den [Android SDK Platform-Tools für Linux](https://developer.android.com/tools/releases/platform-tools) verwenden.
+Bei `unlocked: yes` kannst du fortfahren. Falls der Bootloader gesperrt ist, aktiviere in Android unter **Entwickleroptionen → OEM-Entsperrung** die Entsperrung. Starte erneut in Fastboot, führe `sudo "$(command -v fastboot)" oem unlock` aus und bestätige am Telefon. **Das Entsperren löscht alle Daten.** Kehre danach in Fastboot zurück.
 
-### 2. Dateien herunterladen und prüfen
+### 2. Aktuellen Build flashen
 
-Speichere das Systemarchiv im leeren Ordner `~/Tuxphone`. Halte die Commit-ID, den genauen Dateinamen und die SHA-256 des freigegebenen Systemimages bereit.
+Der Block lädt den [aktuellen OnePlus-6-Testbuild](https://github.com/LiohMoeller/Tuxphone/releases/latest) herunter, setzt die Image-Teile zusammen und prüft die SHA-256. Wähle bei der U-Boot-Frage `y`, wenn du U-Boot neu flashen musst oder dir nicht sicher bist. Das Skript schreibt U-Boot nur in den aktiven Slot. Wenn dort bereits derselbe U-Boot liegt, reicht Enter. Lass das USB-Kabel bis zum Neustart angeschlossen.
 
-- **Systemimage** – Öffne nach der Freigabe den angegebenen [Lauf für signierte Plasma-Images](https://github.com/LiohMoeller/Tuxphone/actions/workflows/preview.yml). Melde dich bei GitHub an und lade unter «Artifacts» die Datei `Tuxphone-Plasma-sdm845-OTA-flash.zip` herunter.
-- **Bootloader** – Falls du U-Boot neu flashen musst, lade [U-Boot für das OnePlus 6](https://gitlab.nura.eco/tauchgang/u-boot/-/jobs/1616175/artifacts/download?file_type=archive) herunter und speichere das Archiv als `artifacts.zip`. Der Tauchgang-Job `build-oneplus-enchilada` hat es aus Commit `d5ce38a0f2664630c36ff9714c36bc8676489b9c` gebaut.
-
-Entpacke das Systemarchiv und prüfe die Prüfsummen. Setze `image` auf den genauen Dateinamen des freigegebenen Images ohne die Endung `.xz`.
-
-```sh
-unzip Tuxphone-Plasma-sdm845-OTA-flash.zip
-sha256sum -c SHA256SUMS
-image=Tuxphone_YYYYMMDDHHMMSS.img
-xz -dk "$image.xz"
-```
-
-Fahre erst fort, wenn die Prüfsummen mit `OK` bestätigt sind und die SHA-256 und der Dateiname des komprimierten Images mit dem freigegebenen Build übereinstimmen.
-
-Falls du U-Boot neu flashst, entpacke und prüfe auch diese Datei.
-
-```sh
-unzip -j artifacts.zip binaries/u-boot-oneplus-enchilada.img
-echo '9ecf774f90c98c607ebe60a5b128f06ad09a22eb736c7976f09cf4ac797b8ae3  u-boot-oneplus-enchilada.img' | sha256sum -c -
-```
-
-### 3. Smartphone verbinden
-
-Schalte das OnePlus 6 aus. Halte die Lauter-Taste und die Einschalttaste gleichzeitig gedrückt, bis der Fastboot-Modus erscheint. Verbinde das Telefon per USB mit dem Computer.
-
-```sh
-fastboot getvar unlocked
-```
-
-Bei `unlocked: yes` kannst du fortfahren. Falls der Bootloader gesperrt ist, sichere deine Daten und aktiviere in Android unter **Entwickleroptionen → OEM-Entsperrung** die Entsperrung. Starte erneut in Fastboot, führe `fastboot oem unlock` aus und bestätige am Telefon. **Beim Entsperren werden alle Daten gelöscht.** Kehre danach in Fastboot zurück und prüfe erneut, ob `unlocked: yes` angezeigt wird.
-
-### 4. U-Boot und Tuxphone flashen
-
-**Ab hier wird dein Smartphone überschrieben.** Bestätige vorab ausdrücklich, dass du den geprüften Build auf diesem Gerät installieren und die Daten löschen möchtest. Warte nach jedem Schritt auf `OKAY`. Brich bei einem Fehler ab.
-
-Falls im aktiven Slot bereits derselbe U-Boot installiert ist, gehe direkt zu den Befehlen für das Systemimage. Andernfalls frage mit `fastboot getvar current-slot` den aktiven Slot ab und flashe U-Boot nur dorthin.
-
-Für Slot **a** gilt
-
-```sh
-fastboot flash boot_a u-boot-oneplus-enchilada.img
-```
-
-Für Slot **b** gilt
-
-```sh
-fastboot flash boot_b u-boot-oneplus-enchilada.img
-```
-
-Flashe danach das Systemimage im selben Terminal. Lass das Kabel während der Übertragung angeschlossen.
-
-```sh
-fastboot erase dtbo
-fastboot -S 100M flash userdata "$image"
-fastboot reboot
+```bash
+(
+  set -euo pipefail
+  repo=LiohMoeller/Tuxphone
+  tag=$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest" |
+    sed -nE 's/^[[:space:]]*"tag_name":[[:space:]]*"(oneplus6-test-[0-9]+-[0-9]+)".*/\1/p')
+  [[ -n "$tag" ]] || { echo 'No OnePlus 6 release found.' >&2; exit 1; }
+  installer=$(mktemp)
+  trap 'rm -f -- "$installer"' EXIT
+  curl -fsSL "https://github.com/$repo/releases/download/$tag/flash-oneplus6.sh" -o "$installer"
+  bash "$installer" "$tag"
+)
 ```
 
 ## Apps installieren
