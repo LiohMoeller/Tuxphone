@@ -115,7 +115,7 @@ Für Android-Apps ist **Waydroid** vorinstalliert. Öffne Waydroid bei bestehend
 
 ## Wie bekomme ich Updates?
 
-Für das OnePlus 6 baut der [Workflow für signierte Plasma-Images](https://github.com/LiohMoeller/Tuxphone/actions/workflows/preview.yml) bei Entwicklungsänderungen, bei manuellem Start und montags auf dem Standardbranch. Der Plasma-Testkanal verwendet einen eigenen Signaturschlüssel. Erst nach erfolgreichem QEMU-Update-Test kann ein manuell freigegebener Build im neuen GitHub-Release-Kanal erscheinen. Das erste dafür signierte Telefonimage enthält den Kanal bereits. Das Systemupdate wird auf dem Telefon über `updatectl` getestet. Discover aktualisiert Flatpaks. Die grafische Anbindung für Systemupdates ist noch in Arbeit.
+Für das OnePlus 6 baut der [Workflow für signierte Plasma-Images](https://github.com/LiohMoeller/Tuxphone/actions/workflows/preview.yml) bei Entwicklungsänderungen, bei manuellem Start und montags auf dem Standardbranch. Der Plasma-Preview-Kanal verwendet einen eigenen Signaturschlüssel. Erst nach erfolgreichem QEMU-Update-Test kann ein manuell freigegebener Build im neuen GitHub-Release-Kanal erscheinen. Das erste dafür signierte Telefonimage enthält den Kanal bereits. Das Systemupdate wird auf dem Telefon über `updatectl` getestet. Discover aktualisiert Flatpaks. Die grafische Anbindung für Systemupdates ist noch in Arbeit.
 
 ## Hilfe und Lizenzen
 
