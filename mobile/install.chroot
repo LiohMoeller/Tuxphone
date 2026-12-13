@@ -52,7 +52,7 @@ printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' >/etc/ssh/
 # Only initialise the wallpaper on creation of a new Plasma Mobile desktop.
 layout=/usr/share/plasma/shells/org.kde.plasma.mobileshell/contents/layout.js
 grep -Fq 'desktopsArray[j].wallpaperPlugin' "$layout"
-sed -i '/desktopsArray\[j\].wallpaperPlugin =/a\    desktopsArray[j].currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];\n    desktopsArray[j].writeConfig("Image", "file:///usr/lib/tuxphone/solar-system.jpg");' "$layout"
+sed -i '/desktopsArray\[j\].wallpaperPlugin =/a\    desktopsArray[j].currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];\n    desktopsArray[j].writeConfig("Image", "file:///usr/lib/tuxphone/solar-system.jpg");\n    desktopsArray[j].currentConfigGroup = ["Folio"];\n    if (!desktopsArray[j].readConfig("favorites", "")) desktopsArray[j].writeConfig("favorites", "[{\\\"type\\\":\\\"application\\\",\\\"storageId\\\":\\\"org.kde.plasma.dialer.desktop\\\"},{\\\"type\\\":\\\"application\\\",\\\"storageId\\\":\\\"org.kde.phonebook.desktop\\\"},{\\\"type\\\":\\\"application\\\",\\\"storageId\\\":\\\"org.kde.spacebar.desktop\\\"},{\\\"type\\\":\\\"application\\\",\\\"storageId\\\":\\\"org.kde.angelfish.desktop\\\"}]");' "$layout"
 dpkg-query -W plasma-mobile plasma-keyboard plasma-discover plasma-discover-backend-flatpak \
     systemd-container systemd-homed greetd waydroid > /usr/share/tuxphone/upstream.txt
 cat /usr/share/tuxphone/upstream.txt
