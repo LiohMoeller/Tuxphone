@@ -85,8 +85,8 @@ cat >mkosi.extra/etc/xdg/kscreenlockerrc <<'LOCK'
 WallpaperPlugin=org.kde.image
 
 [Greeter][Wallpaper][org.kde.image][General]
-Image=file:///usr/lib/tuxphone/lockscreen.jpg
-PreviewImage=file:///usr/lib/tuxphone/lockscreen.jpg
+Image=file:///usr/lib/tuxphone/lockscreen.svg
+PreviewImage=file:///usr/lib/tuxphone/lockscreen.svg
 LOCK
 mkdir -p "$lib/systemd/system-preset"
 printf 'enable greetd.service\nenable systemd-homed.service\ndisable ssh.service\ndisable ssh.socket\n' > "$lib/systemd/system-preset/01-tuxphone.preset"
