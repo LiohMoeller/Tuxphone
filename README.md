@@ -10,7 +10,7 @@ Tuxphone kombiniert **KDE Plasma Mobile** mit einem unveränderlichen Debian Sid
 ## Erster Start
 
 1. Gib deinen vollständigen Namen ein.
-2. Wähle einen Benutzernamen mit 2 bis 24 Zeichen. Das erste Zeichen muss ein Kleinbuchstabe von `a` bis `z` sein. Danach sind nur weitere Kleinbuchstaben (`a`–`z`) und Ziffern (`0`–`9`) erlaubt.
+2. Der Assistent schlägt dir aus deinem vollständigen Namen einen Benutzernamen vor. Du kannst den Vorschlag übernehmen oder ändern. Der Benutzername muss 2 bis 24 Zeichen lang sein. Das erste Zeichen muss ein Kleinbuchstabe von `a` bis `z` sein. Danach sind nur weitere Kleinbuchstaben (`a`–`z`) und Ziffern (`0`–`9`) erlaubt.
 3. Lege eine PIN mit 4 bis 16 Ziffern fest. Wir empfehlen mindestens acht zufällige Ziffern.
 4. Gib dieselbe PIN noch einmal zur Bestätigung ein.
 
