@@ -74,5 +74,22 @@ if [[ "$flash_uboot" == [yY] ]]; then
 fi
 
 "${fastboot[@]}" erase dtbo
-"${fastboot[@]}" -S 100M flash userdata "$image"
-"${fastboot[@]}" reboot
+if "${fastboot[@]}" -S 100M flash userdata "$image" 2>&1 | awk '
+  /Fetching super.*FAILED.*fetch:super:.*unknown command/ {
+    print "Bootloader does not support reading super. Continuing with userdata."
+    skipped_super_probe = 1
+    fflush()
+    next
+  }
+  skipped_super_probe && /^Failed to fetch first [0-9]+ bytes of super partition\r?$/ {
+    skipped_super_probe = 0
+    next
+  }
+  { skipped_super_probe = 0; print; fflush() }
+'; then
+  "${fastboot[@]}" reboot
+else
+  status=$?
+  printf 'Flashing userdata failed (exit %s).\n' "$status" >&2
+  exit "$status"
+fi
