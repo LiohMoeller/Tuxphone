@@ -33,8 +33,8 @@ def enter(digits):
 
 
 app = QGuiApplication([])
-expected = ''.join(secrets.choice('0123456789') for _ in range(10))
-for scale in (1, 2, 3):
+for scale, digits in ((1, 4), (2, 5), (3, 6), (1, 16)):
+    expected = '0' + ''.join(secrets.choice('0123456789') for _ in range(digits - 1))
     login = Stub()
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty('login', login)
@@ -54,11 +54,11 @@ for scale in (1, 2, 3):
     assert window.property('step') == 1
     enter(expected)
     assert window.property('step') == 2
-    enter(expected + '1')
+    enter('1' + expected[1:])
     assert window.property('step') == 1 and not login.submitted
     enter(expected)
     enter(expected)
     assert login.submitted
-    print(f'{window.width()} × {window.height()} passed')
+    print(f'{window.width()} × {window.height()}, {digits} digits passed')
     window.close()
     del window, engine

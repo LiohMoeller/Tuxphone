@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE XDG_SESSION_DESKTOP=plasma-mobile
 export DESKTOP_SESSION=plasma-mobile
 # startplasmamobile runs the mobile envmanager before KWin starts.

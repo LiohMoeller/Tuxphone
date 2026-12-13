@@ -1,7 +1,9 @@
 #!/bin/bash
 set -eu
-# greetd redirects its child output. Keep graphics and QML diagnostics in journald.
-exec > >(systemd-cat -t tuxphone-greeter) 2>&1
+export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+umask 077
+# greetd redirects its child output. Retain only the current launch diagnostics in the greeter directory.
+exec >/var/lib/greetd/greeter.log 2>&1
 export QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software QT_QUICK_CONTROLS_STYLE=Basic
 export WLR_RENDERER=pixman
 export XDG_SESSION_TYPE=wayland

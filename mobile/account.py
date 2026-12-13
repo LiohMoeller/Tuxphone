@@ -14,7 +14,7 @@ OWNER = Path('/var/lib/tuxphone/owner')
 def create(user, pin):
     if not isinstance(user, str) or not re.fullmatch('[a-z][a-z0-9]{1,23}', user):
         return 'name'
-    if not isinstance(pin, str) or not re.fullmatch('[0-9]{8,16}', pin):
+    if not isinstance(pin, str) or not re.fullmatch('[0-9]{4,16}', pin):
         return 'pin'
     if OWNER.exists() or not os.path.ismount('/home') or any(Path('/home').glob('*.home')):
         return 'closed'

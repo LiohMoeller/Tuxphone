@@ -37,3 +37,11 @@ sed -i '/desktopsArray\[j\].wallpaperPlugin =/a\    desktopsArray[j].currentConf
 dpkg-query -W plasma-mobile plasma-keyboard plasma-discover plasma-discover-backend-flatpak \
     systemd-container systemd-homed greetd waydroid > /usr/share/tuxphone/upstream.txt
 cat /usr/share/tuxphone/upstream.txt
+# The pre-login service account needs a seat and a runtime directory.
+# Leave the real user login's common-auth, account and session stacks intact.
+sed -i 's/^@include common-session$/session required pam_systemd.so/' /etc/pam.d/greetd-greeter
+grep -q 'session required pam_systemd.so' /etc/pam.d/greetd-greeter
+test -x /usr/lib/tuxphone/greeter
+test -x /usr/lib/tuxphone/session
+test -s /usr/lib/tuxphone/greetd.toml
+python3 -I -c 'from PySide6.QtQuick import QQuickWindow; from PySide6.QtQml import QQmlApplicationEngine; import dbus'

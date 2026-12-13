@@ -7,7 +7,7 @@ Tuxphone kombiniert **KDE Plasma Mobile** mit einem unveränderlichen Debian Sid
 
 ## Erster Start
 
-Gib deinen Benutzernamen ein. Er muss mit einem Kleinbuchstaben beginnen und darf 2 bis 24 Kleinbuchstaben und Ziffern enthalten. Wähle anschliessend eine zufällige PIN mit 8 bis 16 Ziffern und bestätige sie. Die PIN ist zugleich dein Kontopasswort und schützt dein verschlüsseltes persönliches Verzeichnis. Bewahre sie sicher auf. Ohne sie kannst du den Zugriff auf deine Daten verlieren.
+Gib deinen Benutzernamen ein. Er muss mit einem Kleinbuchstaben beginnen und darf 2 bis 24 Kleinbuchstaben und Ziffern enthalten. Wähle anschliessend eine PIN mit 4 bis 16 Ziffern und bestätige sie. Wir empfehlen mindestens acht zufällige Ziffern. Die PIN ist zugleich dein Kontopasswort und schützt dein verschlüsseltes persönliches Verzeichnis. Bewahre sie sicher auf. Ohne sie kannst du den Zugriff auf deine Daten verlieren.
 
 Nach der Anmeldung startet Plasma Mobile. Der mobile Assistent führt dich durch die weiteren Einstellungen. Zum Testen der Tastatur tippst du zum Beispiel in die Suche in Discover.
 

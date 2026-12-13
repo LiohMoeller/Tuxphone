@@ -86,8 +86,12 @@ def ready(path, diagnose=False):
                         systemctl --no-pager --failed
                         systemctl --no-pager status greetd.service home.mount
                         journalctl -b -u greetd.service -n 25 --no-pager
-                        journalctl -b -t tuxphone-greeter --no-pager -n 50
-                        journalctl -b _UID="$(id -u _greetd)" -n 40 --no-pager
+                        tail -n 50 /var/lib/greetd/greeter.log
+                        test ! -e /dev/vcs7 || head -c 3500 /dev/vcs7
+                        journalctl -b -u systemd-logind --no-pager -n 10
+                        loginctl list-sessions
+                        ls -ld /var/lib/greetd /usr/lib/tuxphone/* /etc/greetd /dev/dri/*
+                        journalctl -b _UID="$(id -u _greetd)" --no-pager | grep -Ei "fail|error|unable|cage|python|xdg_runtime" | tail -25
                         systemctl cat greetd.service
                         ps -u _greetd -o pid,stat,comm,args
                         ls -la /run/user/$(id -u _greetd)
@@ -112,7 +116,7 @@ def enter_setup(path):
             if "QMP" not in json.loads(stream.readline()):
                 raise RuntimeError("Missing QMP greeting")
             call(stream, "qmp_capabilities")
-            pin = [secrets.choice("0123456789") for _ in range(10)]
+            pin = [secrets.choice("0123456789") for _ in range(4)]
             for key in list("tuxcheck") + ["ret"] + (pin + ["ret"]) * 2:
                 call(stream, "send-key", keys=[{"type": "qcode", "data": key}],
                      **{"hold-time": 70})

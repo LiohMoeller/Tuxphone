@@ -13,7 +13,7 @@ Window {
     property string error: ""
     property bool busy: false
     readonly property bool naming: step === 0
-    readonly property bool valid: naming ? /^[a-z][a-z0-9]{1,23}$/.test(value) : value.length >= 8
+    readonly property bool valid: naming ? /^[a-z][a-z0-9]{1,23}$/.test(value) : value.length >= 4
     function press(k) {
         if (busy) return
         error = ""
@@ -88,7 +88,7 @@ Window {
             wrapMode: Text.Wrap; font.pixelSize: 15*u; color: error ? "#ffd0bd" : "#e1eaff"
             text: error || (busy ? "Bitte warten" : [
                 "Wähle einen Benutzernamen. Beginne mit einem Kleinbuchstaben.",
-                "8 bis 16 Ziffern für die Anmeldung und dein verschlüsseltes Konto.",
+                "4 bis 16 Ziffern. Wir empfehlen mindestens 8 zufällige Ziffern.",
                 "Gib dieselbe PIN noch einmal ein.", "Gib deine PIN ein."][step])
         }
         Rectangle {
