@@ -207,7 +207,7 @@ def check_plasma(path):
     test -n "$pid" || exit 23
     tr '\\000' '\\n' <"/proc/$pid/environ" | grep -qx 'PLASMA_PLATFORM=phone:handset' || exit 24
     tr '\\000' '\\n' <"/proc/$pid/environ" | grep -qx 'PLASMA_DEFAULT_SHELL=org.kde.plasma.mobileshell' || exit 24
-    tr '\\000' '\\n' <"/proc/$pid/environ" | grep -qx 'LANG=de_CH.UTF-8' || exit 30
+    tr '\\000' '\\n' <"/proc/$pid/environ" | grep -qx 'LANG=de_DE.UTF-8' || exit 30
     pgrep -u tuxcheck -fx '(/usr/bin/)?plasma-keyboard( .*)?' >/dev/null || exit 25
     """
     last = None
