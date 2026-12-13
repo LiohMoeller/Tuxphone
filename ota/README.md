@@ -8,8 +8,8 @@ Der Workflow `preview.yml` erstellt für SDM845 ein Flash-Artefakt und separate 
 
 Der Release-Tag für OTA-Testdateien lautet `ota-plasma-sdm845`. Im Workflow kannst du die Veröffentlichung beim manuellen Start auswählen. Montags veröffentlicht er nur bei gesetzter Repository-Variable `TUXPHONE_PLASMA_OTA_PUBLISH=true`. Beide Wege setzen einen erfolgreichen Telefon-Build und einen erfolgreichen QEMU-OTA-Test voraus.
 
-Der OTA-Hardwaretest steht aus. Für den ersten Test brauchst du ein signiertes Flash-Image und ein neueres Release im selben Kanal. Melde dich auf dem Telefon an und prüfe mit `updatectl check host`, ob das Update angeboten wird. Installiere es mit `updatectl update host` und starte danach manuell neu. Prüfe die neue Version sowie Anmeldung, Apps und persönliche Daten.
+Der OTA-Hardwaretest steht aus. Für den ersten Test brauchst du ein signiertes Flash-Image und ein neueres Release im selben Kanal. Melde dich auf dem Telefon an und prüfe mit `sudo /usr/lib/systemd/systemd-sysupdate list`, ob das Update angeboten wird. Installiere es mit `sudo /usr/lib/systemd/systemd-sysupdate update` und starte danach manuell neu. Prüfe die neue Version sowie Anmeldung, Apps und persönliche Daten.
 
 ## Offen
 
-- Systemupdates in Discover integrieren, sobald der OTA-Ablauf mit `updatectl` auf dem OnePlus 6 bestätigt ist.
+- Systemupdates in Discover integrieren, sobald der direkte OTA-Ablauf auf dem OnePlus 6 bestätigt ist.

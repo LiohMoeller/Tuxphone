@@ -19,7 +19,7 @@ test -x /usr/bin/startplasmamobile
 test -s /usr/share/wayland-sessions/plasma-mobile.desktop
 test -x /usr/bin/plasma-keyboard
 test -x /usr/bin/plasma-discover
-test -x /usr/bin/updatectl
+test -x /usr/lib/systemd/systemd-sysupdate
 test -S /run/tuxphone-account
 test "$(systemctl is-enabled plasma-mobile.service)" = masked || exit 16
 test -f /usr/lib/tuxphone/Welcome.qml
@@ -408,10 +408,10 @@ for i in range(30):
         time.sleep(1)
 else:
     raise SystemExit("Local OTA feed did not start")'
-                candidate=$(updatectl --no-ask-password check host)
+                candidate=$(/usr/lib/systemd/systemd-sysupdate --no-pager list)
                 printf '%s\n' "$candidate"
                 printf '%s\n' "$candidate" | grep -F -- "$2"
-                updatectl --no-ask-password update host
+                /usr/lib/systemd/systemd-sysupdate --no-pager update
                 bootctl list --no-pager
             '''
             print(f"Installing signed OTA {old_version} -> {new_version}.", flush=True)
@@ -430,7 +430,7 @@ else:
                 wait_for(installed, "Timed out installing the signed OTA update", duration=3600)
             except SystemExit:
                 report(agent, """
-                    journalctl -u tuxphone-test-feed -u systemd-sysupdated --no-pager -n 60
+                    journalctl -u tuxphone-test-feed --no-pager -n 60
                     lsblk -o NAME,PARTLABEL,TYPE,SIZE,MOUNTPOINTS
                     ps -eo pid,ppid,state,wchan:24,etime,args | grep -E 'sysupdate|systemd-pull|http.server'
                 """)
