@@ -95,7 +95,7 @@ The block downloads the [latest OnePlus 6 preview](https://github.com/LiohMoelle
 
 Tuxphone includes the complete Plasma Mobile phone profile, including Dialer, Contacts, Spacebar, Angelfish, the camera, calendar, KDE Connect, media apps and games. **Discover** installs and updates Flatpaks in your user account. Flathub is set up for your account at the first graphical login. Waydroid and LXC are included for running Android apps. Waydroid setup still needs testing on the listed devices.
 
-The [signed Plasma image workflow](https://github.com/LiohMoeller/Tuxphone/actions/workflows/preview.yml) builds for the OnePlus 6 on development pushes, when started manually, and on Mondays on the default branch. The Plasma test channel uses a dedicated signing key. A build can be published to the new GitHub release channel after the QEMU update test passes and publication is explicitly selected. The first signed phone image already includes the channel. OS updates are tested with `updatectl` on the phone. Discover updates Flatpaks. Its graphical OS update integration is still in development.
+The [signed Plasma image workflow](https://github.com/LiohMoeller/Tuxphone/actions/workflows/preview.yml) builds for the OnePlus 6 on development pushes, when started manually, and on Mondays on the default branch. The Plasma preview channel uses a dedicated signing key. A build can be published to the new GitHub release channel after the QEMU update test passes and publication is explicitly selected. The first signed phone image already includes the channel. OS updates are tested with `updatectl` on the phone. Discover updates Flatpaks. Its graphical OS update integration is still in development.
 
 ## Help and licences
 
