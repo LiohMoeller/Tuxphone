@@ -20,7 +20,7 @@ Window {
     readonly property bool naming: fullNameStep || usernameStep
     readonly property bool valid: fullNameStep ? value.trim().length >= 2 && value.trim().length <= 80 : usernameStep ? /^[a-z][a-z0-9]{1,23}$/.test(value) : /^[0-9]{4,16}$/.test(value)
     function suggestUsername(name) {
-        let result = name.trim().toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, "")
+        let result = name.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "")
         if (!result || !/^[a-z]/.test(result)) result = "user" + result
         return result.slice(0, 24)
     }
