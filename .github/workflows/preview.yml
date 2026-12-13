@@ -170,8 +170,8 @@ jobs:
           printf '%s\n' "$image".part-* > parts.txt
           tag="oneplus6-preview-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
-            --title "Tuxphone OnePlus 6 Preview $GITHUB_RUN_NUMBER" \
-            --notes "Plasma Mobile Preview für OnePlus 6 (enchilada) und QEMU ARM64. The README has commands to download, verify and start either image."
+            --title "Tuxphone OnePlus 6 Preview $GITHUB_RUN_NUMBER · Vorschau" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" \
             ../tools/flash-oneplus6.sh "$image".part-* parts.txt SHA256SUMS \
             ../start-qemu.sh ../Tuxphone-qemu-arm64.tar.part-* \
