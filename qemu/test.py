@@ -2,28 +2,36 @@
 import base64
 import json
 import os
+import secrets
 from pathlib import Path
 import socket
 import subprocess
 import tempfile
 import time
+from contextlib import contextmanager
 
 CHECK = """
 set -e
 . /usr/lib/os-release
 test "$ID" = tuxphone
 test "$VARIANT_ID" = qemu
-test -x /usr/bin/vibeos-launcher
-test -s /usr/share/wayland-sessions/vibeos.desktop
-test -x /usr/bin/tuxos-store
+test -x /usr/bin/startplasmamobile
+test -s /usr/share/wayland-sessions/plasma-mobile.desktop
+test -x /usr/bin/plasma-keyboard
+test -x /usr/bin/plasma-discover
+test -x /usr/bin/updatectl
+test -S /run/tuxphone-account
+test "$(systemctl is-enabled plasma-mobile.service)" = masked || exit 16
+test -f /usr/lib/tuxphone/Welcome.qml
 test -s /usr/lib/udev/hwdb.bin || exit 13
 mountpoint -q /home || exit 14
 probe=$(mktemp /home/.tuxphone-check.XXXXXX) || exit 14
 rm -f "$probe"
 if systemctl is-active --quiet emergency.target; then exit 15; fi
 test -c /dev/dri/card0 || test -c /dev/dri/card1 || exit 10
-systemctl is-active --quiet gdm.service || exit 11
-pgrep -x gnome-shell >/dev/null || exit 12
+systemctl is-active --quiet greetd.service || exit 11
+test -f "/run/user/$(id -u _greetd)/tuxphone-visible" || exit 12
+pgrep -x kwin_wayland >/dev/null || exit 12
 """
 
 
@@ -73,22 +81,390 @@ def ready(path, diagnose=False):
                         findmnt -n -o SOURCE,FSTYPE,TARGET /home
                         """)
                         return True
-                    if code in (13, 15):
+                    if code in (13, 15, 16):
                         raise SystemExit({13: "Missing prebuilt hardware database",
-                                          15: "Guest entered emergency mode"}[code])
+                                          15: "Guest entered emergency mode",
+                                          16: "Direct Plasma login service is not masked"}[code])
                     if diagnose:
                         report(stream, """
                         systemctl --no-pager --failed
-                        systemctl --no-pager status gdm.service home.mount
-                        journalctl -b -u gdm.service -n 25 --no-pager
-                        journalctl -b _COMM=gnome-shell -n 15 --no-pager
+                        systemctl --no-pager status greetd.service home.mount plasma-mobile.service
+                        journalctl -b -u greetd.service -n 25 --no-pager
+                        tail -n 60 /var/lib/greetd/greeter.log
+                        journalctl -b --no-pager | grep -Ei "greeter|session-c[0-9]|kwin|greetd|signal|segfault|denied|killed process" | tail -40
+                        ps -eo pid,ppid,sid,pgid,state,wchan,comm | grep -Ei 'greet|kwin|catatonit|python|welcome'
+                        cat /sys/class/tty/tty0/active
+                        loginctl seat-status seat0 | head -12
+                        test ! -e /dev/vcs7 || head -c 3500 /dev/vcs7
+                        journalctl -b -u systemd-logind --no-pager -n 10
+                        loginctl list-sessions
+                        ls -ld /var/lib/greetd /usr/lib/tuxphone/* /etc/greetd /dev/dri/*
+                        journalctl -b _UID="$(id -u _greetd)" --no-pager | grep -Ei "fail|error|unable|kwin|python|xdg_runtime" | tail -25
+                        systemctl cat greetd.service
+                        ps -u _greetd -o pid,stat,comm,args
+                        ls -la /run/user/$(id -u _greetd)
                         """)
-                    reason = {10: "DRM device", 11: "GDM service", 12: "GNOME Shell",
+                    reason = {10: "DRM device", 11: "greetd", 12: "Qt greeter frame",
                               14: "writable /home mount"}
                     print("Waiting for", reason.get(code, "Tuxphone session files"), flush=True)
                     return False
                 time.sleep(1)
     return False
+
+
+
+@contextmanager
+def qmp_connection(path):
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(30)
+        sock.connect(path + ".qmp")
+        with sock.makefile("rwb") as stream:
+            if "QMP" not in json.loads(stream.readline()):
+                raise RuntimeError("Missing QMP greeting")
+            call(stream, "qmp_capabilities")
+            yield stream
+
+
+def screenshot(stream, path):
+    filename = Path(path).with_name("screen.ppm")
+    call(stream, "screendump", filename=str(filename))
+    with filename.open("rb") as frame:
+        if frame.readline().strip() != b"P6":
+            raise RuntimeError("Expected QEMU PPM screenshot")
+        width, height = map(int, frame.readline().split())
+        if frame.readline().strip() != b"255":
+            raise RuntimeError("Expected 8-bit QEMU screenshot")
+        pixels = frame.read()
+    return width, height, pixels
+
+
+def tap(stream, x, y):
+    def event(kind, axis="x", value=0, tracking_id=1):
+        return {"type": "mtt", "data": {"type": kind, "slot": 0,
+                                         "axis": axis, "value": value,
+                                         "tracking-id": tracking_id}}
+
+    call(stream, "input-send-event", events=[
+        event("begin"),
+        event("data", "x", round(x * 32767)),
+        event("data", "y", round(y * 32767)),
+    ])
+    time.sleep(0.15)
+    call(stream, "input-send-event", events=[event("end", tracking_id=-1)])
+    time.sleep(0.4)
+
+
+def enter_setup(path, pin=None):
+    # Send real guest touch events. The PIN is generated for this snapshot only.
+    with qmp_connection(path) as stream:
+        width, height, _ = screenshot(stream, path)
+        scale = min(width / 360, height / 640)
+
+        def press(x, y):
+            tap(stream, ((width - 360 * scale) / 2 + x * scale) / width,
+                ((height - 640 * scale) / 2 + y * scale) / height)
+
+        first = pin is None
+        if first:
+            for letter in "tuxcheck":
+                for row, keys in enumerate(("1234567890", "qwertzuiop", "asdfghjkl", "yxcvbnm⌫")):
+                    if letter in keys:
+                        press(180 + (keys.index(letter) - (len(keys) - 1) / 2) * 34,
+                              362 + row * 55)
+                        break
+            press(180, 582)
+            pin = [int(secrets.choice("0123456789")) for _ in range(4)]
+        for _ in range(2 if first else 1):
+            for digit in pin:
+                pos = (digit or 11) - 1
+                press(74 + pos % 3 * 106, 368 + pos // 3 * 67)
+            press(286, 569)
+    return pin
+
+
+def check_plasma(path):
+    script = """
+    set -eu
+    test "$(cat /var/lib/tuxphone/owner)" = tuxcheck || exit 20
+    source=$(findmnt --nofsroot -n -M /home/tuxcheck -o SOURCE) || exit 21
+    device=$(readlink -f "$source") || exit 26
+    mapper=/sys/class/block/${device##*/}
+    grep -q '^CRYPT-LUKS2-' "$mapper/dm/uuid" || exit 26
+    # homed stores LUKS inside a GPT partition of the backing image.
+    set -- "$mapper"/slaves/*
+    test "$#" = 1 && cryptsetup isLuks "/dev/${1##*/}" || exit 28
+    setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups sh -ec '
+        probe=$(mktemp /home/tuxcheck/.tuxphone-check.XXXXXX)
+        rm -f "$probe"
+    ' || exit 29
+    sid=$(loginctl show-seat seat0 -p ActiveSession --value)
+    test -n "$sid" || exit 27
+    test "$(loginctl show-session "$sid" -p Name --value)" = tuxcheck || exit 27
+    test "$(loginctl show-session "$sid" -p Type --value)" = wayland || exit 27
+    pgrep -u tuxcheck -x kwin_wayland >/dev/null || exit 22
+    pid=$(pgrep -u tuxcheck -x plasmashell | head -1)
+    test -n "$pid" || exit 23
+    tr '\\000' '\\n' <"/proc/$pid/environ" | grep -qx 'PLASMA_PLATFORM=phone:handset' || exit 24
+    tr '\\000' '\\n' <"/proc/$pid/environ" | grep -qx 'PLASMA_DEFAULT_SHELL=org.kde.plasma.mobileshell' || exit 24
+    pgrep -u tuxcheck -fx '(/usr/bin/)?plasma-keyboard( .*)?' >/dev/null || exit 25
+    """
+    last = None
+    deadline = time.monotonic() + 840
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(45)
+        sock.connect(path)
+        with sock.makefile("rwb") as stream:
+            while time.monotonic() < deadline:
+                pid = call(stream, "guest-exec", path="/bin/sh", arg=["-c", script])["pid"]
+                while time.monotonic() < deadline:
+                    result = call(stream, "guest-exec-status", pid=pid)
+                    if result["exited"]:
+                        code = result.get("exitcode")
+                        if code == 0:
+                            print("Confirmed writable LUKS home, active Wayland login, mobile plasmashell and Plasma Keyboard process.")
+                            return
+                        if last != code:
+                            print("Waiting for", {20: "first account", 21: "home login",
+                                  22: "KWin", 23: "Plasma", 24: "phone environment",
+                                  25: "Plasma Keyboard", 26: "LUKS2 mapping",
+                                  27: "active Wayland login", 28: "LUKS header on the backing device",
+                                  29: "write access as the signed-in user"}.get(code, code), flush=True)
+                            last = code
+                        break
+                    time.sleep(2)
+                time.sleep(8)
+            report(stream, """
+            systemctl --failed --no-pager
+            journalctl -b -u 'tuxphone-account@*' -u systemd-homed -u greetd --no-pager -n 55
+            journalctl -b _COMM=kwin_wayland --no-pager -n 12
+            tail -n 45 /var/lib/greetd/greeter.log
+            loginctl list-sessions
+            findmnt -M /home/tuxcheck -o SOURCE,FSROOT,FSTYPE,OPTIONS
+            lsblk -o NAME,TYPE,FSTYPE,MOUNTPOINTS
+            ps -eo user,pid,comm | grep -Ei 'tuxcheck|greetd|kwin'
+            """)
+            raise SystemExit("No verified Plasma Mobile login in the disposable VM")
+
+
+KEYBOARD_PROBE = r'''
+import os
+from pathlib import Path
+
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQml import QQmlApplicationEngine
+
+app = QGuiApplication([])
+engine = QQmlApplicationEngine()
+engine.loadData(b"""
+import QtQuick
+import QtQuick.Window
+Window {
+    visibility: Window.FullScreen
+    color: "#284967"
+    TextInput {
+        anchors.fill: parent
+        color: "white"
+        font.pixelSize: 28
+        verticalAlignment: TextInput.AlignVCenter
+        TapHandler {
+            onTapped: {
+                parent.forceActiveFocus()
+                Qt.inputMethod.show()
+            }
+        }
+        onTextChanged: {
+            if (/[a-z]/i.test(text)) Qt.quit()
+        }
+    }
+}
+""")
+window = engine.rootObjects()[0]
+runtime = Path(os.environ['XDG_RUNTIME_DIR'])
+
+def ready():
+    (runtime / 'tuxphone-keyboard-probe').touch()
+    window.frameSwapped.disconnect(ready)
+
+window.frameSwapped.connect(ready)
+engine.quit.connect(app.quit)
+raise SystemExit(app.exec())
+'''
+
+
+def guest_check(stream, script):
+    pid = call(stream, "guest-exec", path="/bin/sh", arg=["-c", script])["pid"]
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        result = call(stream, "guest-exec-status", pid=pid)
+        if result["exited"]:
+            return result.get("exitcode") == 0
+        time.sleep(0.5)
+    raise RuntimeError("Guest keyboard check timed out")
+
+
+def wait_for(check, message, duration=90):
+    deadline = time.monotonic() + duration
+    while time.monotonic() < deadline:
+        if check():
+            return
+        time.sleep(1)
+    raise SystemExit(message)
+
+
+def check_keyboard(path):
+    with socket.socket(socket.AF_UNIX) as sock, qmp_connection(path) as qmp:
+        sock.settimeout(30)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            shell = r'''
+                set -eu
+                runtime=/run/user/$(id -u tuxcheck)
+                pid=$(pgrep -u tuxcheck -x plasmashell | head -1)
+                display=$(tr '\000' '\n' <"/proc/$pid/environ" | sed -n 's/^WAYLAND_DISPLAY=//p')
+                test -n "$display"
+                exec runuser -u tuxcheck -- env XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
+                    DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" QT_QPA_PLATFORM=wayland \
+                    /usr/bin/python3 -I -c "$1"
+            '''
+            process = call(agent, "guest-exec", path="/bin/sh",
+                           arg=["-c", shell, "keyboard-probe", KEYBOARD_PROBE])["pid"]
+            wait_for(lambda: guest_check(
+                agent, 'test -f "/run/user/$(id -u tuxcheck)/tuxphone-keyboard-probe"'),
+                "Qt input probe did not render in Plasma Mobile")
+            time.sleep(3)
+            width, height, before = screenshot(qmp, path)
+            tap(qmp, 0.5, 0.25)
+            keyboard_query = r'''
+                address="unix:path=/run/user/$(id -u tuxcheck)/bus"
+                setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups \
+                    busctl --address="$address" get-property org.kde.KWin \
+                    /VirtualKeyboard org.kde.kwin.VirtualKeyboard
+            '''.strip() + " "
+            try:
+                wait_for(lambda: guest_check(agent, keyboard_query + "visible | grep -qx 'b true'"),
+                         "Touching the Qt input did not show Plasma Keyboard")
+            except SystemExit:
+                report(agent, '\n'.join(keyboard_query + prop for prop in
+                            ("available", "activeClientSupportsTextInput", "active", "visible")))
+                raise
+            time.sleep(3)
+            new_width, new_height, after = screenshot(qmp, path)
+            if (new_width, new_height) != (width, height):
+                raise SystemExit("QEMU output changed size during the keyboard test")
+
+            # Locate the top of the keyboard in the lower half of the rendered frame.
+            # A wide row change excludes the cursor and the caret of the probe.
+            for row in range(height // 2, height - 20, 4):
+                offset = row * width * 3
+                if sum(before[i:i + 3] != after[i:i + 3]
+                       for i in range(offset, offset + width * 3, 3)) > width // 2:
+                    break
+            else:
+                raise SystemExit("Plasma Keyboard did not appear in the QEMU frame")
+            tap(qmp, 0.23, (row + 0.26 * (height - row)) / height)
+
+            def typed_letter():
+                result = call(agent, "guest-exec-status", pid=process)
+                if result["exited"] and result.get("exitcode") != 0:
+                    raise SystemExit("Qt input probe exited with an error")
+                return result["exited"]
+
+            wait_for(typed_letter, "Tapping Plasma Keyboard did not type a letter", duration=30)
+            print("Confirmed touch setup and a letter typed with Plasma Keyboard in the mobile session.")
+
+
+def ota_update(path, pin, vm):
+    old_version = Path("version.txt").read_text().strip()
+    new_version = Path("ota-version.txt").read_text().strip()
+    assert old_version.isdecimal() and new_version.isdecimal() and new_version > old_version
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(40)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            stage = r'''
+                exec >/dev/ttyAMA0 2>&1
+                set -eux
+                . /usr/lib/os-release
+                test "$VERSION_ID" = "$1"
+                setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups sh -ec '
+                    printf "%s\n" "$1" >/home/tuxcheck/ota-test-marker
+                ' marker "$1"
+                mkdir -p /run/tuxphone-feed /etc/sysupdate.d
+                mount -o ro /dev/vdb /run/tuxphone-feed
+                for config in /usr/lib/sysupdate.d/*.transfer; do
+                    sed 's|^Path=https://tuxphone-test.invalid/feed/|Path=http://127.0.0.1:8080/|' "$config" \
+                        >"/etc/sysupdate.d/${config##*/}"
+                done
+                systemd-run --unit=tuxphone-test-feed --service-type=exec \
+                    /usr/bin/python3 -m http.server --bind 127.0.0.1 --directory /run/tuxphone-feed 8080
+                /usr/bin/python3 -c 'import time, urllib.request
+for i in range(30):
+    try:
+        urllib.request.urlopen("http://127.0.0.1:8080/SHA256SUMS", timeout=1).close()
+        break
+    except OSError:
+        time.sleep(1)
+else:
+    raise SystemExit("Local OTA feed did not start")'
+                SYSTEMD_LOG_LEVEL=debug SYSTEMD_COLORS=false SYSTEMD_URLIFY=false \
+                    /usr/lib/systemd/systemd-sysupdate --no-pager update
+                bootctl list --no-pager
+            '''
+            print(f"Installing signed OTA {old_version} -> {new_version}.", flush=True)
+            pid = call(agent, "guest-exec", path="/bin/sh", arg=["-c", stage, "ota", old_version])["pid"]
+
+            def installed():
+                result = call(agent, "guest-exec-status", pid=pid)
+                if not result["exited"]:
+                    return False
+                if result.get("exitcode") != 0:
+                    raise SystemExit("Failed to stage a signed OTA update")
+                return True
+
+            try:
+                # TCG can transfer and verify the full /usr image at about 1 MiB/s.
+                wait_for(installed, "Timed out installing the signed OTA update", duration=3600)
+            except SystemExit:
+                report(agent, """
+                    journalctl -u tuxphone-test-feed --no-pager -n 30
+                    lsblk -o NAME,PARTLABEL,TYPE,SIZE,MOUNTPOINTS
+                    ps -eo pid,ppid,state,wchan:24,etime,args | grep -E 'sysupdate|systemd-pull|http.server'
+                """)
+                raise
+            call(agent, "guest-exec", path="/usr/bin/systemctl", arg=["reboot", "--no-block"])
+
+    time.sleep(30)
+    def booted_update():
+        if vm.poll() is not None:
+            raise SystemExit("QEMU exited while rebooting into the OTA update")
+        try:
+            with socket.socket(socket.AF_UNIX) as sock:
+                sock.settimeout(12)
+                sock.connect(path)
+                with sock.makefile("rwb") as agent:
+                    version_ok = guest_check(
+                        agent, f'. /usr/lib/os-release; test "$VERSION_ID" = {new_version}')
+            return version_ok and ready(path)
+        except (OSError, ValueError):
+            return False
+
+    wait_for(booted_update, "Did not boot the updated system version", duration=600)
+    time.sleep(15)
+    enter_setup(path, pin)
+    check_plasma(path)
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(40)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            script = f'''
+                set -e
+                test "$(cat /home/tuxcheck/ota-test-marker)" = {old_version}
+                bootctl list --no-pager | grep -Fq Tuxphone_{old_version}
+                findmnt --nofsroot -n -M /usr -o SOURCE
+            '''
+            if not guest_check(agent, script):
+                raise SystemExit("Updated system did not preserve the encrypted home or prior boot entry")
+    print(f"Verified signed OTA {old_version} -> {new_version}, existing PIN login and home data.", flush=True)
 
 
 def main():
@@ -97,23 +473,30 @@ def main():
         vm = subprocess.Popen(["bash", "start.sh", "--test"],
                               env=dict(os.environ, QGA_SOCKET=path))
         try:
-            deadline = time.monotonic() + 1200
-            diagnose_at = time.monotonic() + 540
+            deadline = time.monotonic() + 510
+            diagnose_at = time.monotonic() + 180
             while time.monotonic() < deadline:
                 if vm.poll() is not None:
                     raise SystemExit(f"QEMU exited before login, status {vm.returncode}")
                 try:
                     diagnose = time.monotonic() > diagnose_at
                     if ready(path, diagnose):
-                        print("Tuxphone QEMU: writable /home, DRM, GDM and GNOME Shell confirmed.")
-                        return
+                        print("Tuxphone QEMU: writable /home, DRM, greetd and Qt greeter frame confirmed.")
+                        break
                     if diagnose:
-                        diagnose_at = time.monotonic() + 300
+                        diagnose_at = time.monotonic() + 120
                 except (OSError, ValueError):
                     # The channel exists before the agent is started in the guest.
                     pass
                 time.sleep(5)
-            raise SystemExit("No confirmed graphical login within 20 minutes")
+            else:
+                raise SystemExit("No confirmed graphical login within 510 seconds")
+            time.sleep(30)
+            pin = enter_setup(path)
+            check_plasma(path)
+            check_keyboard(path)
+            if os.environ.get("TUXPHONE_OTA_DISK"):
+                ota_update(path, pin, vm)
         finally:
             vm.terminate()
             try:

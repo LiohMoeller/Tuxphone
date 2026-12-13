@@ -1,0 +1,21 @@
+[Unit]
+Description=Create the first encrypted Tuxphone home
+RequiresMountsFor=/home /var/lib
+After=systemd-homed.service
+Wants=systemd-homed.service
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/lib/tuxphone/account.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+TimeoutStartSec=180
+RuntimeMaxSec=180
+StateDirectory=tuxphone
+UMask=0077
+LimitCORE=0
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/tuxphone
+NoNewPrivileges=yes

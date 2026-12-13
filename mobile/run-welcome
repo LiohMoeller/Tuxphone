@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+export QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software QT_QUICK_CONTROLS_STYLE=Basic
+echo 'Starting Qt welcome screen' >>/var/lib/greetd/greeter.log
+exec /usr/bin/python3 -I -u -X faulthandler /usr/lib/tuxphone/welcome.py >>/var/lib/greetd/greeter.log 2>&1

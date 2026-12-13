@@ -1,0 +1,66 @@
+#!/bin/bash
+set -eu
+for file in /usr/bin/{updatectl,plasma-discover,plasma-keyboard,startplasmamobile,kwin_wayland,mkpasswd} \
+            /usr/lib/systemd/systemd-sysupdated /usr/lib/aarch64-linux-gnu/libexec/plasma-dbus-run-session-if-needed; do
+  test -x "$file" || { echo "Missing $file" >&2; exit 1; }
+done
+test -f /usr/share/wayland-sessions/plasma-mobile.desktop
+test -f /usr/share/applications/org.kde.plasma.keyboard.desktop
+grep -q 'pam_systemd_home.so' /etc/pam.d/common-auth
+test -s /usr/lib/tuxphone/Welcome.qml
+for app in plasma-mobile-phone plasma-mobile-full plasma-mobile-games plasma-dialer plasma-phonebook spacebar angelfish kasts koko dolphin; do
+  test "$(dpkg-query -W -f='${Status}' "$app")" = 'install ok installed'
+  dpkg-query -W "$app"
+done
+test "$(dpkg-query -W -f='${Status}' lxc)" = 'install ok installed'
+for pkg in podman podman-toolbox; do
+  if dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -qx 'install ok installed'; then
+    echo "Unexpected package in phone image: $pkg" >&2
+    exit 1
+  fi
+done
+echo 'LXC present, Podman and Toolbx absent'
+# Only the phone session can be launched by our greeter.
+find /usr/share/wayland-sessions -name '*.desktop' ! -name plasma-mobile.desktop -delete
+if test -d /usr/share/xsessions; then find /usr/share/xsessions -name '*.desktop' -delete; fi
+# Debian also ships a direct Plasma login on tty7 for UID 1000.
+# greetd owns that VT and starts Plasma only after the homed PIN login.
+systemctl disable plasma-mobile.service
+# Keep the mask in /usr because the immutable image creates /etc at boot.
+ln -sfn /dev/null /usr/lib/systemd/system/plasma-mobile.service
+systemctl enable greetd.service systemd-homed.service tuxphone-account.socket
+mkdir -p /usr/lib/systemd/system/{graphical,sockets}.target.wants /usr/lib/systemd/user/graphical-session.target.wants
+ln -sfn ../greetd.service /usr/lib/systemd/system/graphical.target.wants/greetd.service
+ln -sfn ../tuxphone-account.socket /usr/lib/systemd/system/sockets.target.wants/tuxphone-account.socket
+ln -sfn ../tuxphone-flathub.service /usr/lib/systemd/user/graphical-session.target.wants/tuxphone-flathub.service
+ln -sfn /dev/null /usr/lib/systemd/system/packagekit.service
+# Debian Discover depends on PackageKit. Drop native and third-party backends
+# from this image and keep only Discover's Flatpak plugin and its notifier.
+plugins=/usr/lib/aarch64-linux-gnu/qt6/plugins
+test -s "$plugins/discover/flatpak-backend.so"
+find "$plugins/discover" -name '*.so' ! -name flatpak-backend.so -delete
+find "$plugins/discover-notifier" -name '*.so' ! -iname '*flatpak*' -delete
+systemctl disable ssh.service ssh.socket || true
+mkdir -p /etc/ssh/sshd_config.d
+printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' >/etc/ssh/sshd_config.d/00-tuxphone.conf
+# Only initialise the wallpaper on creation of a new Plasma Mobile desktop.
+layout=/usr/share/plasma/shells/org.kde.plasma.mobileshell/contents/layout.js
+grep -Fq 'desktopsArray[j].wallpaperPlugin' "$layout"
+sed -i '/desktopsArray\[j\].wallpaperPlugin =/a\    desktopsArray[j].currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];\n    desktopsArray[j].writeConfig("Image", "file:///usr/lib/tuxphone/solar-system.jpg");' "$layout"
+dpkg-query -W plasma-mobile plasma-keyboard plasma-discover plasma-discover-backend-flatpak \
+    systemd-container systemd-homed greetd waydroid > /usr/share/tuxphone/upstream.txt
+cat /usr/share/tuxphone/upstream.txt
+# The pre-login service account needs a seat and a runtime directory.
+# Leave the real user login's common-auth, account and session stacks intact.
+cat >/etc/pam.d/greetd-greeter <<'PAM'
+#%PAM-1.0
+@include common-auth
+account requisite pam_succeed_if.so user = _greetd
+@include common-account
+session required pam_systemd.so type=wayland class=greeter
+PAM
+grep -q 'session required pam_systemd.so' /etc/pam.d/greetd-greeter
+test -x /usr/lib/tuxphone/greeter
+test -x /usr/lib/tuxphone/session
+test -s /usr/lib/tuxphone/greetd.toml
+python3 -I -c 'from PySide6.QtQuick import QQuickWindow; from PySide6.QtQml import QQmlApplicationEngine; import dbus'

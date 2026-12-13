@@ -1,0 +1,9 @@
+[general]
+source_profile = false
+
+[terminal]
+vt = 7
+
+[default_session]
+user = "_greetd"
+command = "/usr/lib/tuxphone/greeter"

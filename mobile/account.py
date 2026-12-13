@@ -1,0 +1,57 @@
+"""Socket-activated, one local account, no user-controlled shell commands."""
+import json
+import os
+from pathlib import Path
+import pwd
+import grp
+import re
+import subprocess
+import sys
+
+OWNER = Path('/var/lib/tuxphone/owner')
+
+
+def create(user, pin):
+    if not isinstance(user, str) or not re.fullmatch('[a-z][a-z0-9]{1,23}', user):
+        return 'name'
+    if not isinstance(pin, str) or not re.fullmatch('[0-9]{4,16}', pin):
+        return 'pin'
+    if OWNER.exists() or not os.path.ismount('/home') or any(Path('/home').glob('*.home')):
+        return 'closed'
+    for lookup in (pwd.getpwnam, grp.getgrnam):
+        try:
+            lookup(user)
+            return 'name'
+        except KeyError:
+            pass
+    if Path('/home', user).exists():
+        return 'name'
+    import dbus
+    manager = dbus.Interface(dbus.SystemBus().get_object('org.freedesktop.home1',
+                             '/org/freedesktop/home1'), 'org.freedesktop.home1.Manager')
+    if manager.ListHomes() or any(1000 <= u.pw_uid < 60000 for u in pwd.getpwall()):
+        return 'closed'
+    hashed = subprocess.run(['/usr/bin/mkpasswd', '--method=yescrypt', '--stdin'],
+                            input=pin + '\n', text=True, capture_output=True, check=True).stdout.strip()
+    if not hashed.startswith('$y$'):
+        return 'failed'
+    record = {'userName': user, 'storage': 'luks', 'fileSystemType': 'ext4',
+              'memberOf': ['sudo', 'netdev', 'dialout'], 'enforcePasswordPolicy': False,
+              'privileged': {'hashedPassword': [hashed]}, 'secret': {'password': [pin]}}
+    manager.CreateHome(json.dumps(record), timeout=150)
+    tmp = OWNER.with_suffix('.new')
+    tmp.write_text(user + '\n')
+    tmp.chmod(0o644)
+    tmp.replace(OWNER)
+    return 'ok'
+
+
+if __name__ == '__main__':
+    try:
+        # PID 1 restricts the socket to the greeter and serialises requests.
+        data = json.loads(sys.stdin.buffer.readline(256))
+        result = create(data['user'], data['pin'])
+    except Exception as exc:
+        print('Provisioning failed:', type(exc).__name__, file=sys.stderr)
+        result = 'failed'
+    print(result)

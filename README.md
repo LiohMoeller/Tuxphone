@@ -1,9 +1,17 @@
 # Tuxphone
 
-Ein mobiles Linux auf unveränderlicher Debian-Basis. Tuxphone kombiniert die [Geräteprofile von BengalOS](https://salsa.debian.org/BengalOS-team/bengalos-recipes/-/tree/98c9f9480a964c3e04e8d311a8a1222966c9ad61/docs/devices) mit TuxOS, der Oberfläche auf Basis von [VibeOS](https://github.com/pulpoff/vibeos).
+Deutsch · [English](README.en.md)
+
+Tuxphone kombiniert **KDE Plasma Mobile** mit einem unveränderlichen Debian Sid und den [Geräteprofilen von BengalOS](https://salsa.debian.org/BengalOS-team/bengalos-recipes/-/tree/98c9f9480a964c3e04e8d311a8a1222966c9ad61/docs/devices). Die Telefon- und Systempakete aus dem BengalOS-Archiv ergänzen Debian. Tuxphone setzt auf die native Plasma-Mobile-Oberfläche mit Wayland, eine Bedienung per Touchscreen und Apps im Benutzerkonto.
 
 > [!WARNING]
-> **Noch nicht zum Flashen freigegeben.** Tuxphone wurde bisher auf keinem der aufgeführten Geräte getestet. Die Anleitung beschreibt den geplanten Ablauf für den ersten Test.
+> **Plasma Mobile im Test.** Das erste Zielgerät ist das OnePlus 6 (enchilada). Prüfe vor dem Flashen den freigegebenen Build und sichere deine Daten. Telefonie, Kamera und der Start auf dem Gerät werden im Hardwaretest geprüft.
+
+## Erster Start
+
+Gib deinen Benutzernamen ein. Er muss mit einem Kleinbuchstaben beginnen und darf 2 bis 24 Kleinbuchstaben und Ziffern enthalten. Wähle anschliessend eine PIN mit 4 bis 16 Ziffern und bestätige sie. Wir empfehlen mindestens acht zufällige Ziffern. Die PIN ist zugleich dein Kontopasswort und schützt dein verschlüsseltes persönliches Verzeichnis. Bewahre sie sicher auf. Ohne sie kannst du den Zugriff auf deine Daten verlieren.
+
+Nach der Anmeldung startet Plasma Mobile. Der mobile Assistent führt dich durch die weiteren Einstellungen. Zum Testen der Tastatur tippst du zum Beispiel in die Suche in Discover.
 
 ## Für welche Smartphones ist Tuxphone geplant?
 
@@ -16,7 +24,7 @@ Ein mobiles Linux auf unveränderlicher Debian-Basis. Tuxphone kombiniert die [G
 
 ## Tuxphone in QEMU ausprobieren
 
-Du kannst TuxOS am Computer ausprobieren. Dafür brauchst du kein Smartphone. Die VM läuft auf einer virtuellen ARM64-Maschine mit UEFI und VirtIO. Auf Intel- und AMD-Rechnern emuliert QEMU den Prozessor. Der erste Start kann mehrere Minuten dauern.
+Du kannst Plasma Mobile am Computer ausprobieren. Dafür brauchst du kein Smartphone. Die VM läuft auf einer virtuellen ARM64-Maschine mit UEFI und VirtIO. Auf Intel- und AMD-Rechnern emuliert QEMU den Prozessor. Der erste Start kann mehrere Minuten dauern.
 
 ### QEMU vorbereiten
 
@@ -40,7 +48,7 @@ toolbox enter tuxphone-qemu
 
 ### Image laden und starten
 
-1. Melde dich bei GitHub an. Öffne einen erfolgreichen Lauf unter [ARM64 Preview](https://github.com/LiohMoeller/Tuxphone/actions/workflows/preview.yml) oder [QEMU Preview](https://github.com/LiohMoeller/Tuxphone/actions/workflows/qemu.yml).
+1. Melde dich bei GitHub an. Öffne einen erfolgreichen [QEMU-Lauf für Plasma Mobile](https://github.com/LiohMoeller/Tuxphone/actions/workflows/qemu.yml) für den gewünschten Teststand.
 2. Lade unter «Artifacts» das Archiv **Tuxphone-qemu-arm64.zip** herunter. Öffne im Downloadordner ein Terminal.
 3. Entpacke das Archiv in einen neuen Ordner und prüfe die Dateien.
 
@@ -62,11 +70,11 @@ Falls QEMU die Firmware nicht findet, gib den Pfad zu deiner ARM64-Firmware selb
 QEMU_EFI=/pfad/zu/QEMU_EFI.fd bash start.sh
 ```
 
-Lass im Bootmenü «Tuxphone Preview» starten. Im QEMU-Fenster solltest du die grafische Ersteinrichtung oder die Anmeldung sehen. Wähle bei der Anmeldung **TuxOS**, falls mehrere Sitzungen angeboten werden. Probiere den Launcher, die Einstellungen und den TuxOS Store aus. Mit der Maus kannst du tippen und mit gedrückter Maustaste wischen.
+Lass im Bootmenü «Tuxphone Preview» starten. Du kannst die eingeblendeten Tasten mit der Maus anklicken oder deine Tastatur benutzen. Verwende für die VM eine eigene Test-PIN.
 
 **Beim Schliessen gehen alle Änderungen in der VM verloren.** Das Startskript arbeitet mit einer temporären Kopie. Für einen frischen Test genügt ein erneutes `bash start.sh`.
 
-Die QEMU-Vorschau wird montags zusammen mit den Smartphone-Images gebaut. Der automatische Test prüft die virtuelle Grafik, den Anmeldedienst und die GNOME Shell. Mobilfunk, Kamera, Sensoren und den Start auf einem echten Smartphone kannst du damit nicht prüfen. Die QCOW2-Datei ist nur für QEMU gedacht und darf nicht auf ein Telefon geflasht werden.
+Die VM kann den Start und die Anmeldung testen. Mobilfunk, Kamera, Sensoren und das Verhalten des Touchscreens musst du auf echter Hardware prüfen. Die QCOW2-Datei ist nur für QEMU gedacht und darf nicht auf ein Telefon geflasht werden.
 
 ## Tuxphone auf dem OnePlus 6 installieren
 
@@ -77,7 +85,7 @@ Diese Anleitung gilt ausschliesslich für das **OnePlus 6 (enchilada)**. Das One
 
 ### 1. Computer vorbereiten
 
-Du brauchst einen entsperrten Bootloader, ein geladenes Smartphone und ein zuverlässiges USB-Datenkabel. Auf einem Computer mit Debian oder Ubuntu öffnest du ein Terminal und führst diese Befehle aus.
+Du brauchst einen entsperrten Bootloader, ein geladenes Smartphone und ein zuverlässiges USB-Datenkabel. Sichere deine persönlichen Dateien ausserhalb des Telefons und prüfe, ob du sie dort öffnen kannst. Halte vorab ein Wiederherstellungsimage samt Anleitung für dein OnePlus 6 bereit. Die Wiederherstellung von Android kann das Zurückspielen der ursprünglichen Boot- und DTBO-Images sowie das Formatieren von `userdata` erfordern. Der zweite Slot verwendet dieselbe Datenpartition. Ein Slotwechsel stellt die Daten daher nicht wieder her. Auf einem Computer mit Debian oder Ubuntu öffnest du ein Terminal und führst diese Befehle aus.
 
 ```sh
 sudo apt install fastboot unzip xz-utils
@@ -85,24 +93,31 @@ mkdir -p ~/Tuxphone
 cd ~/Tuxphone
 ```
 
+Alternativ kannst du `fastboot` aus den [Android SDK Platform-Tools für Linux](https://developer.android.com/tools/releases/platform-tools) verwenden.
+
 ### 2. Dateien herunterladen und prüfen
 
-Speichere beide ZIP-Dateien im leeren Ordner `~/Tuxphone`.
+Speichere das Systemarchiv im leeren Ordner `~/Tuxphone`. Halte die Commit-ID, den genauen Dateinamen und die SHA-256 des freigegebenen Systemimages bereit.
 
-- **Systemimage** – Öffne nach der Freigabe den angegebenen Lauf in [GitHub Actions](https://github.com/LiohMoeller/Tuxphone/actions/workflows/preview.yml). Melde dich bei GitHub an und lade unter «Artifacts» die Datei `Tuxphone-sdm845-preview.zip` herunter. Ein grüner Haken allein ist keine Freigabe.
-- **Bootloader** – Lade [U-Boot für das OnePlus 6](https://gitlab.nura.eco/tauchgang/u-boot/-/jobs/1616175/artifacts/download?file_type=archive) herunter und speichere das Archiv als `artifacts.zip`.
+- **Systemimage** – Öffne nach der Freigabe den angegebenen [Lauf für signierte Plasma-Images](https://github.com/LiohMoeller/Tuxphone/actions/workflows/preview.yml). Melde dich bei GitHub an und lade unter «Artifacts» die Datei `Tuxphone-Plasma-sdm845-OTA-flash.zip` herunter.
+- **Bootloader** – Falls du U-Boot neu flashen musst, lade [U-Boot für das OnePlus 6](https://gitlab.nura.eco/tauchgang/u-boot/-/jobs/1616175/artifacts/download?file_type=archive) herunter und speichere das Archiv als `artifacts.zip`. Der Tauchgang-Job `build-oneplus-enchilada` hat es aus Commit `d5ce38a0f2664630c36ff9714c36bc8676489b9c` gebaut.
+
+Entpacke das Systemarchiv und prüfe die Prüfsummen. Setze `image` auf den genauen Dateinamen des freigegebenen Images ohne die Endung `.xz`.
 
 ```sh
-unzip Tuxphone-sdm845-preview.zip
-unzip -j artifacts.zip binaries/u-boot-oneplus-enchilada.img
+unzip Tuxphone-Plasma-sdm845-OTA-flash.zip
 sha256sum -c SHA256SUMS
-echo '9ecf774f90c98c607ebe60a5b128f06ad09a22eb736c7976f09cf4ac797b8ae3  u-boot-oneplus-enchilada.img' | sha256sum -c -
+image=Tuxphone_YYYYMMDDHHMMSS.img
+xz -dk "$image.xz"
 ```
 
-Fahre nur fort, wenn **alle Dateien mit `OK` bestätigt** wurden. Entpacke dann das Systemimage.
+Fahre erst fort, wenn die Prüfsummen mit `OK` bestätigt sind und die SHA-256 und der Dateiname des komprimierten Images mit dem freigegebenen Build übereinstimmen.
+
+Falls du U-Boot neu flashst, entpacke und prüfe auch diese Datei.
 
 ```sh
-xz -dk Tuxphone_*.img.xz
+unzip -j artifacts.zip binaries/u-boot-oneplus-enchilada.img
+echo '9ecf774f90c98c607ebe60a5b128f06ad09a22eb736c7976f09cf4ac797b8ae3  u-boot-oneplus-enchilada.img' | sha256sum -c -
 ```
 
 ### 3. Smartphone verbinden
@@ -110,16 +125,16 @@ xz -dk Tuxphone_*.img.xz
 Schalte das OnePlus 6 aus. Halte die Lauter-Taste und die Einschalttaste gleichzeitig gedrückt, bis der Fastboot-Modus erscheint. Verbinde das Telefon per USB mit dem Computer.
 
 ```sh
-fastboot devices
 fastboot getvar unlocked
-fastboot getvar current-slot
 ```
 
-Prüfe, dass genau ein Gerät angezeigt wird, der Bootloader entsperrt ist und als aktiver Slot `a` oder `b` erscheint. Bei unklarer Ausgabe bitte hier aufhören.
+Bei `unlocked: yes` kannst du fortfahren. Falls der Bootloader gesperrt ist, sichere deine Daten und aktiviere in Android unter **Entwickleroptionen → OEM-Entsperrung** die Entsperrung. Starte erneut in Fastboot, führe `fastboot oem unlock` aus und bestätige am Telefon. **Beim Entsperren werden alle Daten gelöscht.** Kehre danach in Fastboot zurück und prüfe erneut, ob `unlocked: yes` angezeigt wird.
 
 ### 4. U-Boot und Tuxphone flashen
 
-**Ab hier wird dein Smartphone überschrieben.** Führe nur den Befehl für deinen aktiven Slot aus. Warte nach jedem Schritt auf `OKAY`. Brich bei einem Fehler ab.
+**Ab hier wird dein Smartphone überschrieben.** Bestätige vorab ausdrücklich, dass du den geprüften Build auf diesem Gerät installieren und die Daten löschen möchtest. Warte nach jedem Schritt auf `OKAY`. Brich bei einem Fehler ab.
+
+Falls im aktiven Slot bereits derselbe U-Boot installiert ist, gehe direkt zu den Befehlen für das Systemimage. Andernfalls frage mit `fastboot getvar current-slot` den aktiven Slot ab und flashe U-Boot nur dorthin.
 
 Für Slot **a** gilt
 
@@ -133,26 +148,28 @@ Für Slot **b** gilt
 fastboot flash boot_b u-boot-oneplus-enchilada.img
 ```
 
-Anschliessend führst du für beide Varianten dieselben Schritte aus. Lass das Kabel während der Übertragung angeschlossen.
+Flashe danach das Systemimage im selben Terminal. Lass das Kabel während der Übertragung angeschlossen.
 
 ```sh
 fastboot erase dtbo
-fastboot -S 100M flash userdata Tuxphone_*.img
+fastboot -S 100M flash userdata "$image"
 fastboot reboot
 ```
 
 ## Apps installieren
 
-Im **TuxOS Store** kannst du Apps auf Flathub suchen, installieren, aktualisieren und entfernen. Die Apps werden in deinem persönlichen Benutzerkonto installiert.
+Das Telefonprofil enthält Plasma Dialer, Kontakte, Spacebar für SMS und MMS, Angelfish, die Kamera und den Kalender. Dazu kommen die Apps aus dem vollständigen Plasma-Mobile-Profil, darunter Dolphin, Koko, Kasts, KWeather, KRecorder, Marknote und Okular Mobile. Auch die von Debian empfohlene Spielesammlung ist vorinstalliert.
+
+In **Discover** kannst du Flatpak-Apps von Flathub installieren und aktualisieren. Flathub wird beim ersten grafischen Login für dein Benutzerkonto eingerichtet. Wenn die Liste leer ist, verbinde dich mit dem WLAN und öffne Discover erneut. Im Terminal zeigt `flatpak remotes --user` deine persönlichen Quellen an.
 
 Für Android-Apps ist **Waydroid** vorinstalliert. Öffne Waydroid bei bestehender WLAN-Verbindung, um die benötigten Android-Dateien herunterzuladen. Die Einrichtung wurde auf den aufgeführten Geräten noch nicht getestet.
 
 ## Wie bekomme ich Updates?
 
-Montags wird ein neues Vorschau-Image gebaut. Tuxphone kann Systemupdates derzeit noch nicht direkt auf dem Smartphone installieren. Über den TuxOS Store aktualisierst du deine Flatpak-Apps.
+Für das OnePlus 6 baut der [Workflow für signierte Plasma-Images](https://github.com/LiohMoeller/Tuxphone/actions/workflows/preview.yml) bei Entwicklungsänderungen, bei manuellem Start und montags auf dem Standardbranch. Der Plasma-Testkanal verwendet einen eigenen Signaturschlüssel. Erst nach erfolgreichem QEMU-Update-Test kann ein manuell freigegebener Build im neuen GitHub-Release-Kanal erscheinen. Das erste dafür signierte Telefonimage enthält den Kanal bereits. Das Systemupdate wird auf dem Telefon über `updatectl` getestet. Discover aktualisiert Flatpaks. Die grafische Anbindung für Systemupdates ist noch in Arbeit.
 
 ## Hilfe und Lizenzen
 
 Bei Problemen kannst du [einen Fehler melden](https://github.com/LiohMoeller/Tuxphone/issues). Gib dein Modell, die Image-Version und die genaue Fehlermeldung an. Entferne vorher Seriennummern und persönliche Daten.
 
-[VibeOS](https://vibeos.top) © 2026 pulpoff <pashkovsky@gmail.com>. Für die kommerzielle Nutzung gelten die [Lizenzbedingungen von VibeOS](https://github.com/pulpoff/vibeos/blob/main/LICENSE). Die [Lizenzhinweise zum TuxOS Store](store/LICENSE.upstream) findest du im Repository.
+Das Weltraumbild stammt aus [VibeOS](https://github.com/pulpoff/vibeos/tree/139584dd7b3d419205fc740a26451b8d6788d8ea/vibeos-launcher/parallax/solar-system). [Bildnachweise und Lizenz](mobile/CREDITS).

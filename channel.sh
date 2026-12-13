@@ -13,6 +13,7 @@ install -m644 "$TUXPHONE_KEYRING" work/base/mkosi.conf.d/mkosi.extra/usr/lib/sys
 for part in 10-usr-verity-sig 11-usr-verity 12-usr 20-uki; do
   file=$lib/sysupdate.d/$part.transfer
   git -C work/base show "HEAD:$file" |
-    sed -e "s|^Path=https://.*|Path=$TUXPHONE_FEED/|" -e '/^\[Transfer\]/a Verify=yes' >"work/base/$file"
+    sed -e "s|^Path=https://.*|Path=$TUXPHONE_FEED/|" \
+        -e '/^\[Transfer\]/a Verify=yes' -e 's/^MatchPattern=%M-/MatchPattern=tp-/' >"work/base/$file"
   grep -Fqx "Path=$TUXPHONE_FEED/" "work/base/$file"
 done

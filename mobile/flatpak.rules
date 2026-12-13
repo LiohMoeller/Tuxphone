@@ -1,0 +1,5 @@
+// System Flatpak installations are outside the per-user app store.
+polkit.addRule(function(action, subject) {
+    if (action.id.indexOf("org.freedesktop.Flatpak.") === 0 && subject.user !== "root")
+        return polkit.Result.NO;
+});
