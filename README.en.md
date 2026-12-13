@@ -76,7 +76,7 @@ On RHEL 10, you can use `fastboot` from the [Android SDK Platform-Tools for Linu
 Start with an empty `~/Tuxphone` directory and keep the approved commit ID, exact image filename and SHA-256 at hand.
 
 - **System image**. Sign in to GitHub and open the approved [signed Plasma image workflow run](https://github.com/LiohMoeller/Tuxphone/actions/workflows/preview.yml). Download `Tuxphone-Plasma-sdm845-OTA-flash.zip` under «Artifacts».
-- **Bootloader**. Download the [pinned Tauchgang U-Boot archive for OnePlus 6](https://gitlab.nura.eco/tauchgang/u-boot/-/jobs/1616175/artifacts/download?file_type=archive) as `artifacts.zip`.
+- **Bootloader**. Download the [pinned Tauchgang U-Boot archive for OnePlus 6](https://gitlab.nura.eco/tauchgang/u-boot/-/jobs/1616175/artifacts/download?file_type=archive) as `artifacts.zip`. The `build-oneplus-enchilada` job built it from commit `d5ce38a0f2664630c36ff9714c36bc8676489b9c`.
 
 ```sh
 unzip Tuxphone-Plasma-sdm845-OTA-flash.zip

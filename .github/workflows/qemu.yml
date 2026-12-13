@@ -19,7 +19,7 @@ permissions:
 jobs:
   vm:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 120
+    timeout-minutes: ${{ inputs.ota && 140 || 120 }}
     steps:
       - uses: actions/checkout@v6
         with:

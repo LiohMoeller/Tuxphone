@@ -422,7 +422,8 @@ else:
                 return True
 
             try:
-                wait_for(installed, "Timed out installing the signed OTA update", duration=1200)
+                # TCG can transfer and verify the full /usr image at about 1 MiB/s.
+                wait_for(installed, "Timed out installing the signed OTA update", duration=3600)
             except SystemExit:
                 report(agent, """
                     journalctl -u tuxphone-test-feed --no-pager -n 30

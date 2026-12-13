@@ -55,7 +55,7 @@ jobs:
             git clone --depth 1 --branch v27.1 https://github.com/systemd/mkosi /opt/mkosi
             rm -f /opt/mkosi/mkosi/resources/mkosi-tools/mkosi.profiles/package-manager/mkosi.conf.d/debian-kali-ubuntu/mkosi.conf.d/dnf5.conf
             export PATH=/opt/mkosi/bin:$PATH XDG_CACHE_HOME=/src/work-cache
-            source ota/load.sh sdm845 plasma
+            source ota/load.sh sdm845
             trap "gpgconf --kill gpg-agent || true; rm -rf \"\$TUXPHONE_RELEASE_KEYS\"" EXIT
             ./build.sh sdm845
           '

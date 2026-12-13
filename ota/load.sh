@@ -8,12 +8,7 @@ export TUXPHONE_RELEASE_KEYS GNUPGHOME=$TUXPHONE_RELEASE_KEYS/gnupg
 mkdir "$GNUPGHOME"
 base64 -d </run/signing | tar -xf - -C "$TUXPHONE_RELEASE_KEYS" mkosi.key mkosi.crt "$1.private" "$1.public"
 export TUXPHONE_KEYRING=$TUXPHONE_RELEASE_KEYS/$1.public
-case "${2:-legacy}" in
-  legacy) tag=ota-$1 ;;
-  plasma) tag=ota-plasma-$1 ;;
-  *) exit 2 ;;
-esac
-export TUXPHONE_FEED=https://github.com/LiohMoeller/Tuxphone/releases/download/$tag
+export TUXPHONE_FEED=https://github.com/LiohMoeller/Tuxphone/releases/download/ota-plasma-$1
 gpg --batch --import "$TUXPHONE_RELEASE_KEYS/$1.private"
 TUXPHONE_SIGNER=$(gpg --batch --show-keys --with-colons "$TUXPHONE_KEYRING" | awk -F: '$1=="fpr"{print $10;exit}')
 [[ $TUXPHONE_SIGNER =~ ^[0-9A-F]{40}$ ]]
