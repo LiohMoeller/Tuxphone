@@ -331,13 +331,19 @@ def check_keyboard(path):
             time.sleep(3)
             width, height, before = screenshot(qmp, path)
             tap(qmp, 0.5, 0.25)
-            keyboard_visible = r'''
-                busctl --address="unix:path=/run/user/$(id -u tuxcheck)/bus" get-property \
-                    org.kde.KWin /VirtualKeyboard org.kde.kwin.VirtualKeyboard visible |
-                    grep -qx 'b true'
-            '''
-            wait_for(lambda: guest_check(agent, keyboard_visible),
-                     "Touching the Qt input did not show Plasma Keyboard")
+            keyboard_query = r'''
+                address="unix:path=/run/user/$(id -u tuxcheck)/bus"
+                setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups \
+                    busctl --address="$address" get-property org.kde.KWin \
+                    /VirtualKeyboard org.kde.kwin.VirtualKeyboard
+            '''.strip() + " "
+            try:
+                wait_for(lambda: guest_check(agent, keyboard_query + "visible | grep -qx 'b true'"),
+                         "Touching the Qt input did not show Plasma Keyboard")
+            except SystemExit:
+                report(agent, '\n'.join(keyboard_query + prop for prop in
+                            ("available", "activeClientSupportsTextInput", "active", "visible")))
+                raise
             time.sleep(3)
             new_width, new_height, after = screenshot(qmp, path)
             if (new_width, new_height) != (width, height):
