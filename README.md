@@ -93,7 +93,7 @@ mkdir -p ~/Tuxphone
 cd ~/Tuxphone
 ```
 
-Unter RHEL 10 kannst du das `fastboot` aus den [Android SDK Platform-Tools für Linux](https://developer.android.com/tools/releases/platform-tools) verwenden.
+Alternativ kannst du `fastboot` aus den [Android SDK Platform-Tools für Linux](https://developer.android.com/tools/releases/platform-tools) verwenden.
 
 ### 2. Dateien herunterladen und prüfen
 
