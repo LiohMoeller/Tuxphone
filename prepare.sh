@@ -81,7 +81,7 @@ install -Dm644 "$mobile/kwinrc" mkosi.extra/etc/xdg/kwinrc
 install -Dm644 "$mobile/flatpak.rules" mkosi.extra/usr/share/polkit-1/rules.d/00-tuxphone-flatpak.rules
 mkdir -p "$lib/systemd/system-preset"
 printf 'enable greetd.service\nenable systemd-homed.service\ndisable ssh.service\ndisable ssh.socket\n' > "$lib/systemd/system-preset/01-tuxphone.preset"
-curl -fsSL --retry 3 https://dl.flathub.org/repo/flathub.flatpakrepo -o "$share/flathub.flatpakrepo"
+curl -fsSL --retry 3 https://dl.flathub.org/repo/ -o "$share/flathub.flatpakrepo"
 echo "3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a  $share/flathub.flatpakrepo" | sha256sum -c -
 cat >"$units/tuxphone-flathub.service" <<'UNIT'
 [Unit]
