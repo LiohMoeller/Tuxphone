@@ -9,9 +9,14 @@ Tuxphone is a touchscreen Linux phone operating system. It combines the native *
 
 ## First start
 
-Choose a username of 2 to 24 lowercase letters and digits, starting with a letter. Enter and confirm a PIN of 4 to 16 digits using the on-screen keys. We recommend at least eight random digits. The PIN is your account password and protects your systemd-homed encrypted home. Keep it somewhere safe.
+1. Enter your full name.
+2. Choose a username of 2 to 24 lowercase letters and digits. It must start with a lowercase letter.
+3. Choose a PIN of 4 to 16 digits. We recommend at least eight random digits.
+4. Enter the same PIN again to confirm it.
 
-After sign-in, the native Plasma Mobile setup assistant guides you through the remaining settings. To try Plasma Keyboard, tap a text field such as the search box in Discover.
+The PIN is your account password and protects your systemd-homed encrypted home. Keep it somewhere safe.
+
+After sign-in, the Plasma Mobile setup assistant guides you through the remaining settings.
 
 ## Devices
 
