@@ -12,9 +12,12 @@ OWNER = Path('/var/lib/tuxphone/owner')
 LOCALES = {'de': 'de_CH.UTF-8', 'en': 'en_GB.UTF-8'}
 
 
-def create(user, pin, language=None):
+def create(user, pin, language=None, real_name=None):
     if not isinstance(user, str) or not re.fullmatch('[a-z][a-z0-9]{1,23}', user):
         return 'name'
+    if not isinstance(real_name, str) or not 2 <= len(real_name.strip()) <= 80 or any(ord(c) < 32 for c in real_name):
+        return 'name'
+    real_name = ' '.join(real_name.split())
     if not isinstance(pin, str) or not re.fullmatch('[0-9]{4,16}', pin):
         return 'pin'
     if language is not None and (not isinstance(language, str) or language not in LOCALES):
@@ -38,7 +41,7 @@ def create(user, pin, language=None):
                             input=pin + '\n', text=True, capture_output=True, check=True).stdout.strip()
     if not hashed.startswith('$y$'):
         return 'failed'
-    record = {'userName': user, 'storage': 'luks', 'fileSystemType': 'ext4',
+    record = {'userName': user, 'realName': real_name, 'storage': 'luks', 'fileSystemType': 'ext4',
               'memberOf': ['sudo', 'netdev', 'dialout'], 'enforcePasswordPolicy': False,
               'privileged': {'hashedPassword': [hashed]}, 'secret': {'password': [pin]}}
     if language is not None:
@@ -55,7 +58,7 @@ if __name__ == '__main__':
     try:
         # PID 1 restricts the socket to the greeter and serialises requests.
         data = json.loads(sys.stdin.buffer.readline(256))
-        result = create(data['user'], data['pin'], data.get('language'))
+        result = create(data['user'], data['pin'], data.get('language'), data.get('realName'))
     except Exception as exc:
         print('Provisioning failed:', type(exc).__name__, file=sys.stderr)
         result = 'failed'
