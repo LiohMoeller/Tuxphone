@@ -95,6 +95,68 @@ def ready(path, diagnose=False):
     return False
 
 
+
+def enter_setup(path):
+    # Exercise the actual Qt Quick key handlers, homed, PAM and greetd.
+    # No credentials are saved in the image, command line or job log.
+    import secrets
+    with socket.socket(socket.AF_UNIX) as qmp:
+        qmp.settimeout(20)
+        qmp.connect(path + ".qmp")
+        with qmp.makefile("rwb") as stream:
+            if "QMP" not in json.loads(stream.readline()):
+                raise RuntimeError("Missing QMP greeting")
+            call(stream, "qmp_capabilities")
+            pin = [secrets.choice("0123456789") for _ in range(10)]
+            for key in list("tuxcheck") + ["ret"] + (pin + ["ret"]) * 2:
+                call(stream, "send-key", keys=[{"type": "qcode", "data": key}],
+                     **{"hold-time": 70})
+                time.sleep(0.35)
+
+
+def check_plasma(path):
+    script = """
+    set -eu
+    test "$(cat /var/lib/tuxphone/owner)" = tuxcheck || exit 20
+    mountpoint -q /home/tuxcheck || exit 21
+    pgrep -u tuxcheck -x kwin_wayland >/dev/null || exit 22
+    pid=$(pgrep -u tuxcheck -x plasmashell | head -1)
+    test -n "$pid" || exit 23
+    tr '\\000' '\\n' <"/proc/$pid/environ" | grep -qx 'PLASMA_PLATFORM=phone:handset' || exit 24
+    grep -q 'plasma.keyboard.desktop' /home/tuxcheck/.config/plasma-mobile/kwinrc ||
+        grep -q 'plasma.keyboard.desktop' /home/tuxcheck/.config/kwinrc || exit 25
+    """
+    last = None
+    deadline = time.monotonic() + 840
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(45)
+        sock.connect(path)
+        with sock.makefile("rwb") as stream:
+            while time.monotonic() < deadline:
+                pid = call(stream, "guest-exec", path="/bin/sh", arg=["-c", script])["pid"]
+                while time.monotonic() < deadline:
+                    result = call(stream, "guest-exec-status", pid=pid)
+                    if result["exited"]:
+                        code = result.get("exitcode")
+                        if code == 0:
+                            print("Confirmed encrypted home mount, KWin, mobile plasmashell and keyboard configuration.")
+                            return
+                        if last != code:
+                            print("Waiting for", {20: "first account", 21: "home login",
+                                  22: "KWin", 23: "Plasma", 24: "phone environment",
+                                  25: "keyboard configuration"}.get(code, code), flush=True)
+                            last = code
+                        break
+                    time.sleep(2)
+                time.sleep(8)
+            report(stream, """
+            systemctl --failed --no-pager
+            journalctl -b -u 'tuxphone-account@*' -u systemd-homed -u greetd --no-pager -n 55
+            journalctl -b _COMM=kwin_wayland --no-pager -n 12
+            """)
+            raise SystemExit("No verified Plasma Mobile login in the disposable VM")
+
+
 def main():
     with tempfile.TemporaryDirectory() as d:
         path = str(Path(d) / "guest.sock")
@@ -110,14 +172,18 @@ def main():
                     diagnose = time.monotonic() > diagnose_at
                     if ready(path, diagnose):
                         print("Tuxphone QEMU: writable /home, DRM, greetd and Qt greeter process confirmed.")
-                        return
+                        break
                     if diagnose:
                         diagnose_at = time.monotonic() + 300
                 except (OSError, ValueError):
                     # The channel exists before the agent is started in the guest.
                     pass
                 time.sleep(5)
-            raise SystemExit("No confirmed graphical login within 20 minutes")
+            else:
+                raise SystemExit("No confirmed graphical login within 20 minutes")
+            time.sleep(30)
+            enter_setup(path)
+            check_plasma(path)
         finally:
             vm.terminate()
             try:

@@ -23,6 +23,7 @@ case "${1:-}" in
   --test)
     : "${QGA_SOCKET:?Use the boot test runner}"
     args+=(-display none -serial stdio -nic none -no-reboot
+           -qmp "unix:$QGA_SOCKET.qmp,server=on,wait=off"
            -device virtio-serial-pci -chardev "socket,id=qga,path=$QGA_SOCKET,server=on,wait=off"
            -device "virtserialport,chardev=qga,name=org.qemu.guest_agent.0")
     ;;
