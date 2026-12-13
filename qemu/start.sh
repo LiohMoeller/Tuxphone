@@ -22,7 +22,7 @@ case "${1:-}" in
   '') args+=(-display "gtk,zoom-to-fit=on" -serial stdio -netdev "user,id=net0" -device "virtio-net-pci,netdev=net0,romfile=") ;;
   --test)
     : "${QGA_SOCKET:?Use the boot test runner}"
-    args+=(-display none -serial stdio -nic none -no-reboot
+    args+=(-display none -serial stdio -nic none -no-reboot -device virtio-multitouch-pci
            -qmp "unix:$QGA_SOCKET.qmp,server=on,wait=off"
            -device virtio-serial-pci -chardev "socket,id=qga,path=$QGA_SOCKET,server=on,wait=off"
            -device "virtserialport,chardev=qga,name=org.qemu.guest_agent.0")

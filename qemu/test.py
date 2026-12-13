@@ -2,11 +2,13 @@
 import base64
 import json
 import os
+import secrets
 from pathlib import Path
 import socket
 import subprocess
 import tempfile
 import time
+from contextlib import contextmanager
 
 CHECK = """
 set -e
@@ -111,22 +113,70 @@ def ready(path, diagnose=False):
 
 
 
-def enter_setup(path):
-    # Exercise the actual Qt Quick key handlers, homed, PAM and greetd.
-    # No credentials are saved in the image, command line or job log.
-    import secrets
-    with socket.socket(socket.AF_UNIX) as qmp:
-        qmp.settimeout(20)
-        qmp.connect(path + ".qmp")
-        with qmp.makefile("rwb") as stream:
+@contextmanager
+def qmp_connection(path):
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(30)
+        sock.connect(path + ".qmp")
+        with sock.makefile("rwb") as stream:
             if "QMP" not in json.loads(stream.readline()):
                 raise RuntimeError("Missing QMP greeting")
             call(stream, "qmp_capabilities")
-            pin = [secrets.choice("0123456789") for _ in range(4)]
-            for key in list("tuxcheck") + ["ret"] + (pin + ["ret"]) * 2:
-                call(stream, "send-key", keys=[{"type": "qcode", "data": key}],
-                     **{"hold-time": 70})
-                time.sleep(0.35)
+            yield stream
+
+
+def screenshot(stream, path):
+    filename = Path(path).with_name("screen.ppm")
+    call(stream, "screendump", filename=str(filename))
+    with filename.open("rb") as frame:
+        if frame.readline().strip() != b"P6":
+            raise RuntimeError("Expected QEMU PPM screenshot")
+        width, height = map(int, frame.readline().split())
+        if frame.readline().strip() != b"255":
+            raise RuntimeError("Expected 8-bit QEMU screenshot")
+        pixels = frame.read()
+    return width, height, pixels
+
+
+def tap(stream, x, y):
+    def event(kind, axis="x", value=0, tracking_id=1):
+        return {"type": "mtt", "data": {"type": kind, "slot": 0,
+                                         "axis": axis, "value": value,
+                                         "tracking-id": tracking_id}}
+
+    call(stream, "input-send-event", events=[
+        event("begin"),
+        event("data", "x", round(x * 32767)),
+        event("data", "y", round(y * 32767)),
+    ])
+    time.sleep(0.15)
+    call(stream, "input-send-event", events=[event("end", tracking_id=-1)])
+    time.sleep(0.4)
+
+
+def enter_setup(path):
+    # Send real guest touch events. The PIN is generated for this snapshot only.
+    with qmp_connection(path) as stream:
+        width, height, _ = screenshot(stream, path)
+        scale = min(width / 360, height / 640)
+
+        def press(x, y):
+            tap(stream, ((width - 360 * scale) / 2 + x * scale) / width,
+                ((height - 640 * scale) / 2 + y * scale) / height)
+
+        for letter in "tuxcheck":
+            for row, keys in enumerate(("1234567890", "qwertzuiop", "asdfghjkl", "yxcvbnm⌫")):
+                if letter in keys:
+                    press(180 + (keys.index(letter) - (len(keys) - 1) / 2) * 34,
+                          362 + row * 55)
+                    break
+        press(180, 582)
+        pin = [int(secrets.choice("0123456789")) for _ in range(4)]
+        for _ in range(2):
+            for digit in pin:
+                pos = (digit or 11) - 1
+                press(74 + pos % 3 * 106, 368 + pos // 3 * 67)
+            press(286, 569)
 
 
 def check_plasma(path):
@@ -183,6 +233,127 @@ def check_plasma(path):
             raise SystemExit("No verified Plasma Mobile login in the disposable VM")
 
 
+KEYBOARD_PROBE = r'''
+import os
+from pathlib import Path
+
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQml import QQmlApplicationEngine
+
+app = QGuiApplication([])
+engine = QQmlApplicationEngine()
+engine.loadData(b"""
+import QtQuick
+import QtQuick.Window
+Window {
+    visibility: Window.FullScreen
+    color: "#284967"
+    TextInput {
+        anchors.fill: parent
+        color: "white"
+        font.pixelSize: 28
+        verticalAlignment: TextInput.AlignVCenter
+        TapHandler {
+            onTapped: {
+                parent.forceActiveFocus()
+                Qt.inputMethod.show()
+            }
+        }
+        onTextChanged: {
+            if (/[a-z]/i.test(text)) Qt.quit()
+        }
+    }
+}
+""")
+window = engine.rootObjects()[0]
+runtime = Path(os.environ['XDG_RUNTIME_DIR'])
+
+def ready():
+    (runtime / 'tuxphone-keyboard-probe').touch()
+    window.frameSwapped.disconnect(ready)
+
+window.frameSwapped.connect(ready)
+engine.quit.connect(app.quit)
+raise SystemExit(app.exec())
+'''
+
+
+def guest_check(stream, script):
+    pid = call(stream, "guest-exec", path="/bin/sh", arg=["-c", script])["pid"]
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        result = call(stream, "guest-exec-status", pid=pid)
+        if result["exited"]:
+            return result.get("exitcode") == 0
+        time.sleep(0.5)
+    raise RuntimeError("Guest keyboard check timed out")
+
+
+def wait_for(check, message, duration=90):
+    deadline = time.monotonic() + duration
+    while time.monotonic() < deadline:
+        if check():
+            return
+        time.sleep(1)
+    raise SystemExit(message)
+
+
+def check_keyboard(path):
+    with socket.socket(socket.AF_UNIX) as sock, qmp_connection(path) as qmp:
+        sock.settimeout(30)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            shell = r'''
+                set -eu
+                runtime=/run/user/$(id -u tuxcheck)
+                pid=$(pgrep -u tuxcheck -x plasmashell | head -1)
+                display=$(tr '\000' '\n' <"/proc/$pid/environ" | sed -n 's/^WAYLAND_DISPLAY=//p')
+                test -n "$display"
+                exec runuser -u tuxcheck -- env XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
+                    DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" QT_QPA_PLATFORM=wayland \
+                    /usr/bin/python3 -I -c "$1"
+            '''
+            process = call(agent, "guest-exec", path="/bin/sh",
+                           arg=["-c", shell, "keyboard-probe", KEYBOARD_PROBE])["pid"]
+            wait_for(lambda: guest_check(
+                agent, 'test -f "/run/user/$(id -u tuxcheck)/tuxphone-keyboard-probe"'),
+                "Qt input probe did not render in Plasma Mobile")
+            time.sleep(3)
+            width, height, before = screenshot(qmp, path)
+            tap(qmp, 0.5, 0.25)
+            keyboard_visible = r'''
+                busctl --address="unix:path=/run/user/$(id -u tuxcheck)/bus" get-property \
+                    org.kde.KWin /VirtualKeyboard org.kde.kwin.VirtualKeyboard visible |
+                    grep -qx 'b true'
+            '''
+            wait_for(lambda: guest_check(agent, keyboard_visible),
+                     "Touching the Qt input did not show Plasma Keyboard")
+            time.sleep(3)
+            new_width, new_height, after = screenshot(qmp, path)
+            if (new_width, new_height) != (width, height):
+                raise SystemExit("QEMU output changed size during the keyboard test")
+
+            # Locate the top of the keyboard in the lower half of the rendered frame.
+            # A wide row change excludes the cursor and the caret of the probe.
+            for row in range(height // 2, height - 20, 4):
+                offset = row * width * 3
+                if sum(before[i:i + 3] != after[i:i + 3]
+                       for i in range(offset, offset + width * 3, 3)) > width // 2:
+                    break
+            else:
+                raise SystemExit("Plasma Keyboard did not appear in the QEMU frame")
+            tap(qmp, 0.23, (row + 0.26 * (height - row)) / height)
+
+            def typed_letter():
+                result = call(agent, "guest-exec-status", pid=process)
+                if result["exited"] and result.get("exitcode") != 0:
+                    raise SystemExit("Qt input probe exited with an error")
+                return result["exited"]
+
+            wait_for(typed_letter, "Tapping Plasma Keyboard did not type a letter", duration=30)
+            print("Confirmed touch setup and a letter typed with Plasma Keyboard in the mobile session.")
+
+
 def main():
     with tempfile.TemporaryDirectory() as d:
         path = str(Path(d) / "guest.sock")
@@ -210,6 +381,7 @@ def main():
             time.sleep(30)
             enter_setup(path)
             check_plasma(path)
+            check_keyboard(path)
         finally:
             vm.terminate()
             try:

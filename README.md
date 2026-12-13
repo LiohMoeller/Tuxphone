@@ -1,6 +1,8 @@
 # Tuxphone
 
-Tuxphone kombiniert **KDE Plasma Mobile** mit einem unveränderlichen Debian Sid und den [Geräteprofilen von BengalOS](https://salsa.debian.org/BengalOS-team/bengalos-recipes/-/tree/98c9f9480a964c3e04e8d311a8a1222966c9ad61/docs/devices). Die Telefon- und Systempakete aus dem BengalOS-Archiv ergänzen Debian.
+Deutsch · [English](README.en.md)
+
+Tuxphone kombiniert **KDE Plasma Mobile** mit einem unveränderlichen Debian Sid und den [Geräteprofilen von BengalOS](https://salsa.debian.org/BengalOS-team/bengalos-recipes/-/tree/98c9f9480a964c3e04e8d311a8a1222966c9ad61/docs/devices). Die Telefon- und Systempakete aus dem BengalOS-Archiv ergänzen Debian. Tuxphone setzt auf die native Plasma-Mobile-Oberfläche mit Wayland, eine Bedienung per Touchscreen und Apps im Benutzerkonto.
 
 > [!WARNING]
 > **Experimenteller Zweig `plasma-mobile`.** Die Testimages sind vom bisherigen Updatekanal getrennt. Prüfe vor dem Flashen den konkreten Build und sichere deine Daten. Ein erfolgreicher Build allein sagt nichts über Telefonie oder den Start auf echter Hardware aus.
@@ -88,14 +90,14 @@ Diese Anleitung gilt ausschliesslich für das **OnePlus 6 (enchilada)**. Das One
 Du brauchst einen entsperrten Bootloader, ein geladenes Smartphone und ein zuverlässiges USB-Datenkabel. Sichere deine persönlichen Dateien ausserhalb des Telefons und prüfe, ob du sie dort öffnen kannst. Halte vorab ein Wiederherstellungsimage samt Anleitung für dein OnePlus 6 bereit. Die Wiederherstellung von Android kann das Zurückspielen der ursprünglichen Boot- und DTBO-Images sowie das Formatieren von `userdata` erfordern. Der zweite Slot verwendet dieselbe Datenpartition. Ein Slotwechsel stellt die Daten daher nicht wieder her. Auf einem Computer mit Debian oder Ubuntu öffnest du ein Terminal und führst diese Befehle aus.
 
 ```sh
-sudo apt install fastboot unzip xz-utils
+sudo apt install fastboot unzip xz-utils android-sdk-libsparse-utils gdisk
 mkdir -p ~/Tuxphone
 cd ~/Tuxphone
 ```
 
 ### 2. Dateien herunterladen und prüfen
 
-Speichere beide ZIP-Dateien im leeren Ordner `~/Tuxphone`.
+Speichere beide ZIP-Dateien im leeren Ordner `~/Tuxphone`. Halte die Commit-ID, den genauen Dateinamen und die SHA-256 des freigegebenen Systemimages bereit.
 
 - **Systemimage** – Öffne nach der Freigabe den angegebenen Lauf in [GitHub Actions](https://github.com/LiohMoeller/Tuxphone/actions/workflows/plasma-test.yml). Melde dich bei GitHub an und lade unter «Artifacts» die Datei `Tuxphone-Plasma-sdm845-test.zip` herunter. Ein grüner Haken allein ist keine Freigabe.
 - **Bootloader** – Lade [U-Boot für das OnePlus 6](https://gitlab.nura.eco/tauchgang/u-boot/-/jobs/1616175/artifacts/download?file_type=archive) herunter und speichere das Archiv als `artifacts.zip`.
@@ -107,17 +109,27 @@ sha256sum -c SHA256SUMS
 echo '9ecf774f90c98c607ebe60a5b128f06ad09a22eb736c7976f09cf4ac797b8ae3  u-boot-oneplus-enchilada.img' | sha256sum -c -
 ```
 
-Die Prüfsummen im ZIP erkennen Übertragungsfehler. Prüfe zusätzlich die Herkunft des Archivs. Fahre nur fort, wenn **alle Dateien mit `OK` bestätigt** wurden und der konkrete Build für deinen Test freigegeben ist. Entpacke dann das Systemimage.
+Die Prüfsummen im ZIP erkennen Übertragungsfehler. Prüfe zusätzlich die Herkunft des Archivs. Fahre nur fort, wenn **alle Dateien mit `OK` bestätigt** wurden und der konkrete Build für deinen Test freigegeben ist. Vergleiche auch die SHA-256 und den Dateinamen des komprimierten Images mit dem Eintrag im Schritt «Verify test image and hashes».
+
+Prüfe das Android-Sparse-Format und die darin enthaltene GPT. Ersetze den Beispielnamen durch den exakten Namen aus dem Build. Für diese Prüfung brauchst du zusätzlich Platz für das expandierte Image.
 
 ```sh
-xz -dk Tuxphone_*.img.xz
+image=Tuxphone_YYYYMMDDHHMMSS.img
+xz -dk "$image.xz"
+simg2img "$image" "$image.raw"
+loop=$(sudo losetup --find --show --read-only --sector-size 4096 "$image.raw")
+sudo sgdisk --verify "$loop"
+sudo losetup --detach "$loop"
 ```
+
+Fahre nur fort, wenn `sgdisk` «No problems found» meldet. Die Datei `"$image"` ist das Android-Sparse-Image für Fastboot. Die Datei `"$image.raw"` dient der GPT-Prüfung. Der Sparse-Header und die GPT-Sektorgrösse werden im Build geprüft.
 
 ### 3. Smartphone verbinden
 
 Schalte das OnePlus 6 aus. Halte die Lauter-Taste und die Einschalttaste gleichzeitig gedrückt, bis der Fastboot-Modus erscheint. Verbinde das Telefon per USB mit dem Computer.
 
 ```sh
+fastboot --version
 fastboot devices
 fastboot getvar product
 fastboot getvar unlocked
@@ -152,7 +164,7 @@ fastboot erase dtbo_b
 Anschliessend führst du für beide Varianten dieselben Schritte aus. Lass das Kabel während der Übertragung angeschlossen.
 
 ```sh
-fastboot -S 100M flash userdata Tuxphone_*.img
+fastboot -S 100M flash userdata "$image"
 fastboot reboot
 ```
 
@@ -166,7 +178,7 @@ Für Android-Apps ist **Waydroid** vorinstalliert. Öffne Waydroid bei bestehend
 
 ## Wie bekomme ich Updates?
 
-Die wöchentlichen Systemimages stammen aus dem Hauptzweig. Diese Plasma-Testversion erhält keine automatischen Systemupdates. Die Werkzeuge für signierte Image-Updates mit `updatectl` sind vorinstalliert. Verwende für den Test keine Images aus dem bisherigen OTA-Kanal. Deine Flatpak-Apps kannst du unabhängig davon in Discover aktualisieren.
+Für Plasma Mobile sind wöchentliche Systemimages und signierte Systemupdates mit systemd-sysupdate geplant. `updatectl` ist bereits vorinstalliert. Die automatische Aktualisierung und eine grafische Oberfläche für Systemupdates sind für den Plasma-Testzweig noch in Arbeit. Verwende für Tests ausschliesslich den Plasma-Build aus dem freigegebenen Workflow. Flatpak-Apps aktualisierst du über Discover.
 
 ## Hilfe und Lizenzen
 
