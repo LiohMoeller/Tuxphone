@@ -26,9 +26,8 @@ if test -d /usr/share/xsessions; then find /usr/share/xsessions -name '*.desktop
 # Debian also ships a direct Plasma login on tty7 for UID 1000.
 # greetd owns that VT and starts Plasma only after the homed PIN login.
 systemctl disable plasma-mobile.service
-systemctl mask plasma-mobile.service
-install -d /usr/lib/systemd/system-preset
-printf 'disable plasma-mobile.service\n' >/usr/lib/systemd/system-preset/00-tuxphone-session.preset
+# Keep the mask in /usr because the immutable image creates /etc at boot.
+ln -sfn /dev/null /usr/lib/systemd/system/plasma-mobile.service
 systemctl enable greetd.service systemd-homed.service tuxphone-account.socket
 mkdir -p /usr/lib/systemd/system/{graphical,sockets}.target.wants /usr/lib/systemd/user/graphical-session.target.wants
 ln -sfn ../greetd.service /usr/lib/systemd/system/graphical.target.wants/greetd.service
