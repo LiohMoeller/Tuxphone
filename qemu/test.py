@@ -241,6 +241,7 @@ def check_plasma(path):
             journalctl -b -u 'tuxphone-account@*' -u systemd-homed -u greetd --no-pager -n 55
             journalctl -b _COMM=kwin_wayland --no-pager -n 12
             tail -n 45 /var/lib/greetd/greeter.log
+            tail -n 60 "/run/user/$(id -u tuxcheck)/tuxphone-session.log" || true
             loginctl list-sessions
             findmnt -M /home/tuxcheck -o SOURCE,FSROOT,FSTYPE,OPTIONS
             lsblk -o NAME,TYPE,FSTYPE,MOUNTPOINTS
