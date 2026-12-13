@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="2400" viewBox="0 0 1080 2400">
+  <image xlink:href="file:///usr/lib/tuxphone/solar-system.jpg" x="0" y="0" width="1080" height="2400" preserveAspectRatio="xMidYMid slice"/>
+  <rect x="0" y="0" width="1080" height="360" fill="#071326" opacity="0.24"/>
+  <text x="540" y="250" text-anchor="middle" fill="#ffffff" fill-opacity="0.94" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="74" font-weight="700" letter-spacing="13">TUXPHONE</text>
+</svg>
