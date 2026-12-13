@@ -27,14 +27,24 @@ jobs:
             git clone --depth 1 --branch v27.1 https://github.com/systemd/mkosi /opt/mkosi
             rm -f /opt/mkosi/mkosi/resources/mkosi-tools/mkosi.profiles/package-manager/mkosi.conf.d/debian-kali-ubuntu/mkosi.conf.d/dnf5.conf
             export PATH=/opt/mkosi/bin:$PATH XDG_CACHE_HOME=/src/work-cache
-            ./build.sh sdm845
+            XZ_LEVEL=0 ./build.sh sdm845
           '
       - name: Verify test image and hashes
-        run: bash tools/check-enchilada.sh out/sdm845
+        run: |
+          bash tools/check-enchilada.sh out/sdm845
+          cd out/sdm845
+          sha256sum -c SHA256SUMS
+          # A test install needs only the sparse image, not the separate OTA partitions.
+          mkdir ../../phone-test
+          cp upstream.txt ../../phone-test/
+          mv Tuxphone_*.img.xz ../../phone-test/
+          grep -E " (upstream.txt|Tuxphone_[0-9]+\.img\.xz)$" SHA256SUMS | tee ../../phone-test/SHA256SUMS
+          cd ../../phone-test
+          sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@v6
         with:
           name: Tuxphone-Plasma-sdm845-test
-          path: out/sdm845/
+          path: phone-test/
           if-no-files-found: error
           retention-days: 5
           compression-level: 0

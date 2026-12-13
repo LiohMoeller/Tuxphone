@@ -8,6 +8,10 @@ test -f /usr/share/wayland-sessions/plasma-mobile.desktop
 test -f /usr/share/applications/org.kde.plasma.keyboard.desktop
 grep -q 'pam_systemd_home.so' /etc/pam.d/common-auth
 test -s /usr/lib/tuxphone/Welcome.qml
+for app in plasma-mobile-phone plasma-mobile-full plasma-dialer plasma-phonebook spacebar angelfish kasts koko dolphin; do
+  test "$(dpkg-query -W -f='${Status}' "$app")" = 'install ok installed'
+  dpkg-query -W "$app"
+done
 # Only the phone session can be launched by our greeter.
 find /usr/share/wayland-sessions -name '*.desktop' ! -name plasma-mobile.desktop -delete
 if test -d /usr/share/xsessions; then find /usr/share/xsessions -name '*.desktop' -delete; fi

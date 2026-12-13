@@ -2,6 +2,7 @@
 Packages=
         plasma-mobile-core
         plasma-mobile-phone
+        plasma-mobile-full
         plasma-keyboard
         plasma-discover
         plasma-discover-backend-flatpak

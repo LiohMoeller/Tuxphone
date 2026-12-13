@@ -52,6 +52,11 @@ cat >mkosi.pkgmngr/etc/apt/preferences.d/tuxphone <<'PIN'
 Package: *
 Pin: origin "deb.phosh.mobi"
 Pin-Priority: 990
+
+# The separate games collection is optional, even for the full phone profile.
+Package: plasma-mobile-games
+Pin: version *
+Pin-Priority: -1
 PIN
 mkdir -p mkosi.postinst.d
 install -Dm755 "$mobile/install.chroot" mkosi.postinst.d/095-session.chroot

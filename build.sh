@@ -35,7 +35,7 @@ cd preview/mkosi.output
 for suffix in img usr.raw usr-verity.raw usr-verity-sig.raw efi; do
   file=Tuxphone_$version.$suffix
   test -s "$file" || { echo "Missing $file" >&2; ls -lh; exit 1; }
-  xz -T2 -3 -c "$file" >"$out/$file.xz"
+  xz -T3 -"${XZ_LEVEL:-3}" -c "$file" >"$out/$file.xz"
 done
 cd "$out"
 xz -t ./*.xz
