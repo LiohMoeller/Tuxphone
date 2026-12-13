@@ -33,43 +33,41 @@ Du kannst Plasma Mobile am Computer ausprobieren. Dafür brauchst du kein Smartp
 
 ### QEMU vorbereiten
 
-Du brauchst Bash, `qemu-system-aarch64` mit TCG, GTK und VirtIO-Grafik, ARM64-UEFI-Firmware, `unzip` und `sha256sum`. Die VM nutzt 4 GiB Arbeitsspeicher. Die virtuelle Festplatte hat 40 GiB Kapazität und belegt anfangs nur einen Teil davon.
+Du brauchst Bash, `qemu-system-aarch64` mit TCG, GTK und VirtIO-Grafik, ARM64-UEFI-Firmware, `curl`, `tar` und `sha256sum`. Die VM nutzt 4 GiB Arbeitsspeicher. Die virtuelle Festplatte hat 40 GiB Kapazität und belegt anfangs nur einen Teil davon.
 
 Wähle bei Bedarf die passende Installationshilfe für deinen Computer.
 
 | System | Pakete |
 | --- | --- |
-| Debian / Ubuntu | `sudo apt install qemu-system-arm qemu-system-gui qemu-efi-aarch64 unzip` |
-| Arch Linux | `sudo pacman -Syu qemu-full edk2-aarch64 unzip` |
-| Fedora | `sudo dnf install qemu-system-aarch64 qemu-ui-gtk edk2-aarch64 unzip` |
+| Debian / Ubuntu | `sudo apt install qemu-system-arm qemu-system-gui qemu-efi-aarch64 curl` |
+| Arch Linux | `sudo pacman -Syu qemu-full edk2-aarch64 curl` |
+| Fedora | `sudo dnf install qemu-system-aarch64 qemu-ui-gtk edk2-aarch64 curl` |
 
 ### Image laden und starten
 
-1. Melde dich bei GitHub an. Öffne einen erfolgreichen [QEMU-Lauf für Plasma Mobile](https://github.com/LiohMoeller/Tuxphone/actions/workflows/qemu.yml) für den gewünschten Teststand.
-2. Lade unter «Artifacts» das Archiv **Tuxphone-qemu-arm64.zip** herunter. Öffne im Downloadordner ein Terminal.
-3. Entpacke das Archiv in einen neuen Ordner und prüfe die Dateien.
+Kopiere diesen Block ins Terminal. Er lädt das QEMU-Image aus dem [aktuellen Release](https://github.com/LiohMoeller/Tuxphone/releases/latest), prüft die SHA-256-Prüfsummen und startet die VM. Bei einem erneuten Start verwendet er das bereits geladene Image derselben Version.
 
-```sh
-unzip Tuxphone-qemu-arm64.zip -d Tuxphone-QEMU
-cd Tuxphone-QEMU
-sha256sum -c SHA256SUMS
-```
-
-Wenn alle Dateien mit `OK` bestätigt wurden, starte die VM als normaler Benutzer.
-
-```sh
-bash start.sh
+```bash
+(
+  set -euo pipefail
+  repo=LiohMoeller/Tuxphone
+  tag=$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest" |
+    sed -nE 's/^[[:space:]]*"tag_name":[[:space:]]*"(oneplus6-test-[0-9]+-[0-9]+)".*/\1/p')
+  [[ -n "$tag" ]] || { echo 'No Tuxphone release found.' >&2; exit 1; }
+  launcher=$(mktemp)
+  trap 'rm -f -- "$launcher"' EXIT
+  curl -fsSL "https://github.com/$repo/releases/download/$tag/start-qemu.sh" -o "$launcher"
+  bash "$launcher" "$tag"
+)
 ```
 
 Falls QEMU die Firmware nicht findet, gib den Pfad zu deiner ARM64-Firmware selbst an.
 
-```sh
-QEMU_EFI=/pfad/zu/QEMU_EFI.fd bash start.sh
-```
+Setze dazu vor dem Startblock `export QEMU_EFI=/pfad/zu/QEMU_EFI.fd`.
 
 Lass im Bootmenü «Tuxphone Preview» starten. Du kannst die eingeblendeten Tasten mit der Maus anklicken oder deine Tastatur benutzen. Verwende für die VM eine eigene Test-PIN.
 
-**Beim Schliessen gehen alle Änderungen in der VM verloren.** Das Startskript arbeitet mit einer temporären Kopie. Für einen frischen Test genügt ein erneutes `bash start.sh`.
+**Beim Schliessen gehen alle Änderungen in der VM verloren.** Das Startskript arbeitet mit einer temporären Kopie. Für einen frischen Test führst du den Startblock erneut aus.
 
 Die VM kann den Start und die Anmeldung testen. Mobilfunk, Kamera, Sensoren und das Verhalten des Touchscreens musst du auf echter Hardware prüfen. Die QCOW2-Datei ist nur für QEMU gedacht und darf nicht auf ein Telefon geflasht werden.
 

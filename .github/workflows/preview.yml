@@ -30,6 +30,10 @@ jobs:
     with:
       ota: true
 
+  qemu-preview:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/qemu.yml
+
   phone:
     concurrency:
       group: tuxphone-phone-${{ github.workflow }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
@@ -120,7 +124,7 @@ jobs:
         run: bash ota/publish-plasma.sh ota-feed
 
   release:
-    needs: [phone, qemu-ota]
+    needs: [phone, qemu-ota, qemu-preview]
     if: github.repository == 'LiohMoeller/Tuxphone' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency: oneplus6-flash-release
@@ -135,7 +139,11 @@ jobs:
         with:
           name: Tuxphone-Plasma-sdm845-OTA-flash
           path: phone-test/
-      - name: Publish the verified OnePlus 6 flash image
+      - uses: actions/download-artifact@v5
+        with:
+          name: Tuxphone-qemu-arm64
+          path: qemu-release/
+      - name: Publish the verified OnePlus 6 and QEMU images
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -146,6 +154,13 @@ jobs:
           if [[ -n "$latest" ]] && (( latest >= GITHUB_RUN_NUMBER )); then
             exit 0
           fi
+          (cd qemu-release && sha256sum -c SHA256SUMS)
+          tar -cf Tuxphone-qemu-arm64.tar -C qemu-release \
+            Tuxphone-qemu-arm64.qcow2 start.sh upstream.txt version.txt SHA256SUMS
+          sha256sum Tuxphone-qemu-arm64.tar > qemu-archive.sha256
+          split -b 1900M -d -a 2 Tuxphone-qemu-arm64.tar Tuxphone-qemu-arm64.tar.part-
+          printf '%s\n' Tuxphone-qemu-arm64.tar.part-* > qemu-parts.txt
+          cp qemu/download.sh start-qemu.sh
           cd phone-test
           sha256sum -c SHA256SUMS
           image=Tuxphone-OnePlus6.img.xz
@@ -156,7 +171,9 @@ jobs:
           tag="oneplus6-test-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
             --title "Tuxphone OnePlus 6 test build $GITHUB_RUN_NUMBER" \
-            --notes "Plasma Mobile test build for OnePlus 6 (enchilada). See the README for installation. The installer downloads and verifies all image parts."
+            --notes "Plasma Mobile test build for OnePlus 6 (enchilada) and QEMU ARM64. The README has commands to download, verify and start either image."
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" \
-            ../tools/flash-oneplus6.sh "$image".part-* parts.txt SHA256SUMS
+            ../tools/flash-oneplus6.sh "$image".part-* parts.txt SHA256SUMS \
+            ../start-qemu.sh ../Tuxphone-qemu-arm64.tar.part-* \
+            ../qemu-parts.txt ../qemu-archive.sha256
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest

@@ -33,25 +33,27 @@ The ARM64 QEMU image lets you try setup and the mobile session on a computer. Th
 
 | Distribution | Install command |
 | --- | --- |
-| Debian or Ubuntu | `sudo apt install qemu-system-arm qemu-system-gui qemu-efi-aarch64 unzip` |
-| Arch Linux | `sudo pacman -Syu qemu-full edk2-aarch64 unzip` |
-| Fedora | `sudo dnf install qemu-system-aarch64 qemu-ui-gtk edk2-aarch64 unzip` |
+| Debian or Ubuntu | `sudo apt install qemu-system-arm qemu-system-gui qemu-efi-aarch64 curl` |
+| Arch Linux | `sudo pacman -Syu qemu-full edk2-aarch64 curl` |
+| Fedora | `sudo dnf install qemu-system-aarch64 qemu-ui-gtk edk2-aarch64 curl` |
 
-Sign in to GitHub and download `Tuxphone-qemu-arm64.zip` from a successful [Plasma Mobile QEMU run](https://github.com/LiohMoeller/Tuxphone/actions/workflows/qemu.yml) for the version you want to test. Open a terminal in your download folder and run the commands below.
+Paste this block into your terminal. It downloads the QEMU image from the [latest release](https://github.com/LiohMoeller/Tuxphone/releases/latest), verifies its SHA-256 checksums and starts the VM. Running it again reuses the download for the same release.
 
-```sh
-unzip Tuxphone-qemu-arm64.zip -d Tuxphone-QEMU
-cd Tuxphone-QEMU
-sha256sum -c SHA256SUMS
+```bash
+(
+  set -euo pipefail
+  repo=LiohMoeller/Tuxphone
+  tag=$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest" |
+    sed -nE 's/^[[:space:]]*"tag_name":[[:space:]]*"(oneplus6-test-[0-9]+-[0-9]+)".*/\1/p')
+  [[ -n "$tag" ]] || { echo 'No Tuxphone release found.' >&2; exit 1; }
+  launcher=$(mktemp)
+  trap 'rm -f -- "$launcher"' EXIT
+  curl -fsSL "https://github.com/$repo/releases/download/$tag/start-qemu.sh" -o "$launcher"
+  bash "$launcher" "$tag"
+)
 ```
 
-Once all checks report `OK`, start the VM as your regular user.
-
-```sh
-bash start.sh
-```
-
-If the script cannot find your ARM64 UEFI firmware, run `QEMU_EFI=/path/to/QEMU_EFI.fd bash start.sh`. Let «Tuxphone Preview» start from the boot menu. Use a separate test PIN. The VM discards all changes when you close it.
+If the script cannot find your ARM64 UEFI firmware, run `export QEMU_EFI=/path/to/QEMU_EFI.fd` before the start block. Let «Tuxphone Preview» start from the boot menu. Use a separate test PIN. The VM discards all changes when you close it.
 
 The VM can check boot and sign-in. Check cellular service, the camera, haptics and the physical touchscreen on the phone. The QCOW2 image is for QEMU only.
 

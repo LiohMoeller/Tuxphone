@@ -7,7 +7,7 @@ on:
         default: false
   workflow_dispatch:
   push:
-    branches: [main, plasma-mobile]
+    branches: [plasma-mobile]
     paths:
       - 'qemu/**'
       - 'mobile/**'
@@ -19,7 +19,7 @@ permissions:
 jobs:
   vm:
     concurrency:
-      group: tuxphone-qemu-${{ github.workflow }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
+      group: tuxphone-qemu-${{ inputs.ota && 'ota' || 'preview' }}-${{ github.workflow }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
       cancel-in-progress: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: ${{ inputs.ota && 140 || 120 }}
