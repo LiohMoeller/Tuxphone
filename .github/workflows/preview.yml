@@ -169,8 +169,51 @@ jobs:
           split -b 1900M -d -a 2 "$image" "$image.part-"
           printf '%s\n' "$image".part-* > parts.txt
           tag="oneplus6-preview-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
+          cat >"$RUNNER_TEMP/release-notes.md" <<'NOTES'
+          # Tuxphone OnePlus 6 Preview
+
+          ## Deutsch
+
+          Diese Preview bringt die aktuellen Arbeiten an Tuxphone mit KDE Plasma Mobile auf Debian-Basis zusammen. Sie enthält ein signiertes Systemimage für das OnePlus 6 (enchilada) sowie ein separates ARM64-QEMU-Image.
+
+          ### Änderungen
+
+          - Der Ersteinrichtungsassistent fragt zuerst den vollständigen Namen ab und schlägt daraus einen änderbaren Linux-Benutzernamen vor.
+          - Die Anmeldung verwendet eine PIN mit 4 bis 16 Ziffern. Das persönliche Home-Verzeichnis wird mit LUKS verschlüsselt.
+          - Das Benutzerkonto behält die Mitgliedschaft in `sudo` sowie die Netzwerk- und Gerätezugriffsgruppen.
+          - Aktive lokale Benutzer können die Systemzeitzone ändern, ohne dafür eine Root-Passwortabfrage zu erhalten. Andere administrative Rechte werden dadurch nicht freigegeben.
+          - Discover erhält Flathub als benutzerbezogene Flatpak-Quelle.
+          - Das Plasma-Mobile-Dock erhält beim ersten Start vier Favoriten: Telefon, Kontakte, Spacebar und Angelfish.
+          - Desktop und Sperrbildschirm verwenden das Space-Wallpaper; der Sperrbildschirm trägt zusätzlich den Schriftzug Tuxphone.
+          - Während des Übergangs vom Einrichtungsassistenten zu Plasma wird ein Spinner mit sprachabhängigem Starttext angezeigt.
+          - Die interne Paketübersicht `upstream.txt` wird nicht mehr als Image- oder Release-Datei ausgeliefert.
+
+          ### Hinweise
+
+          Dies ist eine Preview und keine stabile Veröffentlichung. Der Hardwarestand muss auf dem OnePlus 6 geprüft werden. Sichere deine Daten vor dem Flashen. Verwende das QEMU-Image ausschließlich in QEMU und nicht auf einem Smartphone. Prüfe vor der Installation die mitgelieferten SHA-256-Prüfsummen und beachte die Flash-Anleitung im README.
+
+          ## English
+
+          This Preview bundles the latest Tuxphone work with KDE Plasma Mobile on a Debian base. It includes a signed system image for the OnePlus 6 (enchilada) and a separate ARM64 QEMU image.
+
+          ### Changes
+
+          - The first-run assistant asks for the user's full name first, then suggests an editable Linux username.
+          - Sign-in uses a 4–16 digit PIN. The personal home directory is encrypted with LUKS.
+          - The user account remains a member of `sudo` and the network and device-access groups.
+          - Active local users can change the system time zone without a root-password prompt. This does not grant other administrative privileges.
+          - Discover is configured with Flathub as a per-user Flatpak remote.
+          - The Plasma Mobile dock starts with four favorites: Phone, Contacts, Spacebar and Angelfish.
+          - The desktop and lock screen use the Space wallpaper; the lock screen also displays the Tuxphone wordmark.
+          - A spinner with a language-dependent startup message is shown while handing over from the first-run assistant to Plasma.
+          - The internal package inventory `upstream.txt` is no longer shipped in the image or release artifacts.
+
+          ### Notes
+
+          This is a Preview, not a stable release. Hardware support still needs to be checked on the OnePlus 6. Back up your data before flashing. Use the QEMU image only with QEMU, never on a phone. Verify the supplied SHA-256 checksums and follow the flashing instructions in the README.
+          NOTES
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
-            --title "Tuxphone OnePlus 6 Preview $GITHUB_RUN_NUMBER · Vorschau" \
+            --title "Tuxphone OnePlus 6 Preview $GITHUB_RUN_NUMBER" \
             --notes-file "$RUNNER_TEMP/release-notes.md"
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" \
             ../tools/flash-oneplus6.sh "$image".part-* parts.txt SHA256SUMS \
