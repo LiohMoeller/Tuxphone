@@ -72,16 +72,25 @@ share=mkosi.extra/usr/share/tuxphone
 lib=mkosi.extra/usr/lib
 units=$lib/systemd/user
 mkdir -p "$share" "$units/graphical-session.target.wants" "$lib/tuxphone" "$lib/systemd/system"
-install -m644 "$mobile"/{account.py,welcome.py,Welcome.qml,solar-system.jpg,CREDITS} "$lib/tuxphone/"
+install -m644 "$mobile"/{account.py,welcome.py,Welcome.qml,solar-system.jpg,lockscreen.jpg,CREDITS} "$lib/tuxphone/"
 install -m755 "$mobile/greeter" "$mobile/run-welcome" "$mobile/session" "$lib/tuxphone/"
 install -m644 "$mobile"/tuxphone-account* "$lib/systemd/system/"
 install -Dm644 "$mobile/greetd.toml" "$lib/tuxphone/greetd.toml"
 install -Dm644 "$mobile/10-tuxphone.conf" "$lib/systemd/system/greetd.service.d/10-tuxphone.conf"
 install -Dm644 "$mobile/kwinrc" mkosi.extra/etc/xdg/kwinrc
 install -Dm644 "$mobile/flatpak.rules" mkosi.extra/usr/share/polkit-1/rules.d/00-tuxphone-flatpak.rules
+install -Dm644 "$mobile/timezone.rules" mkosi.extra/usr/share/polkit-1/rules.d/10-tuxphone-timezone.rules
+cat >mkosi.extra/etc/xdg/kscreenlockerrc <<'LOCK'
+[Greeter]
+WallpaperPlugin=org.kde.image
+
+[Greeter][Wallpaper][org.kde.image][General]
+Image=file:///usr/lib/tuxphone/lockscreen.jpg
+PreviewImage=file:///usr/lib/tuxphone/lockscreen.jpg
+LOCK
 mkdir -p "$lib/systemd/system-preset"
 printf 'enable greetd.service\nenable systemd-homed.service\ndisable ssh.service\ndisable ssh.socket\n' > "$lib/systemd/system-preset/01-tuxphone.preset"
-curl -fsSL --retry 3 https://dl.flathub.org/repo/ -o "$share/flathub.flatpakrepo"
+curl -fsSL --retry 3 https://dl.flathub.org/repo/flathub.flatpakrepo -o "$share/flathub.flatpakrepo"
 echo "3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a  $share/flathub.flatpakrepo" | sha256sum -c -
 cat >"$units/tuxphone-flathub.service" <<'UNIT'
 [Unit]
@@ -91,7 +100,7 @@ ConditionPathExists=!%h/.local/state/tuxphone/flathub-ready
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+ExecStart=/usr/bin/flatpak remote-add --user --if-not-exists --from flathub /usr/share/tuxphone/flathub.flatpakrepo
 ExecStart=/usr/bin/mkdir -p %h/.local/state/tuxphone
 ExecStart=/usr/bin/touch %h/.local/state/tuxphone/flathub-ready
 UNIT
