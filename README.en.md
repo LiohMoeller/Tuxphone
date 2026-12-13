@@ -5,7 +5,7 @@
 Tuxphone is a touchscreen Linux phone operating system. It combines the native **KDE Plasma Mobile** Wayland session with an immutable Debian Sid system and [BengalOS device profiles](https://salsa.debian.org/BengalOS-team/bengalos-recipes/-/tree/98c9f9480a964c3e04e8d311a8a1222966c9ad61/docs/devices).
 
 > [!WARNING]
-> **Experimental `plasma-mobile` branch.** The first hardware test is pending. These test images use a separate build workflow and have no automatic OS updates.
+> **Plasma Mobile test images.** The first target is the OnePlus 6 (enchilada). Check the approved build and back up your data before flashing. The hardware test covers booting on the phone, calls and the camera.
 
 ## First start
 
@@ -32,7 +32,7 @@ The ARM64 QEMU image lets you try setup and the mobile session on a computer. Th
 | Arch Linux | `sudo pacman -Syu qemu-full edk2-aarch64 unzip` |
 | Fedora | `sudo dnf install qemu-system-aarch64 qemu-ui-gtk edk2-aarch64 unzip` |
 
-Sign in to GitHub and download `Tuxphone-qemu-arm64.zip` from a successful [QEMU run on `plasma-mobile`](https://github.com/LiohMoeller/Tuxphone/actions/workflows/qemu.yml?query=branch%3Aplasma-mobile). Open a terminal in your download folder and run:
+Sign in to GitHub and download `Tuxphone-qemu-arm64.zip` from a successful [Plasma Mobile QEMU run](https://github.com/LiohMoeller/Tuxphone/actions/workflows/qemu.yml) for the version you want to test. Open a terminal in your download folder and run the commands below.
 
 ```sh
 unzip Tuxphone-qemu-arm64.zip -d Tuxphone-QEMU

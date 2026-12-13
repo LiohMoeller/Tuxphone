@@ -5,7 +5,7 @@ Deutsch · [English](README.en.md)
 Tuxphone kombiniert **KDE Plasma Mobile** mit einem unveränderlichen Debian Sid und den [Geräteprofilen von BengalOS](https://salsa.debian.org/BengalOS-team/bengalos-recipes/-/tree/98c9f9480a964c3e04e8d311a8a1222966c9ad61/docs/devices). Die Telefon- und Systempakete aus dem BengalOS-Archiv ergänzen Debian. Tuxphone setzt auf die native Plasma-Mobile-Oberfläche mit Wayland, eine Bedienung per Touchscreen und Apps im Benutzerkonto.
 
 > [!WARNING]
-> **Experimenteller Zweig `plasma-mobile`.** Die Testimages sind vom bisherigen Updatekanal getrennt. Prüfe vor dem Flashen den konkreten Build und sichere deine Daten. Ein erfolgreicher Build allein sagt nichts über Telefonie oder den Start auf echter Hardware aus.
+> **Plasma Mobile im Test.** Das erste Zielgerät ist das OnePlus 6 (enchilada). Prüfe vor dem Flashen den freigegebenen Build und sichere deine Daten. Telefonie, Kamera und der Start auf dem Gerät werden im Hardwaretest geprüft.
 
 ## Erster Start
 
@@ -48,7 +48,7 @@ toolbox enter tuxphone-qemu
 
 ### Image laden und starten
 
-1. Melde dich bei GitHub an. Öffne den letzten erfolgreichen [QEMU-Lauf für Plasma Mobile](https://github.com/LiohMoeller/Tuxphone/actions/workflows/qemu.yml?query=branch%3Aplasma-mobile).
+1. Melde dich bei GitHub an. Öffne einen erfolgreichen [QEMU-Lauf für Plasma Mobile](https://github.com/LiohMoeller/Tuxphone/actions/workflows/qemu.yml) für den gewünschten Teststand.
 2. Lade unter «Artifacts» das Archiv **Tuxphone-qemu-arm64.zip** herunter. Öffne im Downloadordner ein Terminal.
 3. Entpacke das Archiv in einen neuen Ordner und prüfe die Dateien.
 
