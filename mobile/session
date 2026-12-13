@@ -3,6 +3,8 @@ set -eu
 export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE XDG_SESSION_DESKTOP=plasma-mobile
 export DESKTOP_SESSION=plasma-mobile
+# Keep startup diagnostics out of the visible VT while Plasma initializes.
+exec >>"$XDG_RUNTIME_DIR/tuxphone-session.log" 2>&1
 
 # Register the bundled Flathub remote for this user before Discover starts.
 # The descriptor pins the repository URL and signing key; no root rights needed.
