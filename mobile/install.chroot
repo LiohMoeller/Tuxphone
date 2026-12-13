@@ -54,9 +54,6 @@ printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' >/etc/ssh/
 layout=/usr/share/plasma/shells/org.kde.plasma.mobileshell/contents/layout.js
 grep -Fq 'desktopsArray[j].wallpaperPlugin' "$layout"
 sed -i '/desktopsArray\[j\].wallpaperPlugin =/a\    desktopsArray[j].currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];\n    desktopsArray[j].writeConfig("Image", "file:///usr/lib/tuxphone/solar-system.jpg");\n    desktopsArray[j].currentConfigGroup = ["Folio"];\n    if (!desktopsArray[j].readConfig("favorites", "")) desktopsArray[j].writeConfig("favorites", "[{\\\"type\\\":\\\"application\\\",\\\"storageId\\\":\\\"org.kde.plasma.dialer.desktop\\\"},{\\\"type\\\":\\\"application\\\",\\\"storageId\\\":\\\"org.kde.phonebook.desktop\\\"},{\\\"type\\\":\\\"application\\\",\\\"storageId\\\":\\\"org.kde.spacebar.desktop\\\"},{\\\"type\\\":\\\"application\\\",\\\"storageId\\\":\\\"org.kde.angelfish.desktop\\\"}]");' "$layout"
-dpkg-query -W plasma-mobile plasma-keyboard plasma-discover plasma-discover-backend-flatpak \
-    systemd-container systemd-homed greetd waydroid > /usr/share/tuxphone/upstream.txt
-cat /usr/share/tuxphone/upstream.txt
 # The pre-login service account needs a seat and a runtime directory.
 # Leave the real user login's common-auth, account and session stacks intact.
 cat >/etc/pam.d/greetd-greeter <<'PAM'
