@@ -3,15 +3,26 @@ set -eu
 export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 umask 077
 exec >>/var/lib/greetd/greeter.log 2>&1
-echo "Starting KWin pre-login session"
+echo "Starting KWin pre-login session $$ at $SECONDS"
+trap 'echo "Greeter wrapper exited with status $? at $SECONDS"' EXIT
+trap 'echo "Greeter received SIGHUP"; exit 129' HUP
+trap 'echo "Greeter received SIGTERM"; exit 143' TERM
 : "${XDG_RUNTIME_DIR:?Missing PAM runtime directory}"
 : "${GREETD_SOCK:?Missing greetd socket}"
+echo "PAM session ${XDG_SESSION_ID:-unknown}, type ${XDG_SESSION_TYPE:-unknown}, runtime $XDG_RUNTIME_DIR"
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+for ((i=0; i<60; i++)); do
+    if [[ -S "$XDG_RUNTIME_DIR/bus" ]] && compgen -G '/dev/dri/card*' >/dev/null; then break; fi
+    sleep 1
+done
+echo "Starting compositor at $SECONDS"
 rm -f "$XDG_RUNTIME_DIR/tuxphone-visible"
 export XDG_SESSION_TYPE=wayland
 export QT_QUICK_BACKEND=software
 if grep -q '^VARIANT_ID=qemu$' /usr/lib/os-release; then
     export LIBGL_ALWAYS_SOFTWARE=1 KWIN_COMPOSE=Q
 fi
+echo "Launching kwin_wayland"
 set +e
 /usr/bin/kwin_wayland --no-lockscreen --no-global-shortcuts --no-kactivities \
     --exit-with-session=/usr/lib/tuxphone/run-welcome

@@ -39,7 +39,19 @@ dpkg-query -W plasma-mobile plasma-keyboard plasma-discover plasma-discover-back
 cat /usr/share/tuxphone/upstream.txt
 # The pre-login service account needs a seat and a runtime directory.
 # Leave the real user login's common-auth, account and session stacks intact.
-sed -i 's/^@include common-session$/session required pam_systemd.so/' /etc/pam.d/greetd-greeter
+cat >/etc/pam.d/greetd-greeter <<'PAM'
+#%PAM-1.0
+auth requisite pam_succeed_if.so user = _greetd
+account requisite pam_succeed_if.so user = _greetd
+@include common-account
+session required pam_systemd.so type=wayland class=greeter
+PAM
+# Avoid starting container management jobs in a login screen with no subuids.
+for unit in /usr/lib/systemd/user/podman*.{service,socket,timer}; do
+  test -f "$unit" || continue
+  mkdir -p "$unit.d"
+  printf '[Unit]\nConditionUser=!_greetd\n' >"$unit.d/10-no-greeter.conf"
+done
 grep -q 'session required pam_systemd.so' /etc/pam.d/greetd-greeter
 test -x /usr/lib/tuxphone/greeter
 test -x /usr/lib/tuxphone/session

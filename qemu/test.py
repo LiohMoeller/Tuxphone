@@ -87,7 +87,9 @@ def ready(path, diagnose=False):
                         systemctl --no-pager status greetd.service home.mount
                         journalctl -b -u greetd.service -n 25 --no-pager
                         tail -n 60 /var/lib/greetd/greeter.log
-                        journalctl -b -k --no-pager | grep -Ei "segfault|trap|fault|killed process" | tail -12
+                        journalctl -b --no-pager | grep -Ei "greeter|session-c[0-9]|kwin|greetd|signal|segfault|denied|killed process" | tail -40
+                        ps -eo pid,ppid,sid,pgid,state,wchan,comm | grep -Ei 'greet|kwin|catatonit|python|welcome'
+                        loginctl seat-status seat0 | head -12
                         test ! -e /dev/vcs7 || head -c 3500 /dev/vcs7
                         journalctl -b -u systemd-logind --no-pager -n 10
                         loginctl list-sessions
@@ -163,6 +165,9 @@ def check_plasma(path):
             systemctl --failed --no-pager
             journalctl -b -u 'tuxphone-account@*' -u systemd-homed -u greetd --no-pager -n 55
             journalctl -b _COMM=kwin_wayland --no-pager -n 12
+            tail -n 45 /var/lib/greetd/greeter.log
+            loginctl list-sessions
+            ps -eo user,pid,comm | grep -Ei 'tuxcheck|greetd|kwin'
             """)
             raise SystemExit("No verified Plasma Mobile login in the disposable VM")
 
