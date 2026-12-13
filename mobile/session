@@ -5,7 +5,7 @@ export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE XDG_SESSION_DESKTOP=plas
 export DESKTOP_SESSION=plasma-mobile
 # Register the per-user remote before Discover can start. The bundled
 # descriptor includes the Flathub signing key; no root access is needed.
-if ! /usr/bin/flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo; then
+if ! /usr/bin/flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/; then
     echo "Tuxphone: Flathub setup failed; session service will retry" >&2
 fi
 # startplasmamobile runs the mobile envmanager before KWin starts.
