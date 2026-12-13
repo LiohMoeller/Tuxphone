@@ -5,10 +5,15 @@ cd "$(dirname "$0")/.."
 test "$(uname -m)" = aarch64
 project=$PWD
 ./prepare.sh
+mkosi_args=(-C preview --hostname tuxphone --profile image-immutable,device-qemu,tuxphone)
 if [[ ${1:-} == --ota ]]; then
+  mkdir -p "$project/work-cache"
+  cache=$(mktemp -d "$project/work-cache/qemu-incremental.XXXXXXXX")
+  # Reuse the installed packages only for the two versions in this OTA test.
+  mkosi_args+=(--incremental=yes --cache-directory="$cache")
   export GNUPGHOME
   GNUPGHOME=$(mktemp -d /dev/shm/tuxphone-qemu.XXXXXXXX)
-  trap 'gpgconf --kill gpg-agent || true; rm -rf "$GNUPGHOME" "$project/work/base/preview/mkosi.key"' EXIT
+  trap 'gpgconf --kill gpg-agent || true; rm -rf "$GNUPGHOME" "$cache" "$project/work/base/preview/mkosi.key"' EXIT
   signer='Tuxphone QEMU disposable OTA'
   gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key "$signer" ed25519 sign 1d
   gpg --export "$signer" >"$GNUPGHOME/ota.gpg"
@@ -21,7 +26,7 @@ install -m644 qemu/start.sh "$out/start.sh"
 cd work/base
 version=$(date -u +%Y%m%d%H%M%S)
 ./bengalos-builder.py --version "$version" preview
-mkosi -C preview --hostname tuxphone --profile image-immutable,device-qemu,tuxphone build
+mkosi "${mkosi_args[@]}" build
 python3 - "$out/upstream.txt" <<'PYTHON'
 import json, glob, sys
 paths = glob.glob('preview/mkosi.output/*.manifest')
@@ -52,7 +57,7 @@ if [[ ${1:-} == --ota ]]; then
     next=$(date -u -d '+1 second' +%Y%m%d%H%M%S)
   fi
   printf '%s\n' "$next" > preview/mkosi.version
-  mkosi -C preview --hostname tuxphone --profile image-immutable,device-qemu,tuxphone build
+  mkosi "${mkosi_args[@]}" build
   feed=$(mktemp -d "$PWD/ota-feed.XXXXXXXX")
   for suffix in usr.raw usr-verity.raw usr-verity-sig.raw efi; do
     file=Tuxphone_$next.$suffix
