@@ -10,7 +10,7 @@ Tuxphone is a touchscreen Linux phone operating system. It combines the native *
 ## First start
 
 1. Enter your full name.
-2. Choose a username of 2 to 24 lowercase letters and digits. It must start with a lowercase letter.
+2. Choose a username of 2 to 24 characters. Start with a lowercase letter from `a` to `z`, then use only lowercase letters (`a`–`z`) and digits (`0`–`9`).
 3. Choose a PIN of 4 to 16 digits. We recommend at least eight random digits.
 4. Enter the same PIN again to confirm it.
 
