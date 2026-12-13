@@ -97,7 +97,7 @@ Tuxphone includes the complete Plasma Mobile phone profile, including Dialer, Co
 
 The [signed Plasma image workflow](https://github.com/LiohMoeller/Tuxphone/actions/workflows/preview.yml) builds new OnePlus 6 images on development pushes, when started manually, and every Monday on the default branch. System updates appear in the Preview channel after testing and approval.
 
-You currently install system updates from the [terminal](ota/README.md). Use Discover to update Flatpak apps.
+In a terminal, run `updatectl check` to check for system updates and `updatectl update` to install them. Use Discover to update Flatpak apps.
 
 ## Help and licences
 
