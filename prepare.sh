@@ -78,7 +78,6 @@ install -m644 "$mobile"/tuxphone-account* "$lib/systemd/system/"
 install -Dm644 "$mobile/greetd.toml" "$lib/tuxphone/greetd.toml"
 install -Dm644 "$mobile/10-tuxphone.conf" "$lib/systemd/system/greetd.service.d/10-tuxphone.conf"
 install -Dm644 "$mobile/kwinrc" mkosi.extra/etc/xdg/kwinrc
-install -Dm644 "$mobile/plasma-org.kde.plasma.mobileshellrc" mkosi.extra/etc/xdg/plasma-org.kde.plasma.mobileshellrc
 install -Dm644 "$mobile/flatpak.rules" mkosi.extra/usr/share/polkit-1/rules.d/00-tuxphone-flatpak.rules
 install -Dm644 "$mobile/timezone.rules" mkosi.extra/usr/share/polkit-1/rules.d/10-tuxphone-timezone.rules
 cat >mkosi.extra/etc/xdg/kscreenlockerrc <<'LOCK'
