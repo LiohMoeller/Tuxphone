@@ -8,6 +8,8 @@ test -f /usr/share/wayland-sessions/plasma-mobile.desktop
 test -f /usr/share/applications/org.kde.plasma.keyboard.desktop
 grep -q 'pam_systemd_home.so' /etc/pam.d/common-auth
 test -s /usr/lib/tuxphone/Welcome.qml
+test -s /usr/lib/tuxphone/lockscreen.svg
+test -s /usr/share/polkit-1/rules.d/10-tuxphone-timezone.rules
 localedef -i de_CH -f UTF-8 de_CH.UTF-8
 localedef -i en_GB -f UTF-8 en_GB.UTF-8
 test -s /usr/share/locale/de/LC_MESSAGES/plasma_org.kde.plasma.mobileinitialstart.mo
