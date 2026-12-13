@@ -61,61 +61,53 @@ Installation erases the installed system and the phone's data. Back up your file
 Charge the phone, use a reliable USB data cable and check that the bootloader is unlocked. On Debian or Ubuntu:
 
 ```sh
-sudo apt install fastboot unzip xz-utils android-sdk-libsparse-utils gdisk
+sudo apt install fastboot unzip xz-utils
 mkdir -p ~/Tuxphone
 cd ~/Tuxphone
 ```
 
 On RHEL 10, you can use `fastboot` from the [Android SDK Platform-Tools for Linux](https://developer.android.com/tools/releases/platform-tools).
 
-### 2. Download and verify the two archives
+### 2. Download and verify the image
 
 Start with an empty `~/Tuxphone` directory and keep the approved commit ID, exact image filename and SHA-256 at hand.
 
 - **System image**. Sign in to GitHub and open the approved [signed Plasma image workflow run](https://github.com/LiohMoeller/Tuxphone/actions/workflows/preview.yml). Download `Tuxphone-Plasma-sdm845-OTA-flash.zip` under «Artifacts».
-- **Bootloader**. Download the [pinned Tauchgang U-Boot archive for OnePlus 6](https://gitlab.nura.eco/tauchgang/u-boot/-/jobs/1616175/artifacts/download?file_type=archive) as `artifacts.zip`. The `build-oneplus-enchilada` job built it from commit `d5ce38a0f2664630c36ff9714c36bc8676489b9c`.
+- **Bootloader**. If you need to flash U-Boot, download the [pinned Tauchgang U-Boot archive for OnePlus 6](https://gitlab.nura.eco/tauchgang/u-boot/-/jobs/1616175/artifacts/download?file_type=archive) as `artifacts.zip`. The `build-oneplus-enchilada` job built it from commit `d5ce38a0f2664630c36ff9714c36bc8676489b9c`.
+
+Extract the system archive and verify its checksums. Set `image` to the exact filename of the approved image without the `.xz` extension.
 
 ```sh
 unzip Tuxphone-Plasma-sdm845-OTA-flash.zip
-unzip -j artifacts.zip binaries/u-boot-oneplus-enchilada.img
 sha256sum -c SHA256SUMS
+image=Tuxphone_YYYYMMDDHHMMSS.img
+xz -dk "$image.xz"
+```
+
+Continue once every checksum reports `OK` and the compressed image filename and SHA-256 match the approved build.
+
+If you need to flash U-Boot, extract and verify it as well.
+
+```sh
+unzip -j artifacts.zip binaries/u-boot-oneplus-enchilada.img
 echo '9ecf774f90c98c607ebe60a5b128f06ad09a22eb736c7976f09cf4ac797b8ae3  u-boot-oneplus-enchilada.img' | sha256sum -c -
 ```
 
-Continue once every checksum reports `OK` and the compressed image filename and SHA-256 match the approved build. The «phone» job log shows the GPT checks. To validate the Android Sparse image and its GPT, replace the example filename with that build's exact name. This check needs additional disk space for the expanded image.
-
-```sh
-image=Tuxphone_YYYYMMDDHHMMSS.img
-xz -dk "$image.xz"
-simg2img "$image" "$image.raw"
-loop=$(sudo losetup --find --show --read-only --sector-size 4096 "$image.raw")
-sudo sgdisk --verify "$loop"
-sudo losetup --detach "$loop"
-```
-
-Continue when `sgdisk` reports «No problems found». Fastboot uses `"$image"`, the Android Sparse file. The `"$image.raw"` copy is for GPT verification.
-
-### 3. Check Fastboot and the active slot
+### 3. Check whether the bootloader is unlocked
 
 Power off the phone. Hold Volume Up and Power until bootloader Fastboot opens, then connect the phone by USB.
 
 ```sh
-fastboot --version
-fastboot devices
-fastboot getvar product
 fastboot getvar unlocked
-fastboot getvar is-userspace
-fastboot getvar current-slot
-fastboot getvar has-slot:boot
-fastboot getvar partition-size:userdata
-fastboot getvar max-download-size
 ```
 
-Check that exactly one OnePlus 6 (enchilada) is connected and the bootloader is unlocked. The active slot must be `a` or `b`. Use bootloader Fastboot. If `is-userspace` reports `yes`, you are in Fastbootd. Some OnePlus bootloaders report «Variable Not found» for this variable. Confirm the mode on the phone's screen. Check that `userdata` can hold the expanded image size shown in the workflow log and that Fastboot's download limit supports 100 MiB chunks. Stop if the results are unclear.
+Continue if Fastboot reports `unlocked: yes`. If the bootloader is locked, back up your data and enable **OEM unlocking** in Android's developer options. Return to Fastboot, run `fastboot oem unlock` and confirm on the phone. **Unlocking erases all phone data.** Return to Fastboot after the reset and check for `unlocked: yes` again.
 
 ### 4. Flash after confirming the data wipe
 
-**The following commands overwrite the phone.** Confirm that you want to install the approved build on this device and erase its data. Run only the commands for the active slot. Wait for `OKAY` after every command and stop on any error.
+**The following commands overwrite the phone.** Confirm that you want to install the approved build on this device and erase its data. Wait for `OKAY` after every command and stop on any error.
+
+If the same U-Boot image is already installed in the active slot, go straight to flashing the system image. Otherwise, use `fastboot getvar current-slot` and flash U-Boot only to the slot it reports.
 
 For slot **a**:
 
@@ -129,7 +121,7 @@ For slot **b**:
 fastboot flash boot_b u-boot-oneplus-enchilada.img
 ```
 
-For either slot, keep the cable connected and run:
+Keep the cable connected and flash the system image from the same terminal.
 
 ```sh
 fastboot erase dtbo
