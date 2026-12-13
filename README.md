@@ -89,7 +89,7 @@ Bei `unlocked: yes` kannst du fortfahren. Falls der Bootloader gesperrt ist, akt
 
 ### 2. Aktuellen Build flashen
 
-Der Block lädt den [aktuellen OnePlus-6-Testbuild](https://github.com/LiohMoeller/Tuxphone/releases/latest) herunter, setzt die Image-Teile zusammen und prüft die SHA-256. Wähle bei der U-Boot-Frage `y`, wenn du U-Boot neu flashen musst oder dir nicht sicher bist. Das Skript schreibt U-Boot nur in den aktiven Slot. Wenn dort bereits derselbe U-Boot liegt, reicht Enter. Lass das USB-Kabel bis zum Neustart angeschlossen.
+Der Block lädt die [aktuelle OnePlus-6-Preview](https://github.com/LiohMoeller/Tuxphone/releases/latest) herunter, setzt die Image-Teile zusammen und prüft die SHA-256. Wähle bei der U-Boot-Frage `y`, wenn du U-Boot neu flashen musst oder dir nicht sicher bist. Das Skript schreibt U-Boot nur in den aktiven Slot. Wenn dort bereits derselbe U-Boot liegt, reicht Enter. Lass das USB-Kabel bis zum Neustart angeschlossen.
 
 ```bash
 (
