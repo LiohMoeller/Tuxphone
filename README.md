@@ -117,7 +117,7 @@ Für Android-Apps ist **Waydroid** vorinstalliert. Öffne Waydroid bei bestehend
 
 Für das OnePlus 6 baut der [Workflow für signierte Plasma-Images](https://github.com/LiohMoeller/Tuxphone/actions/workflows/preview.yml) neue Images bei Entwicklungsänderungen, bei manuellem Start und jeden Montag auf dem Standardbranch. Systemupdates erscheinen im Preview-Kanal, sobald sie geprüft und freigegeben sind.
 
-Systemupdates installierst du derzeit im [Terminal](ota/README.md). Flatpak-Apps aktualisierst du in Discover.
+Im Terminal prüfst du mit `updatectl check`, ob ein Systemupdate verfügbar ist, und installierst es mit `updatectl update`. Flatpak-Apps aktualisierst du in Discover.
 
 ## Hilfe und Lizenzen
 
