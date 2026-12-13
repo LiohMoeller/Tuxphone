@@ -2,7 +2,7 @@
 
 [Deutsch](README.md) · English
 
-Tuxphone is a touchscreen Linux phone operating system. It combines the native **KDE Plasma Mobile** Wayland session with an immutable Debian Sid system and [BengalOS device profiles](https://salsa.debian.org/BengalOS-team/bengalos-recipes/-/tree/98c9f9480a964c3e04e8d311a8a1222966c9ad61/docs/devices).
+Tuxphone is a touchscreen Linux phone operating system. It combines the native **KDE Plasma Mobile** Wayland session with an immutable Debian Sid system and [BengalOS device profiles](https://salsa.debian.org/BengalOS-team/bengalos-recipes/-/tree/98c9f9480a964c3e04e8d311a8a1222966c9ad61/docs/devices). Use Discover to install additional apps as Flatpaks in your user account. Your home directory is encrypted with LUKS2.
 
 > [!WARNING]
 > **Plasma Mobile test images.** The first target is the OnePlus 6 (enchilada). Check the approved build and back up your data before flashing. The hardware test covers booting on the phone, calls and the camera.
