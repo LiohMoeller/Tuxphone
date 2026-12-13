@@ -167,12 +167,13 @@ def enter_setup(path, pin=None):
         first = pin is None
         if first:
             for letter in "tuxcheck":
-                for row, keys in enumerate(("1234567890", "qwertzuiop", "asdfghjkl", "yxcvbnm⌫")):
+                for row, keys in enumerate(("qwertyuiop", "asdfghjkl", "zxcvbnm⌫")):
                     if letter in keys:
                         press(180 + (keys.index(letter) - (len(keys) - 1) / 2) * 34,
                               362 + row * 55)
                         break
-            press(180, 582)
+            press(180, 582)  # Submit the full name.
+            press(180, 582)  # Accept the suggested username.
             pin = [int(secrets.choice("0123456789")) for _ in range(4)]
         for _ in range(2 if first else 1):
             for digit in pin:
