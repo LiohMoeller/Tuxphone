@@ -50,17 +50,17 @@ def authenticate(stream, user, pin):
 class Login(QObject):
     finished = Signal(str, str)
 
-    @Slot(str, str, bool)
-    def submit(self, user, pin, first):
-        threading.Thread(target=self.work, args=(user, pin, first), daemon=True).start()
+    @Slot(str, str, bool, str)
+    def submit(self, user, pin, first, language):
+        threading.Thread(target=self.work, args=(user, pin, first, language), daemon=True).start()
 
-    def work(self, user, pin, first):
+    def work(self, user, pin, first, language):
         try:
             if first:
                 with socket.socket(socket.AF_UNIX) as client:
                     client.settimeout(170)
                     client.connect('/run/tuxphone-account')
-                    client.sendall(json.dumps(dict(user=user, pin=pin)).encode() + b'\n')
+                    client.sendall(json.dumps(dict(user=user, pin=pin, language=language)).encode() + b'\n')
                     result = client.makefile('rb').readline(32).decode().strip()
                 if result != 'ok':
                     self.finished.emit(result or 'failed', owner())

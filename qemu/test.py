@@ -206,6 +206,7 @@ def check_plasma(path):
     test -n "$pid" || exit 23
     tr '\\000' '\\n' <"/proc/$pid/environ" | grep -qx 'PLASMA_PLATFORM=phone:handset' || exit 24
     tr '\\000' '\\n' <"/proc/$pid/environ" | grep -qx 'PLASMA_DEFAULT_SHELL=org.kde.plasma.mobileshell' || exit 24
+    tr '\\000' '\\n' <"/proc/$pid/environ" | grep -qx 'LANG=de_CH.UTF-8' || exit 30
     pgrep -u tuxcheck -fx '(/usr/bin/)?plasma-keyboard( .*)?' >/dev/null || exit 25
     """
     last = None
@@ -228,7 +229,8 @@ def check_plasma(path):
                                   22: "KWin", 23: "Plasma", 24: "phone environment",
                                   25: "Plasma Keyboard", 26: "LUKS2 mapping",
                                   27: "active Wayland login", 28: "LUKS header on the backing device",
-                                  29: "write access as the signed-in user"}.get(code, code), flush=True)
+                                  29: "write access as the signed-in user",
+                                  30: "German locale in the Plasma session"}.get(code, code), flush=True)
                             last = code
                         break
                     time.sleep(2)

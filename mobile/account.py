@@ -9,13 +9,16 @@ import subprocess
 import sys
 
 OWNER = Path('/var/lib/tuxphone/owner')
+LOCALES = {'de': 'de_CH.UTF-8', 'en': 'en_GB.UTF-8'}
 
 
-def create(user, pin):
+def create(user, pin, language=None):
     if not isinstance(user, str) or not re.fullmatch('[a-z][a-z0-9]{1,23}', user):
         return 'name'
     if not isinstance(pin, str) or not re.fullmatch('[0-9]{4,16}', pin):
         return 'pin'
+    if language is not None and (not isinstance(language, str) or language not in LOCALES):
+        return 'failed'
     if OWNER.exists() or not os.path.ismount('/home') or any(Path('/home').glob('*.home')):
         return 'closed'
     for lookup in (pwd.getpwnam, grp.getgrnam):
@@ -38,6 +41,8 @@ def create(user, pin):
     record = {'userName': user, 'storage': 'luks', 'fileSystemType': 'ext4',
               'memberOf': ['sudo', 'netdev', 'dialout'], 'enforcePasswordPolicy': False,
               'privileged': {'hashedPassword': [hashed]}, 'secret': {'password': [pin]}}
+    if language is not None:
+        record['preferredLanguage'] = LOCALES[language]
     manager.CreateHome(json.dumps(record), timeout=150)
     tmp = OWNER.with_suffix('.new')
     tmp.write_text(user + '\n')
@@ -50,7 +55,7 @@ if __name__ == '__main__':
     try:
         # PID 1 restricts the socket to the greeter and serialises requests.
         data = json.loads(sys.stdin.buffer.readline(256))
-        result = create(data['user'], data['pin'])
+        result = create(data['user'], data['pin'], data.get('language'))
     except Exception as exc:
         print('Provisioning failed:', type(exc).__name__, file=sys.stderr)
         result = 'failed'

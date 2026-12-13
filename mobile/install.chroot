@@ -8,6 +8,9 @@ test -f /usr/share/wayland-sessions/plasma-mobile.desktop
 test -f /usr/share/applications/org.kde.plasma.keyboard.desktop
 grep -q 'pam_systemd_home.so' /etc/pam.d/common-auth
 test -s /usr/lib/tuxphone/Welcome.qml
+localedef -i de_CH -f UTF-8 de_CH.UTF-8
+localedef -i en_GB -f UTF-8 en_GB.UTF-8
+test -s /usr/share/locale/de/LC_MESSAGES/plasma_org.kde.plasma.mobileinitialstart.mo
 for app in plasma-mobile-phone plasma-mobile-full plasma-mobile-games plasma-dialer plasma-phonebook spacebar angelfish kasts koko dolphin; do
   test "$(dpkg-query -W -f='${Status}' "$app")" = 'install ok installed'
   dpkg-query -W "$app"

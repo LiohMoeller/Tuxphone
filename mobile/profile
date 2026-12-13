@@ -34,6 +34,7 @@ Packages=
         qml6-module-qtquick-window
         qml6-module-qtqml-workerscript
         fonts-dejavu-core
+        locales
         whois
         cryptsetup-bin
         libnss-systemd

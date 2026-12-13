@@ -15,9 +15,9 @@ class Stub(QObject):
     finished = Signal(str, str)
     submitted = False
 
-    @Slot(str, str, bool)
-    def submit(self, user, pin, first):
-        self.submitted = user == 'leo' and first and pin == expected
+    @Slot(str, str, bool, str)
+    def submit(self, user, pin, first, language):
+        self.submitted = user == 'leo' and first and pin == expected and language == 'de'
 
 
 def tap(x, y):
@@ -45,6 +45,10 @@ for scale, digits in ((1, 4), (2, 5), (3, 6), (1, 16)):
     window.showNormal()
     window.resize(360 * scale, 760 * scale)
     QTest.qWait(120)
+    title = window.findChild(QObject, 'setupTitle')
+    assert title.property('text') == 'Willkommen'
+    tap(226, 113)
+    assert title.property('text') == 'Welcome'
     tap(316, 472)
     assert window.property('value') == 'l', 'first touch lost'
     tap(94, 416)
@@ -52,6 +56,9 @@ for scale, digits in ((1, 4), (2, 5), (3, 6), (1, 16)):
     assert window.property('value') == 'leo'
     tap(176, 582)
     assert window.property('step') == 1
+    assert title.property('text') == 'Choose a PIN'
+    tap(134, 113)
+    assert title.property('text') == 'PIN festlegen'
     enter(expected)
     assert window.property('step') == 2
     enter('1' + expected[1:])
