@@ -24,7 +24,7 @@ def exchange(stream, kind, **fields):
     return json.loads(stream.read(length))
 
 
-def authenticate(stream, user, pin):
+def authenticate(stream, user, pin, language):
     response = exchange(stream, 'create_session', username=user)
     sent = False
     while response['type'] == 'auth_message':
@@ -40,7 +40,9 @@ def authenticate(stream, user, pin):
     if response['type'] == 'success' and sent:
         response = exchange(stream, 'start_session', cmd=['/usr/lib/tuxphone/session'],
                             env=['XDG_SESSION_TYPE=wayland', 'XDG_CURRENT_DESKTOP=KDE',
-                                 'XDG_SESSION_DESKTOP=plasma-mobile'])
+                                 'XDG_SESSION_DESKTOP=plasma-mobile',
+                                 'LANG=' + ('de_CH.UTF-8' if language == 'de' else 'en_GB.UTF-8'),
+                                 'LC_ALL=' + ('de_CH.UTF-8' if language == 'de' else 'en_GB.UTF-8')])
         if response['type'] == 'success':
             return True
     exchange(stream, 'cancel_session')
@@ -69,7 +71,7 @@ class Login(QObject):
                 client.settimeout(120)
                 client.connect(os.environ['GREETD_SOCK'])
                 with client.makefile('rwb') as stream:
-                    ok = authenticate(stream, user, pin)
+                    ok = authenticate(stream, user, pin, language)
             self.finished.emit('ok' if ok else 'auth', user)
         except Exception:
             self.finished.emit('failed', owner())
