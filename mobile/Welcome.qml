@@ -7,14 +7,23 @@ Window {
     color: "#090d19"
     property real u: Math.min(width/360, height/640)
     property string user: accountName
-    property int step: accountName.length ? 3 : 0
+    property string realName: ""
+    property int step: accountName.length ? 4 : 0
     property string value: ""
     property string previous: ""
     property string error: ""
     property bool busy: false
     property string language: "de"
-    readonly property bool naming: step === 0
-    readonly property bool valid: naming ? /^[a-z][a-z0-9]{1,23}$/.test(value) : value.length >= 4
+    readonly property bool fullNameStep: step === 0
+    readonly property bool usernameStep: step === 1
+    readonly property bool pinStep: step === 2 || step === 3
+    readonly property bool naming: fullNameStep || usernameStep
+    readonly property bool valid: fullNameStep ? value.trim().length >= 2 && value.trim().length <= 80 : usernameStep ? /^[a-z][a-z0-9]{1,23}$/.test(value) : /^[0-9]{4,16}$/.test(value)
+    function suggestUsername(name) {
+        let result = name.trim().toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, "")
+        if (!result || !/^[a-z]/.test(result)) result = "user" + result
+        return result.slice(0, 24)
+    }
     function translated(german, english) {
         return language === "de" ? german : english
     }
@@ -24,24 +33,37 @@ Window {
         if (k === "⌫") value = value.slice(0,-1)
         else if (k === "↵") {
             if (!valid) return
-            if (step === 0) { user = value; step = 1 }
-            else if (step === 1) { previous = value; step = 2 }
-            else if (step === 2 && value !== previous) {
+            if (step === 0) {
+                realName = value.trim().replace(/(^|[ '-])[a-z]/g, match => match.toUpperCase())
+                user = suggestUsername(realName)
+                step = 1
+                value = user
+            } else if (step === 1) {
+                user = value.toLowerCase()
+                step = 2
+                value = ""
+            } else if (step === 2) {
+                previous = value
+                step = 3
+                value = ""
+            } else if (step === 3 && value !== previous) {
                 error = translated("Die PINs stimmen nicht überein.", "The PINs do not match.")
                 previous = ""
-                step = 1
+                step = 2
+                value = ""
             } else {
                 busy = true
                 previous = ""
-                login.submit(user, value, step === 2, language)
+                login.submit(user, value, step === 3, language, realName)
+                value = ""
             }
-            value = ""
-        } else if (k === "‹" && step > 0 && step < 3) {
+        } else if (k === "‹" && step > 0 && step < 4) {
             step--
             previous = ""
-            value = naming ? user : ""
-        } else if (naming && /^[a-z0-9]$/.test(k) && value.length < 24) value += k
-        else if (!naming && /^[0-9]$/.test(k) && value.length < 16) value += k
+            value = step === 0 ? realName : step === 1 ? user : ""
+        } else if (fullNameStep && (k === " " || /^[a-zA-Z'-]$/.test(k)) && value.length < 80) value += k
+        else if (usernameStep && /^[a-z0-9]$/.test(k) && value.length < 24) value += k
+        else if (pinStep && /^[0-9]$/.test(k) && value.length < 16) value += k
     }
     Connections {
         target: login
@@ -68,7 +90,7 @@ Window {
         Keys.onPressed: event => {
             if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) press("↵")
             else if (event.key === Qt.Key_Backspace) press("⌫")
-            else press(event.text.toLowerCase())
+            else press(event.text)
             event.accepted = true
         }
         Text {
@@ -77,14 +99,14 @@ Window {
         }
         Text {
             x: 20*u; y: 51*u; text: "‹"; font.pixelSize: 32*u; color: "white"
-            visible: !busy && (step === 1 || step === 2)
+            visible: !busy && (step > 0 && step < 4)
             MouseArea { anchors.fill: parent; anchors.margins: -14*u; onClicked: press("‹") }
         }
         Row {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 94*u
             spacing: 8*u
-            visible: !busy && step < 3
+            visible: !busy && step < 4
             Repeater {
                 model: ["de", "en"]
                 delegate: Rectangle {
@@ -117,10 +139,9 @@ Window {
         Text {
             objectName: "setupTitle"
             anchors.horizontalCenter: parent.horizontalCenter; y: 150*u; width: 336*u
-            text: busy ? (step === 2 ? translated("Konto wird angelegt …", "Creating account …") :
+            text: busy ? (step === 3 ? translated("Konto wird angelegt …", "Creating account …") :
                   translated("Anmeldung …", "Signing in …")) :
-                  [translated("Willkommen", "Welcome"), translated("PIN festlegen", "Choose a PIN"),
-                   translated("PIN bestätigen", "Confirm your PIN"), user][step]
+                  [translated("Wie heisst du?", "What is your name?"), translated("Benutzername", "Username"), translated("PIN festlegen", "Choose a PIN"), translated("PIN bestätigen", "Confirm your PIN"), user][step]
             horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
             font.pixelSize: 27*u; font.bold: true; color: "white"
         }
@@ -128,10 +149,9 @@ Window {
             x: 19*u; y: 196*u; width: 322*u; horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap; font.pixelSize: 15*u; color: error ? "#ffd0bd" : "#e1eaff"
             text: error || (busy ? translated("Bitte warten", "Please wait") : [
-                translated("Wähle einen Benutzernamen. Beginne mit einem Kleinbuchstaben.",
-                           "Choose a username. Start with a lowercase letter."),
-                translated("4 bis 16 Ziffern. Wir empfehlen mindestens 8 zufällige Ziffern.",
-                           "4 to 16 digits. We recommend at least 8 random digits."),
+                translated("Gib deinen vollständigen Namen ein.", "Enter your full name."),
+                translated("Der Loginname wird vorgeschlagen und kann geändert werden.", "A username is suggested and can be changed."),
+                translated("4 bis 16 Ziffern. Wir empfehlen mindestens 8 zufällige Ziffern.", "4 to 16 digits. We recommend at least 8 random digits."),
                 translated("Gib dieselbe PIN noch einmal ein.", "Enter the same PIN again."),
                 translated("Gib deine PIN ein.", "Enter your PIN.")][step])
         }
@@ -141,14 +161,13 @@ Window {
             Text {
                 anchors.centerIn: parent; width: 285*u; horizontalAlignment: Text.AlignHCenter
                 font.pixelSize: 20*u; color: "white"; elide: Text.ElideLeft
-                text: value ? (naming ? value : "•".repeat(value.length)) : (naming ? translated("Benutzername", "Username") : "PIN")
+                text: value ? (pinStep || step === 4 ? "•".repeat(value.length) : value) : (fullNameStep ? translated("Vollständiger Name", "Full name") : usernameStep ? translated("Benutzername", "Username") : "PIN")
             }
         }
         Column {
             y: 338*u; width: parent.width; spacing: 7*u; visible: !busy
             Repeater {
-                model: naming ? ["1234567890", translated("qwertzuiop", "qwertyuiop"), "asdfghjkl",
-                                 translated("yxcvbnm⌫", "zxcvbnm⌫"), "↵"] :
+                model: naming ? ["qwertyuiop", "asdfghjkl", "zxcvbnm⌫", "␣↵"] :
                                 ["123","456","789","⌫0↵"]
                 delegate: Row {
                     id: keys
@@ -160,16 +179,16 @@ Window {
                         delegate: Rectangle {
                             required property string modelData
                             readonly property bool next: modelData === "↵"
-                            width: (naming ? (next ? 316 : 31) : 96)*u
+                            width: (naming ? (next ? 56 : modelData === "␣" ? 230 : 31) : 96)*u
                             height: (naming ? 48 : 60)*u; radius: (naming ? 8 : 19)*u
                             color: touch.pressed ? "#6f94c4" : next ? "#a7d6ff" : "#ec28344e"
                             opacity: next && !valid ? 0.45 : 1
                             Text {
                                 anchors.centerIn: parent; color: parent.next ? "#0c1c30" : "white"
                                 font.pixelSize: (naming ? 18 : 24)*u
-                                text: parent.next ? (naming ? translated("Weiter", "Next") : "✓") : parent.modelData
+                                text: parent.next ? (naming ? translated("Weiter", "Next") : "✓") : parent.modelData === "␣" ? " " : parent.modelData
                             }
-                            MouseArea { id: touch; anchors.fill: parent; onClicked: press(parent.modelData) }
+                            MouseArea { id: touch; anchors.fill: parent; onClicked: press(parent.modelData === "␣" ? " " : parent.modelData) }
                         }
                     }
                 }
