@@ -156,7 +156,7 @@ jobs:
           fi
           (cd qemu-release && sha256sum -c SHA256SUMS)
           tar -cf Tuxphone-qemu-arm64.tar -C qemu-release \
-            Tuxphone-qemu-arm64.qcow2 start.sh upstream.txt version.txt SHA256SUMS
+            Tuxphone-qemu-arm64.qcow2 start.sh version.txt SHA256SUMS
           sha256sum Tuxphone-qemu-arm64.tar > qemu-archive.sha256
           split -b 1900M -d -a 2 Tuxphone-qemu-arm64.tar Tuxphone-qemu-arm64.tar.part-
           printf '%s\n' Tuxphone-qemu-arm64.tar.part-* > qemu-parts.txt
