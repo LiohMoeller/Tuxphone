@@ -41,8 +41,8 @@ def authenticate(stream, user, pin, language):
         response = exchange(stream, 'start_session', cmd=['/usr/lib/tuxphone/session'],
                             env=['XDG_SESSION_TYPE=wayland', 'XDG_CURRENT_DESKTOP=KDE',
                                  'XDG_SESSION_DESKTOP=plasma-mobile',
-                                 'LANG=' + ('de_CH.UTF-8' if language == 'de' else 'en_US.UTF-8'),
-                                 'LC_ALL=' + ('de_CH.UTF-8' if language == 'de' else 'en_US.UTF-8')])
+                                 'LANG=' + ('de_DE.UTF-8' if language == 'de' else 'en_US.UTF-8'),
+                                 'LC_ALL=' + ('de_DE.UTF-8' if language == 'de' else 'en_US.UTF-8')])
         if response['type'] == 'success':
             return True
     exchange(stream, 'cancel_session')
