@@ -32,15 +32,44 @@ These unsigned test builds are for x86-64 computers. On Linux, make the AppImage
 
 On Linux, run the installer as a regular user. On Debian or Ubuntu, you may need the `android-sdk-platform-tools-common` package for ADB and Fastboot USB access. Windows may require a USB driver.
 
-### Connect the phone and select a version
+### 1. Connect your phone
 
-1. **Detect device.** Connect only your phone via USB. If it still runs Android, enable USB debugging and authorise the computer on your phone. Select **Detect device**, then **Reboot to Fastboot**. Once the Fastboot menu appears, select **Detect device** again. Alternatively, start directly in Fastboot.
-2. **Confirm the model.** Verify the physical model. If Fastboot reports only the chipset, check the model on the phone. Enter the exact model name when prompted. Leave **Install U-Boot (first installation)** selected. Tuxphone needs U-Boot to start. Clear the checkbox only if the same U-Boot version is already installed in the active boot slot.
-3. **Select version.** The latest compatible preview is selected by default. Click **Refresh** to reload the list or choose an older version. Select **Next** to download and verify the files.
+Open the installer, select **English** and connect just one phone using a USB data cable.
 
-If the bootloader is locked, enable OEM unlocking in Android developer options first. Enabling this setting alone does not erase any data. **Confirming the bootloader unlock on the phone may trigger a factory reset.** Type `UNLOCK` in the installer, follow the instructions on the phone and detect the device again in Fastboot.
+- **If Android is running**, enable **USB debugging** in Developer options and authorise the computer on your phone. Click **Detect device**, then **Reboot to Fastboot**.
+- **When the Fastboot menu appears**, click **Detect device**, even if you already did this in Android.
 
-### Confirm installation
+![Welcome screen with the Detect device button](docs/installer/en/1.png)
+
+### 2. Select your model
+
+The screenshots show an installation on a OnePlus 6. If Fastboot reports only the chipset, such as `SDM845`, check the exact model on your phone. Click the matching entry. **The OnePlus 6T and Pixel 3a XL are unsupported.** Stop here if your model is missing.
+
+![Model selection showing the OnePlus 6 for the SDM845 chipset](docs/installer/en/2.png)
+
+### 3. Confirm the model and prepare U-Boot
+
+Type the model name exactly as shown, for example `OnePlus 6`. Tuxphone needs U-Boot to start. Leave **Install U-Boot (first installation)** selected. Clear the checkbox only if the same U-Boot version is already installed in the active boot slot. Click **Select version**.
+
+![Model name entered with the option to install U-Boot selected](docs/installer/en/3.png)
+
+### 4. Select a version
+
+The installer selects the latest compatible preview by default. Your version number may differ from the screenshot. Read **What's new** to see what changed. Click **Refresh** to reload the list or use the drop-down menu to select an older preview.
+
+![Version selector showing the recommended preview and its release notes](docs/installer/en/4.png)
+
+### 5. Download and verify the system
+
+Click **Next**. The installer downloads the files to your computer and verifies them. Keep the USB cable connected. The download may take several minutes. **The installer does not write to your phone during this step.**
+
+![Progress bar while the installer downloads the system](docs/installer/en/5.png)
+
+### 6. Unlock the bootloader if needed
+
+If the bootloader is locked, enable OEM unlocking in Android developer options first. Enabling this setting alone does not erase any data. **Confirming the bootloader unlock on the phone may trigger a factory reset.** Type `UNLOCK` in the installer, click **Review unlock**, follow the instructions on the phone and detect the device again in Fastboot.
+
+### 7. Confirm installation
 
 Review the version, model and, if installing U-Boot, the target slot. Stop if any details are unclear or Fastboot reports an error. If the bootloader was already unlocked, you can review this summary without writing to the phone.
 

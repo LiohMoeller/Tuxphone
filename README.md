@@ -32,15 +32,44 @@ Die unsignierten Testversionen sind für x86-64-Computer gedacht. Unter Linux ma
 
 Starte den Installer unter Linux als normaler Benutzer. Für den USB-Zugriff auf ADB und Fastboot brauchst du unter Debian oder Ubuntu gegebenenfalls das Paket `android-sdk-platform-tools-common`. Unter Windows kann ein USB-Treiber erforderlich sein.
 
-### Telefon verbinden und Version wählen
+### 1. Telefon verbinden
 
-1. **Gerät erkennen.** Schliesse nur dein Telefon per USB an. Läuft noch Android, aktiviere USB-Debugging und erlaube den Zugriff am Telefon. Klicke auf «Gerät erkennen», dann auf «In Fastboot starten» und im Fastboot-Menü erneut auf «Gerät erkennen». Alternativ kannst du direkt in Fastboot starten.
-2. **Modell bestätigen.** Vergleiche das angezeigte Modell mit dem Telefon. Zeigt Fastboot nur den Chipsatz an, prüfe die Modellbezeichnung am Gerät. Gib den genauen Modellnamen ein, wenn der Installer danach fragt. Lass «U-Boot installieren (Erstinstallation)» aktiviert. Tuxphone benötigt U-Boot zum Starten. Entferne den Haken nur, wenn dieselbe U-Boot-Version bereits im aktiven Boot-Slot installiert ist.
-3. **Version wählen.** Die neueste passende Preview ist vorausgewählt. Mit «Aktualisieren» lädst du die Liste neu. Du kannst auch eine ältere Version wählen. Klicke auf «Weiter», um die Dateien herunterzuladen und zu prüfen.
+Öffne den Installer, wähle **Deutsch** und schliesse nur ein Telefon mit einem USB-Datenkabel an.
 
-Falls der Bootloader gesperrt ist, aktiviere zuerst die OEM-Entsperrung in den Android-Entwickleroptionen. Diese Einstellung allein löscht keine Daten. **Wenn du das Entsperren des Bootloaders am Telefon bestätigst, kann das Gerät auf die Werkseinstellungen zurückgesetzt werden.** Gib im Installer `UNLOCK` ein, folge den Hinweisen am Telefon und lass das Gerät danach in Fastboot erneut erkennen.
+- **Android läuft noch** – Aktiviere in den Entwickleroptionen **USB-Debugging** und erlaube dem Computer den Zugriff auf dem Telefon. Klicke auf **Gerät erkennen** und dann auf **In Fastboot starten**.
+- **Das Fastboot-Menü ist sichtbar** – Klicke auf **Gerät erkennen**, auch wenn du das bereits unter Android gemacht hast.
 
-### Installation bestätigen
+![Startbildschirm mit der Schaltfläche «Gerät erkennen»](docs/installer/de/1.png)
+
+### 2. Modell wählen
+
+Die Bilder zeigen die Installation auf einem OnePlus 6. Meldet Fastboot nur den Chipsatz, etwa `SDM845`, prüfe die genaue Modellbezeichnung am Telefon. Klicke auf den passenden Eintrag. **Das OnePlus 6T und das Pixel 3a XL werden nicht unterstützt.** Fehlt dein Modell, brich hier ab.
+
+![Modellauswahl für den Chipsatz SDM845 mit dem Eintrag OnePlus 6](docs/installer/de/2.png)
+
+### 3. Modell bestätigen und U-Boot vorbereiten
+
+Gib den Modellnamen genau wie angezeigt ein, im Beispiel `OnePlus 6`. Tuxphone braucht U-Boot zum Starten. Lass **U-Boot installieren (Erstinstallation)** aktiviert. Entferne den Haken nur, wenn dieselbe U-Boot-Version bereits im aktiven Boot-Slot installiert ist. Klicke auf **Version wählen**.
+
+![Bestätigung mit eingegebenem Modellnamen und aktivierter U-Boot-Installation](docs/installer/de/3.png)
+
+### 4. Version wählen
+
+Der Installer wählt die neueste passende Preview aus. Die Versionsnummer kann vom Bild abweichen. Unter **Neu in dieser Version** findest du die Änderungen auf Englisch. Mit **Aktualisieren** lädst du die Liste neu. Über das Auswahlfeld kannst du auch eine ältere Preview wählen.
+
+![Versionsauswahl mit empfohlener Preview und den zugehörigen Änderungen](docs/installer/de/4.png)
+
+### 5. System herunterladen und prüfen
+
+Klicke auf **Weiter**. Der Installer lädt die Dateien auf deinen Computer und prüft sie. Lass das USB-Kabel angeschlossen. Der Download kann mehrere Minuten dauern. **In diesem Schritt schreibt der Installer noch nichts auf das Telefon.**
+
+![Fortschrittsbalken beim Herunterladen des Systems](docs/installer/de/5.png)
+
+### 6. Bootloader bei Bedarf entsperren
+
+Falls der Bootloader gesperrt ist, aktiviere zuerst die OEM-Entsperrung in den Android-Entwickleroptionen. Diese Einstellung allein löscht keine Daten. **Wenn du das Entsperren des Bootloaders am Telefon bestätigst, kann das Gerät auf die Werkseinstellungen zurückgesetzt werden.** Gib im Installer `UNLOCK` ein, klicke auf **Entsperrung prüfen**, folge den Hinweisen am Telefon und lass das Gerät danach in Fastboot erneut erkennen.
+
+### 7. Installation bestätigen
 
 Prüfe in der Zusammenfassung die Version, das Modell und bei einer U-Boot-Installation den Zielslot. Bei unklaren Angaben oder Fastboot-Fehlern brich ab. Bis hierhin kannst du bei bereits entsperrtem Bootloader alles prüfen, ohne auf das Telefon zu schreiben.
 
