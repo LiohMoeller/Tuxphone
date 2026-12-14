@@ -17,16 +17,18 @@ All four device profiles are part of the Tuxphone preview. Installation depends 
 
 ## Install Tuxphone with the graphical installer
 
-Use the graphical [TuxPhone Installer](https://github.com/LiohMoeller/Tuxphone-Installer). It downloads your chosen Tuxphone version from GitHub, verifies the image and guides you through installation. You do not need to download or extract the phone image yourself.
+Use the graphical [TuxPhone Installer](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest). It downloads your chosen Tuxphone version from GitHub, verifies the image and guides you through installation. You do not need to download or extract the phone image yourself.
 
 > [!WARNING]
 > The installer is experimental alpha software. If it only detects your phone or lists no compatible preview, stop here. **Unlocking the bootloader and installing Tuxphone each erase all data on the phone.** Back up your data elsewhere and have a recovery image ready.
 
 ### Download the installer
 
-1. Open the [graphical installer builds](https://github.com/LiohMoeller/Tuxphone-Installer/actions/workflows/ci.yml) and select the latest successful run on `master`. Sign in to GitHub to download the files.
-2. Under **Artifacts**, download the ZIP for your computer and extract it. These are unsigned x86-64 test builds.
-3. On Linux, make the AppImage executable and run it, or install the DEB package. On Windows, run the EXE. On an Intel Mac, open the DMG. Allow at least 7 GB of free space for installation.
+[Latest installer and checksums](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest)
+
+[Linux AppImage](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-x86_64.AppImage) · [Debian / Ubuntu DEB](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/tuxphone-installer_amd64.deb) · [Windows EXE](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-Windows-x64.exe) · [macOS Intel ZIP](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-macOS-x64.zip)
+
+These unsigned test builds are for x86-64 computers. On Linux, make the AppImage executable or install the DEB package. On Windows, run the EXE. On an Intel Mac, extract the ZIP and open the app. Allow at least 7 GB of free space for installation.
 
 On Linux, run the installer as a regular user. On Debian or Ubuntu, you may need the `android-sdk-platform-tools-common` package for ADB and Fastboot USB access. Windows may require a USB driver.
 
