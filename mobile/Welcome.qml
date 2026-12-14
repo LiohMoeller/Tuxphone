@@ -118,15 +118,72 @@ Window {
             MouseArea { anchors.fill: parent; anchors.margins: -14*u; onClicked: goBack() }
         }
         ComboBox {
+            id: languagePicker
             anchors.horizontalCenter: parent.horizontalCenter
             y: 46*u
-            width: 190*u; height: 38*u
+            width: 200*u; height: 42*u
             visible: !busy && step < 4
             model: supportedLanguages
             textRole: "label"
             valueRole: "id"
             currentIndex: 0
             Accessible.name: translated("Sprache", "Language")
+            leftPadding: 16*u; rightPadding: 42*u
+            background: Rectangle {
+                radius: 14*u
+                color: win.light ? "#ffffff" : "#151e36"
+                border.color: "#c69a60"
+                border.width: languagePicker.activeFocus ? 2*u : u
+            }
+            contentItem: Text {
+                text: languagePicker.displayText
+                color: win.light ? "#182435" : "white"
+                font.pixelSize: 15*u
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+            }
+            indicator: Text {
+                x: languagePicker.width - 32*u
+                y: (languagePicker.height-height)/2
+                text: languagePicker.popup.visible ? "⌃" : "⌄"
+                font.pixelSize: 23*u; font.bold: true
+                color: win.light ? "#80551e" : "#ffca77"
+            }
+            delegate: ItemDelegate {
+                required property int index
+                required property var modelData
+                width: languagePicker.width - 12*u
+                height: 46*u
+                highlighted: languagePicker.highlightedIndex === index
+                contentItem: Text {
+                    text: modelData.label
+                    font.pixelSize: 15*u
+                    color: index === languagePicker.currentIndex ? (win.light ? "#80551e" : "#ffca77") : (win.light ? "#182435" : "white")
+                    verticalAlignment: Text.AlignVCenter
+                }
+                background: Rectangle {
+                    radius: 10*u
+                    color: parent.highlighted || parent.down ? (win.light ? "#e3e8ef" : "#303b51") : index === languagePicker.currentIndex ? (win.light ? "#fff0d9" : "#292b38") : "transparent"
+                }
+            }
+            popup: Popup {
+                y: languagePicker.height + 5*u
+                width: languagePicker.width
+                padding: 6*u
+                implicitHeight: Math.min(contentItem.implicitHeight + 2*padding, 220*u)
+                contentItem: ListView {
+                    clip: true
+                    implicitHeight: contentHeight
+                    model: languagePicker.popup.visible ? languagePicker.delegateModel : null
+                    currentIndex: languagePicker.highlightedIndex
+                    ScrollIndicator.vertical: ScrollIndicator {}
+                }
+                background: Rectangle {
+                    radius: 14*u
+                    color: win.light ? "#ffffff" : "#151e36"
+                    border.color: "#c69a60"; border.width: u
+                }
+            }
             onActivated: {
                 win.language = currentValue
                 win.error = ""
