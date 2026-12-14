@@ -4,8 +4,41 @@
 
 Tuxphone is a touchscreen Linux phone operating system. It combines the native **KDE Plasma Mobile** Wayland session with an immutable Debian Sid system and [BengalOS device profiles](https://salsa.debian.org/BengalOS-team/bengalos-recipes/-/tree/98c9f9480a964c3e04e8d311a8a1222966c9ad61/docs/devices). Use Discover to install additional apps as Flatpaks in your user account. Your home directory is encrypted with LUKS2.
 
+## Install Tuxphone on a OnePlus 6
+
+Use the graphical [TuxPhone Installer](https://github.com/LiohMoeller/Tuxphone-Installer). It downloads your chosen Tuxphone version from GitHub, verifies the image and guides you through installation. You do not need to download or extract the phone image yourself.
+
 > [!WARNING]
-> The first target is the OnePlus 6 (enchilada). Check the approved build and back up your data before flashing. The hardware test covers booting on the phone, calls and the camera.
+> The installer is experimental alpha software. It currently supports installation only on the **OnePlus 6 (enchilada)**. The OnePlus 6T is unsupported. **Unlocking the bootloader and installing Tuxphone each erase all data on the phone.** Back up your data elsewhere and have a recovery image ready.
+
+### Download the installer
+
+1. Open the [graphical installer builds](https://github.com/LiohMoeller/Tuxphone-Installer/actions/workflows/ci.yml) and select the latest successful run on `master`. Sign in to GitHub to download the files.
+2. Under **Artifacts**, download the ZIP for your computer and extract it. These are unsigned x86-64 test builds.
+3. On Linux, make the AppImage executable and run it, or install the DEB package. On Windows, run the EXE. On an Intel Mac, open the DMG. Allow at least 7 GB of free space for installation.
+
+On Linux, run the installer as a regular user. On Debian or Ubuntu, you may need the `android-sdk-platform-tools-common` package for ADB and Fastboot USB access. Windows may require a USB driver.
+
+### Connect the phone and select a version
+
+1. **Detect device.** Connect only your OnePlus 6 via USB. If it still runs Android, enable USB debugging and authorise the computer on your phone. Select **Detect device**, then **Reboot to Fastboot**. Once the Fastboot menu appears, select **Detect device** again. Alternatively, with the phone off, hold **Volume Up + Power** and select the model manually in the installer.
+2. **Confirm the model.** Check the serial number and the physical device. Fastboot alone cannot reliably identify the model. Type `OnePlus 6`. Leave **Install U-Boot (first installation)** selected. Tuxphone needs U-Boot to start. Clear the checkbox only if the same U-Boot version is already installed in the active boot slot.
+3. **Select version.** The latest compatible preview is selected by default. Click **Refresh** to reload the list or choose an older version. Select **Next** to download and verify the files.
+
+If the bootloader is locked, enable OEM unlocking in Android developer options first. **Unlocking alone erases all data.** Type `UNLOCK` in the installer, follow the instructions on the phone and detect the device again in Fastboot.
+
+### Confirm installation
+
+Review the version, serial number and, if installing U-Boot, the target slot. Stop if any details are unclear or Fastboot reports an error. If the bootloader was already unlocked, you can review this summary without writing to the phone.
+
+Select **Data backed up and phone verified**, type `FLASH` and click **Review installation**. Installation starts only after the final confirmation. Keep the USB cable connected until the phone restarts.
+
+<details>
+<summary>Fastboot hangs on Linux with TLP</summary>
+
+**If Fastboot hangs after a pause on Linux with TLP**, check `sudo tlp-stat -u` while the phone is in Fastboot. If its entry shows `control = auto`, add its USB ID to the [TLP autosuspend exclusions](https://linrunner.de/tlp/settings/usb.html#usb-denylist). For example, if the ID is `18d1:d00d` and no list exists, put `USB_DENYLIST="18d1:d00d"` in `/etc/tlp.d/99-fastboot.conf`. Preserve existing IDs by extending the active list. Run `sudo tlp start`, reconnect the phone and check for `control = on`. Wait a few seconds, then select **Detect device** again. Stop if communication remains unreliable.
+
+</details>
 
 ## First start
 
@@ -58,42 +91,6 @@ Paste this block into your terminal. It downloads the QEMU image from the [lates
 If the script cannot find your ARM64 UEFI firmware, run `export QEMU_EFI=/path/to/QEMU_EFI.fd` before the start block. Let «Tuxphone Preview» start from the boot menu. Use a separate test PIN. The VM discards all changes when you close it.
 
 The VM can check boot and sign-in. Check cellular service, the camera, haptics and the physical touchscreen on the phone. The QCOW2 image is for QEMU only.
-
-## Install Tuxphone on a OnePlus 6
-
-This guide is for the **OnePlus 6 (enchilada)**. Flashing erases the installed system and all data. Back up your data off the phone and keep a recovery image ready.
-
-### 1. Set up Fastboot
-
-On Debian or Ubuntu, run `sudo apt install fastboot curl xz-utils unzip`. On RHEL 10, install `curl`, `xz` and `unzip` with `dnf`. Extract the [Android SDK Platform-Tools for Linux](https://developer.android.com/tools/releases/platform-tools) to your home directory and run `export PATH="$HOME/platform-tools:$PATH"`. You can also use the Platform-Tools on other Linux distributions.
-
-Power off the phone, hold **Volume Up + Power**, and connect it by USB in bootloader Fastboot.
-
-Install `python3` for GPT validation. Connect only the OnePlus 6. Check the displayed serial and type `OnePlus 6` to confirm the model. Model detection is manual. The OnePlus 6T is unsupported. The installer verifies the unlock status and asks for the displayed slot `a` or `b` only when installing U-Boot. Enter it once before the download. The installer rechecks it automatically afterwards and stops if it changed. For read-only diagnostics replace `bash "$installer" "$tag"` below with `bash "$installer" --check`. Stop if Fastboot reports an error. Verify the model and serial before typing `FLASH`. Even when skipping U-Boot, confirming with `FLASH` erases `dtbo` and overwrites `userdata`. All user data will be lost.
-
-If the bootloader is locked, enable **OEM unlocking** in Android's developer options. Return to Fastboot, run `sudo "$(command -v fastboot)" oem unlock` and confirm on the phone. **Unlocking erases all data.** Return to Fastboot after the reset.
-
-**If Fastboot hangs after a pause on Linux with TLP**, check `sudo tlp-stat -u` while the phone is in Fastboot. If its entry shows `control = auto`, add its USB ID to the [TLP autosuspend exclusions](https://linrunner.de/tlp/settings/usb.html#usb-denylist). For example, if the ID is `18d1:d00d` and no list exists, put `USB_DENYLIST="18d1:d00d"` in `/etc/tlp.d/99-fastboot.conf`. Preserve existing IDs by extending the active list. Run `sudo tlp start`, reconnect the phone and check for `control = on`. Repeat `--check` after a few seconds. Stop if communication remains unreliable.
-
-### 2. Flash the latest build
-
-The block downloads the [latest OnePlus 6 preview](https://github.com/LiohMoeller/Tuxphone/releases/latest), combines the image parts and verifies the SHA-256. Tuxphone needs U-Boot to start. For a first installation, press Enter or type `y` at `Install U-Boot? [Y/n]`. This replaces the boot image in the active slot. Choose `n` only if that slot already contains a compatible U-Boot. Keep the USB cable connected until the phone reboots.
-
-```bash
-(
-  set -euo pipefail
-  repo=LiohMoeller/Tuxphone
-  tag=$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest" |
-    sed -nE 's/^[[:space:]]*"tag_name":[[:space:]]*"(oneplus6-(preview|test)-[0-9]+-[0-9]+)".*/\1/p')
-  [[ -n "$tag" ]] || { echo 'No OnePlus 6 release found.' >&2; exit 1; }
-  installer=$(mktemp)
-  trap 'rm -f -- "$installer"' EXIT
-  curl -fsSL "https://raw.githubusercontent.com/$repo/main/tools/flash-oneplus6.sh" -o "$installer"
-  printf '%s  %s\n' eb5fbd335a8c6442bf18dc3541f42249d45e9c5828322e7287727b6acb8d4925 "$installer" | sha256sum -c -
-  bash -n "$installer"
-  bash "$installer" "$tag"
-)
-```
 
 ## Apps and updates
 
