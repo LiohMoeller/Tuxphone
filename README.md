@@ -81,7 +81,7 @@ Auf Debian oder Ubuntu installierst du die Werkzeuge mit `sudo apt install fastb
 
 Schalte das Telefon aus, halte **Lauter + Ein/Aus** gedrückt und verbinde es im Fastboot-Modus per USB.
 
-Installiere zusätzlich `python3` für die GPT-Prüfung. Schliesse nur das OnePlus 6 an. Kontrolliere die angezeigte Seriennummer und bestätige das Modell durch Eingabe von `OnePlus 6`. Das Skript erkennt das Modell nicht automatisch. Das OnePlus 6T wird nicht unterstützt. Das Skript prüft den Entsperrstatus. Nur bei einer U-Boot-Installation musst du zusätzlich den angezeigten Slot `a` oder `b` eingeben. Für eine reine Diagnose ersetze im folgenden Block `bash "$installer" "$tag"` durch `bash "$installer" --check`. Bei Fehlern oder einem Wechsel des Fastboot-Menüs brich ab. Prüfe Modell und Seriennummer vor `FLASH`. Auch ohne U-Boot löscht das Skript nach `FLASH` die Partition `dtbo` und überschreibt `userdata`. Alle Nutzerdaten gehen verloren.
+Installiere zusätzlich `python3` für die GPT-Prüfung. Schliesse nur das OnePlus 6 an. Kontrolliere die angezeigte Seriennummer und bestätige das Modell durch Eingabe von `OnePlus 6`. Das Skript erkennt das Modell nicht automatisch. Das OnePlus 6T wird nicht unterstützt. Das Skript prüft den Entsperrstatus. Nur bei einer U-Boot-Installation gibst du den angezeigten Slot `a` oder `b` einmal vor dem Download ein. Danach prüft das Skript den Slot automatisch und bricht bei einer Abweichung ab. Für eine reine Diagnose ersetze im folgenden Block `bash "$installer" "$tag"` durch `bash "$installer" --check`. Bei Fehlern oder einem Wechsel des Fastboot-Menüs brich ab. Prüfe Modell und Seriennummer vor `FLASH`. Auch ohne U-Boot löscht das Skript nach `FLASH` die Partition `dtbo` und überschreibt `userdata`. Alle Nutzerdaten gehen verloren.
 
 Falls der Bootloader gesperrt ist, aktiviere in Android unter **Entwickleroptionen → OEM-Entsperrung** die Entsperrung. Starte erneut in Fastboot, führe `sudo "$(command -v fastboot)" oem unlock` aus und bestätige am Telefon. **Das Entsperren löscht alle Daten.** Kehre danach in Fastboot zurück.
 
@@ -101,7 +101,7 @@ Der Block lädt die [aktuelle OnePlus-6-Preview](https://github.com/LiohMoeller/
   installer=$(mktemp)
   trap 'rm -f -- "$installer"' EXIT
   curl -fsSL "https://raw.githubusercontent.com/$repo/main/tools/flash-oneplus6.sh" -o "$installer"
-  printf '%s  %s\n' e2a6b80f3f79e2f0726de37d56f4b7fa2bf85bd3d8c33cdc78bbaca65ec7e103 "$installer" | sha256sum -c -
+  printf '%s  %s\n' db0381a29dd3f0d28e2ffe4a02f88d104bee290a363e65bd7ce0094d2a1117ae "$installer" | sha256sum -c -
   bash -n "$installer"
   bash "$installer" "$tag"
 )

@@ -70,6 +70,7 @@ fi
 EOF
 cat >mock/curl <<'EOF'
 #!/bin/bash
+echo "download ${!#}" >>"$LOG"
 cp "$FIX/${!#}" "${!#}"
 EOF
 cat >test.py <<'EOF'
@@ -169,10 +170,17 @@ for (
         assert log[-1] == "fastboot devices"
     queries = [line for line in log if "getvar" in line]
     unlock = f"fastboot -s {serial} getvar unlocked"
-    if c.startswith("check") or skip:
-        assert queries == [unlock], log
+    if c.startswith("check") or c == "skiplocked":
+        assert queries == [unlock] and not any(i.startswith("download ") for i in log)
+    if c == "skip":
+        assert queries == [unlock, unlock]
+    if c in ["empty", "illegal", "remote"]:
+        assert not any(i.startswith("download ") for i in log)
     if c in ["a", "b"]:
-        assert queries == [unlock] + [f"fastboot -s {serial} getvar current-slot"] * 2
+        read_slot = f"fastboot -s {serial} getvar current-slot"
+        assert queries == [unlock, read_slot, unlock, read_slot], log
+        assert log.index(read_slot) < log.index("download parts.txt")
+        assert log.index("download u-boot.zip") < log.index(read_slot, log.index(read_slot) + 1)
     print(c, "PASS")
 EOF
 chmod +x mock/*

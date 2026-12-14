@@ -114,11 +114,6 @@ PY
   fi
 }
 
-if [[ $tag != --check ]]; then
-  prepare_images
-  echo 'Image checks passed. Checking the Fastboot connection...'
-fi
-
 # Prefer exactly the command used at the terminal. Never switch clients mid-run.
 fastboot=(sudo fastboot)
 if ! "${fastboot[@]}" --version; then
@@ -173,6 +168,12 @@ if [[ $flash_uboot == [yY] ]]; then
   "${fastboot[@]}" getvar current-slot
   read -r -p 'Enter the displayed current-slot (a or b), or press Enter to abort: ' slot
   [[ $slot == [ab] ]] || exit 1
+fi
+
+prepare_images
+echo 'Image checks passed. Rechecking the device automatically...'
+check_value unlocked yes
+if [[ -n $slot ]]; then
   check_value current-slot "$slot"
 fi
 

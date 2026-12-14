@@ -67,7 +67,7 @@ On Debian or Ubuntu, run `sudo apt install fastboot curl xz-utils unzip`. On RHE
 
 Power off the phone, hold **Volume Up + Power**, and connect it by USB in bootloader Fastboot.
 
-Install `python3` for GPT validation. Connect only the OnePlus 6. Check the displayed serial and type `OnePlus 6` to confirm the model. Model detection is manual. The OnePlus 6T is unsupported. The installer verifies the unlock status and asks you to enter the displayed slot `a` or `b` only when installing U-Boot. For read-only diagnostics replace `bash "$installer" "$tag"` below with `bash "$installer" --check`. Stop if Fastboot reports an error or the menu changes. Verify the model and serial before typing `FLASH`. Even when skipping U-Boot, confirming with `FLASH` erases `dtbo` and overwrites `userdata`. All user data will be lost.
+Install `python3` for GPT validation. Connect only the OnePlus 6. Check the displayed serial and type `OnePlus 6` to confirm the model. Model detection is manual. The OnePlus 6T is unsupported. The installer verifies the unlock status and asks for the displayed slot `a` or `b` only when installing U-Boot. Enter it once before the download. The installer rechecks it automatically afterwards and stops if it changed. For read-only diagnostics replace `bash "$installer" "$tag"` below with `bash "$installer" --check`. Stop if Fastboot reports an error or the menu changes. Verify the model and serial before typing `FLASH`. Even when skipping U-Boot, confirming with `FLASH` erases `dtbo` and overwrites `userdata`. All user data will be lost.
 
 If the bootloader is locked, enable **OEM unlocking** in Android's developer options. Return to Fastboot, run `sudo "$(command -v fastboot)" oem unlock` and confirm on the phone. **Unlocking erases all data.** Return to Fastboot after the reset.
 
@@ -87,7 +87,7 @@ The block downloads the [latest OnePlus 6 preview](https://github.com/LiohMoelle
   installer=$(mktemp)
   trap 'rm -f -- "$installer"' EXIT
   curl -fsSL "https://raw.githubusercontent.com/$repo/main/tools/flash-oneplus6.sh" -o "$installer"
-  printf '%s  %s\n' e2a6b80f3f79e2f0726de37d56f4b7fa2bf85bd3d8c33cdc78bbaca65ec7e103 "$installer" | sha256sum -c -
+  printf '%s  %s\n' db0381a29dd3f0d28e2ffe4a02f88d104bee290a363e65bd7ce0094d2a1117ae "$installer" | sha256sum -c -
   bash -n "$installer"
   bash "$installer" "$tag"
 )
