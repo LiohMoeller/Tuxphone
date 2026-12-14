@@ -374,7 +374,7 @@ def guest_check(stream, script):
         if result["exited"]:
             return result.get("exitcode") == 0
         time.sleep(0.5)
-    raise RuntimeError("Guest keyboard check timed out")
+    raise RuntimeError("Guest command timed out after 30 seconds")
 
 
 def wait_for(check, message, duration=90):
@@ -474,14 +474,15 @@ set -eu
 runtime=/run/user/$(id -u tuxcheck)
 setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups env HOME=/home/tuxcheck \
     XDG_RUNTIME_DIR="$runtime" DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" \
-    /usr/bin/python3 - "$1" <<'PY'
+    /usr/bin/python3 -u - "$1" <<'PY'
 import dbus, json, sys
 from pathlib import Path
 
 expected = json.loads(Path('/usr/lib/tuxphone/favorites').read_text())
 if len(expected) != 4:
     sys.exit("Expected four packaged Folio favourites")
-shell = dbus.SessionBus().get_object("org.kde.plasmashell", "/PlasmaShell")
+print("Connecting to Plasma session bus")
+bus = dbus.SessionBus()
 query = '''
 var screens = desktopsForActivity(currentActivity());
 var result = [];
@@ -493,7 +494,12 @@ for (var i = 0; i < screens.length; i++) {
 }
 print(JSON.stringify(result));
 '''
-rows = json.loads(str(shell.evaluateScript(query, dbus_interface="org.kde.PlasmaShell", timeout=10)))
+# The signature is known. Avoid a separate proxy introspection round trip.
+print("Reading active Folio containment")
+reply = bus.call_blocking("org.kde.plasmashell", "/PlasmaShell",
+                          "org.kde.PlasmaShell", "evaluateScript", "s", (query,), timeout=35)
+print("Folio reply:", str(reply)[:1024])
+rows = json.loads(str(reply))
 if not rows:
     sys.exit("No Folio desktop for the current activity")
 for desktop, raw in rows:
@@ -515,12 +521,34 @@ PY
 
 
 def check_folio(agent, phase):
-    script = "set -- " + phase + "\n" + FOLIO_CHECK
-    try:
-        wait_for(lambda: guest_check(agent, script), "Folio check failed: " + phase, duration=180)
-    except SystemExit:
-        report(agent, script)
-        raise
+    # Retry transient shell startup failures without launching overlapping probes.
+    deadline = time.monotonic() + 180
+    attempt = 0
+    while (remaining := deadline - time.monotonic()) > 6:
+        attempt += 1
+        limit = min(55, int(remaining) - 5)
+        pid = call(agent, "guest-exec", path="/usr/bin/timeout",
+                   arg=["-k", "2s", f"{limit}s", "/bin/sh", "-c",
+                        FOLIO_CHECK, "folio", phase],
+                   **{"capture-output": True})["pid"]
+        while True:
+            status = call(agent, "guest-exec-status", pid=pid)
+            if status["exited"]:
+                break
+            if time.monotonic() >= deadline:
+                raise SystemExit(f"Folio {phase}: guest agent did not return probe {pid} within 180s")
+            time.sleep(0.5)
+        code = status.get("exitcode")
+        print(f"Folio {phase} attempt {attempt}: exit={code}, signal={status.get('signal')}", flush=True)
+        for key in ("out-data", "err-data"):
+            if status.get(key):
+                print(base64.b64decode(status[key]).decode(errors="replace"), flush=True)
+        if code == 0:
+            return
+        if code == 124:
+            print(f"Folio {phase}: guest probe exceeded {limit}s", flush=True)
+        time.sleep(2)
+    raise SystemExit(f"Folio {phase}: no successful check within 180s")
 
 
 def check_owner(path, pin):
