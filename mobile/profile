@@ -4,7 +4,6 @@ Packages=
         plasma-mobile-tweaks
         plasma-mobile-phone
         plasma-mobile-full
-        arkade
         plasma-keyboard
         plasma-discover
         plasma-discover-backend-flatpak
