@@ -1,0 +1,23 @@
+name: Refresh legacy Preview descriptions
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/refresh-preview-notes.yml']
+  workflow_run:
+    workflows: ['Tuxphone Plasma Mobile · signed phone images']
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  refresh:
+    if: github.event_name == 'push' || github.event.workflow_run.id == 49299809840
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: python3 tools/release-notes.py --refresh oneplus6-preview-76-2 78
+        env:
+          GH_TOKEN: ${{ github.token }}
