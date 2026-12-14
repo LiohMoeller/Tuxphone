@@ -4,12 +4,12 @@ Deutsch · [English](README.en.md)
 
 Tuxphone kombiniert **KDE Plasma Mobile** mit einem unveränderlichen Debian Sid und den [Geräteprofilen von BengalOS](https://salsa.debian.org/BengalOS-team/bengalos-recipes/-/tree/98c9f9480a964c3e04e8d311a8a1222966c9ad61/docs/devices). Die Telefon- und Systempakete aus dem BengalOS-Archiv ergänzen Debian. Die native Plasma-Mobile-Oberfläche läuft unter Wayland und ist für Touchscreens ausgelegt. Zusätzliche Apps installierst du über Discover als Flatpaks in deinem Benutzerkonto. Dein persönliches Verzeichnis ist mit LUKS2 verschlüsselt.
 
-## Tuxphone auf dem OnePlus 6 installieren
+## Tuxphone auf dem OnePlus 6 oder Pixel 3a installieren
 
 Verwende den grafischen [TuxPhone Installer](https://github.com/LiohMoeller/Tuxphone-Installer). Er lädt die gewählte Tuxphone-Version von GitHub, prüft das Image und führt dich durch die Installation. Du musst das Image weder selbst herunterladen noch entpacken.
 
 > [!WARNING]
-> Der Installer ist eine experimentelle Alpha-Version. Aktuell lässt sich Tuxphone damit nur auf dem **OnePlus 6 (enchilada)** installieren. Das OnePlus 6T wird nicht unterstützt. **Sowohl das Entsperren des Bootloaders als auch die Installation löschen alle Daten auf dem Telefon.** Sichere deine Daten extern und halte ein Wiederherstellungsimage bereit.
+> Der Installer ist eine experimentelle Alpha-Version. Ab Alpha 6 gibt es Profile für **OnePlus 6 (enchilada)** und **Google Pixel 3a (sargo)**. Für das Pixel steht der erste Hardwaretest noch aus. Die Installation benötigt ein passendes Release. **Sowohl das Entsperren des Bootloaders als auch die Installation löschen alle Daten auf dem Telefon.** Sichere deine Daten extern und halte ein Wiederherstellungsimage bereit.
 
 ### Installer herunterladen
 
@@ -21,15 +21,15 @@ Starte den Installer unter Linux als normaler Benutzer. Für den USB-Zugriff auf
 
 ### Telefon verbinden und Version wählen
 
-1. **Gerät erkennen.** Schliesse nur dein OnePlus 6 per USB an. Läuft noch Android, aktiviere USB-Debugging und erlaube den Zugriff am Telefon. Klicke auf «Gerät erkennen», dann auf «In Fastboot starten» und im Fastboot-Menü erneut auf «Gerät erkennen». Alternativ halte am ausgeschalteten Telefon **Lauter + Ein/Aus** gedrückt und wähle das Modell im Installer selbst aus.
-2. **Modell bestätigen.** Prüfe die Seriennummer und das Modell am Telefon. Fastboot allein erkennt das Modell nicht eindeutig. Gib `OnePlus 6` ein. Lass «U-Boot installieren (Erstinstallation)» aktiviert. Tuxphone benötigt U-Boot zum Starten. Entferne den Haken nur, wenn dieselbe U-Boot-Version bereits im aktiven Boot-Slot installiert ist.
+1. **Gerät erkennen.** Schliesse nur dein Telefon per USB an. Läuft noch Android, aktiviere USB-Debugging und erlaube den Zugriff am Telefon. Klicke auf «Gerät erkennen», dann auf «In Fastboot starten» und im Fastboot-Menü erneut auf «Gerät erkennen». Alternativ kannst du direkt in Fastboot starten.
+2. **Modell bestätigen.** Vergleiche das angezeigte Modell mit dem Telefon. Bei `sdm845` musst du das OnePlus 6 selbst identifizieren. Gib den exakten Modellnamen ein. Lass «U-Boot installieren (Erstinstallation)» aktiviert. Tuxphone benötigt U-Boot zum Starten. Entferne den Haken nur, wenn dieselbe U-Boot-Version bereits im aktiven Boot-Slot installiert ist.
 3. **Version wählen.** Die neueste passende Preview ist vorausgewählt. Mit «Aktualisieren» lädst du die Liste neu. Du kannst auch eine ältere Version wählen. Klicke auf «Weiter», um die Dateien herunterzuladen und zu prüfen.
 
 Falls der Bootloader gesperrt ist, aktiviere zuerst die OEM-Entsperrung in den Android-Entwickleroptionen. **Schon beim Entsperren gehen alle Daten verloren.** Gib im Installer `UNLOCK` ein, folge den Hinweisen am Telefon und lass das Gerät danach in Fastboot erneut erkennen.
 
 ### Installation bestätigen
 
-Prüfe in der Zusammenfassung die Version, die Seriennummer und bei einer U-Boot-Installation den Zielslot. Bei unklaren Angaben oder Fastboot-Fehlern brich ab. Bis hierhin kannst du bei bereits entsperrtem Bootloader alles prüfen, ohne auf das Telefon zu schreiben.
+Prüfe in der Zusammenfassung die Version, das Modell und bei einer U-Boot-Installation den Zielslot. Bei unklaren Angaben oder Fastboot-Fehlern brich ab. Bis hierhin kannst du bei bereits entsperrtem Bootloader alles prüfen, ohne auf das Telefon zu schreiben.
 
 Bestätige «Daten gesichert und Gerät geprüft», gib `FLASH` ein und klicke auf «Installation prüfen». Erst mit der letzten Bestätigung startet die Installation. Lass das USB-Kabel bis zum Neustart angeschlossen.
 
@@ -58,7 +58,6 @@ Nach der Anmeldung startet Plasma Mobile. Der mobile Assistent führt dich durch
 | Gerät | Passendes Image | Stand |
 | --- | --- | --- |
 | OnePlus 6 (enchilada) | `sdm845` | Erstes Testgerät |
-| Google Pixel 3 und SHIFT6mq | `sdm845` | Experimentell |
 | Google Pixel 3a | `sdm670` | Test ausstehend |
 | Fairphone 5 und SHIFTphone 8 | `sc7280` | In Entwicklung |
 
