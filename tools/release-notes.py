@@ -1,4 +1,5 @@
 """Build installer-compatible notes from published Preview tags and Git history."""
+import hashlib
 import json
 import os
 import re
@@ -27,33 +28,25 @@ def render(repo, tag, head, tags):
     previous = max((t for t in tags if version(t) < version(tag)),
                    key=version, default=None)
     span = f"{previous}..{head}" if previous else head
-    fmt = "%h%x00%s%x00%(trailers:key=Release-DE,valueonly,separator=%x20)%x00%(trailers:key=Release-EN,valueonly,separator=%x20)"
+    fmt = "%h%x00%s%x00%(trailers:key=Release-EN,valueonly,separator=%x20)"
     history = run("git", "log", "-z", "--no-merges", "--format=" + fmt, span)
     fields = iter(history.removesuffix("\0").split("\0") if history else [])
     rows = []
-    for sha, subject, de, en in zip(fields, fields, fields, fields, strict=True):
+    for sha, subject, en in zip( fields, fields, fields, strict=True):
         subject = re.sub(r"\[(skip ci|ci skip)\]", "", subject, flags=re.I).strip()
-        rows.append((sha, de.strip() or subject, en.strip() or subject))
+        rows.append((sha, " ".join((en.strip() or subject).split())))
 
     url = f"https://github.com/{repo}"
     link = f"{url}/compare/{previous}...{tag}" if previous else f"{url}/commits/{tag}"
     for count in range(min(len(rows), 150), -1, -1):
-        sections = [f"[GitHub · {previous or 'Git'} → {tag}]({link})"]
-        for index, language, title, notes, warning, empty, more in [
-            (1, "Deutsch", "Änderungen", "Hinweise",
-             "Preview. Sichere deine Daten vor dem Flashen. Prüfe die SHA-256-Prüfsummen und folge der Installationsanleitung im README. Das QEMU-Image ist nur für QEMU bestimmt.",
-             "Keine neuen Commits.", "Weitere Commits auf GitHub"),
-            (2, "English", "Changes", "Notes",
-             "Preview. Back up your data before flashing. Verify the SHA-256 checksums and follow the installation instructions in the README. Use the QEMU image only in QEMU.",
-             "No new commits.", "More commits on GitHub"),
-        ]:
-            bullets = [f"- {' '.join(row[index].split())} ({row[0]})"
-                       for row in rows[:count]]
-            if len(rows) > count:
-                bullets.append(f"- {more} ({len(rows) - count})")
-            changes = "\n".join(bullets) or "- " + empty
-            sections.append(f"## {language}\n\n### {title}\n\n{changes}\n\n### {notes}\n\n{warning}")
-        body = "\n\n".join(sections)
+        bullets = [f"- {title} ({sha})" for sha, title in rows[:count]]
+        if len(rows) > count:
+            bullets.append(f"- More commits on GitHub ({len(rows) - count})")
+        changes = "\n".join(bullets) or "- No new commits."
+        body = (f"[GitHub · {previous or 'Git'} → {tag}]({link})\n\n"
+                f"### Changes\n\n{changes}\n\n### Notes\n\n"
+                "This is a preview. Back up your data before flashing. "
+                "Installing Tuxphone will erase all data on your phone.")
         if len(body.encode()) < 120000:
             return body
 
@@ -69,7 +62,12 @@ def refresh(repo, tag, tags):
     body = render(repo, tag, tag, tags)
     endpoint = f"repos/{repo}/releases"
     release = json.loads(run("gh", "api", f"{endpoint}/tags/{tag}"))
-    if release["draft"] or (release["body"] or "").replace("\r\n", "\n").strip() != old.strip():
+    current = (release["body"] or "").replace("\r\n", "\n").strip()
+    # Only replace the exact bilingual description previously generated for 76.2.
+    generated = (tag == "oneplus6-preview-76-2" and
+                 hashlib.sha256(current.encode()).hexdigest() ==
+                 "b7e2ad6b52ebb2db91b648aa74419f235e5db89d3644951ad9c57b637bfb5b8a")
+    if release["draft"] or (current != old.strip() and not generated):
         print("Preserving existing notes for", tag)
         return
     path = f"{endpoint}/{release['id']}"

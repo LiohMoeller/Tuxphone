@@ -51,11 +51,11 @@ def test_notes():
             tags = notes["published"](repo)
             assert tags == [base, tag]
             body = notes["render"](repo, tag, tag, tags)
-            assert body.count("- Direct change (") == 2
+            assert body.count("- Direct change (") == 1
             assert all(s not in body for s in ("Old feature", "skip ci", "Later change"))
-            assert "### Änderungen\n\n- Neue Tastatur" in body
+            assert all(s not in body for s in ("Neue Tastatur", "Hinweise", "QEMU"))
             assert "### Changes\n\n- New keyboard" in body
-            assert "Keine neuen Commits" in notes["render"](repo, tag, base, tags)
+            assert "No new commits" in notes["render"](repo, tag, base, tags)
             assert "Old feature" in notes["render"](repo, base, base, [])
             notes["refresh"](repo, tag, tags)
             assert state["body"] == body

@@ -18,6 +18,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - run: python3 tools/test-release-notes.py
       - run: python3 tools/release-notes.py --refresh oneplus6-preview-76-2 78
         env:
           GH_TOKEN: ${{ github.token }}
