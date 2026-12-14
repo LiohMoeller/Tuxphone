@@ -122,7 +122,8 @@ jobs:
     needs: [phone, qemu-ota]
     if: >-
       github.repository == 'LiohMoeller/Tuxphone' &&
-      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+        contains(github.event.head_commit.message, '[ota-preview]')) ||
        (github.event_name == 'workflow_dispatch' && inputs.publish) ||
        (github.event_name == 'schedule' && vars.TUXPHONE_PLASMA_OTA_PUBLISH == 'true'))
     runs-on: ubuntu-latest
@@ -184,10 +185,10 @@ jobs:
             exit 0
           fi
           (cd qemu-release && sha256sum -c SHA256SUMS)
-          tar -cf Tuxphone-qemu-arm64.tar -C qemu-release \
-            Tuxphone-qemu-arm64.qcow2 start.sh version.txt SHA256SUMS
-          sha256sum Tuxphone-qemu-arm64.tar > qemu-archive.sha256
-          split -b 1900M -d -a 2 Tuxphone-qemu-arm64.tar Tuxphone-qemu-arm64.tar.part-
+          # Stream the archive directly into the release parts and hash their exact bytes.
+          tar -cf - -C qemu-release Tuxphone-qemu-arm64.qcow2 start.sh version.txt SHA256SUMS |
+            split -b 1900M -d -a 2 - Tuxphone-qemu-arm64.tar.part-
+          cat Tuxphone-qemu-arm64.tar.part-* | sha256sum | sed 's/  -$/  Tuxphone-qemu-arm64.tar/' > qemu-archive.sha256
           printf '%s\n' Tuxphone-qemu-arm64.tar.part-* > qemu-parts.txt
           cp qemu/download.sh start-qemu.sh
           (
