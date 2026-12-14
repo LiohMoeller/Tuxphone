@@ -75,7 +75,7 @@ share=mkosi.extra/usr/share/tuxphone
 lib=mkosi.extra/usr/lib
 units=$lib/systemd/user
 mkdir -p "$share" "$units/graphical-session.target.wants" "$lib/tuxphone" "$lib/systemd/system"
-install -m644 "$mobile"/{account.py,palette.py,welcome.py,Welcome.qml,solar-system.jpg,transition-spinner.svg,CREDITS} "$lib/tuxphone/"
+install -m644 "$mobile"/{account.py,palette.py,welcome.py,Welcome.qml,languages.json,solar-system.jpg,transition-spinner.svg,CREDITS} "$lib/tuxphone/"
 install -m755 "$mobile/greeter" "$mobile/run-welcome" "$mobile/wizard" "$mobile/session" "$lib/tuxphone/"
 convert "$mobile/solar-system.jpg" "$lib/tuxphone/space.png"
 # Rasterise the branded screen with its photo embedded. Qt SVG cannot
