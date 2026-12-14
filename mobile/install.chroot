@@ -13,10 +13,13 @@ test -s /usr/lib/tuxphone/Welcome.qml
 test -s /usr/lib/tuxphone/transition-spinner.svg
 test -s /usr/lib/tuxphone/lockscreen.png
 test -s /usr/share/polkit-1/rules.d/10-tuxphone-timezone.rules
-localedef --no-archive -i de_CH -f UTF-8 de_CH.UTF-8
-localedef --no-archive -i en_GB -f UTF-8 en_GB.UTF-8
-localedef --no-archive -i de_DE -f UTF-8 de_DE.UTF-8
-locale -a | grep -ix de_CH.utf8
+python3 - <<'PYLANG'
+import json, subprocess
+from pathlib import Path
+for item in json.loads(Path('/usr/lib/tuxphone/languages.json').read_text()):
+    name = item['locale']
+    subprocess.run(['localedef', '--no-archive', '-i', name.split('.')[0], '-f', 'UTF-8', name], check=True)
+PYLANG
 test -s /usr/share/locale/de/LC_MESSAGES/plasma_org.kde.plasma.mobileinitialstart.mo
 for app in plasma-mobile-phone plasma-mobile-full arkade plasma-dialer plasma-phonebook spacebar angelfish kasts koko dolphin; do
   test "$(dpkg-query -W -f='${Status}' "$app")" = 'install ok installed'
