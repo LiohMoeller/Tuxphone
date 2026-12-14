@@ -21,6 +21,14 @@ else
 fi
 
 prepare_images() {
+  local index=0 part
+  printf 'Preparing %s. Nothing will be written to the phone before FLASH.\n' "$tag"
+  if [[ $flash_uboot == [yY] ]]; then
+    echo 'U-Boot will be reinstalled on the active slot.'
+  else
+    echo 'Keeping the installed U-Boot.'
+  fi
+  echo 'Downloading the image part list and SHA-256 checksum...'
   release="$repo/releases/download/$tag"
   image=Tuxphone-OnePlus6.img
   curl -fsSL --retry 3 "$release/parts.txt" -o parts.txt
@@ -29,14 +37,20 @@ prepare_images() {
   (( ${#parts[@]} > 0 ))
   for part in "${parts[@]}"; do
     [[ "$part" =~ ^Tuxphone-OnePlus6\.img\.xz\.part-[0-9]{2}$ ]]
-    curl -fsSL --retry 3 "$release/$part" -o "$part"
+    ((++index))
+    printf 'Downloading part %d of %d (%s)\n' "$index" "${#parts[@]}" "$part"
+    curl -fL --progress-bar --retry 3 "$release/$part" -o "$part"
   done
+  echo 'Joining image parts...'
   cat -- "${parts[@]}" > "$image.xz"
   [[ $(<SHA256SUMS) =~ ^[0-9a-f]{64}\ \ Tuxphone-OnePlus6\.img\.xz$ ]]
+  echo 'Verifying image SHA-256...'
   sha256sum --strict -c SHA256SUMS
-  xz -d "$image.xz"
+  echo 'Decompressing the image. This may take several minutes...'
+  xz -dv "$image.xz"
 
   # Read just the primary GPT from the Android sparse image (4096-byte sectors).
+  echo 'Checking the GPT and partition names...'
   python3 - "$image" <<'PY'
 import struct
 import sys
@@ -90,7 +104,9 @@ PY
 
   if [[ "$flash_uboot" == [yY] ]]; then
     bootloader="https://gitlab.nura.eco/tauchgang/u-boot/-/jobs/1616175/artifacts/download?file_type=archive"
-    curl -fsSL --retry 3 "$bootloader" -o u-boot.zip
+    echo 'Downloading U-Boot for OnePlus 6...'
+    curl -fL --progress-bar --retry 3 "$bootloader" -o u-boot.zip
+    echo 'Extracting U-Boot and verifying SHA-256...'
     unzip -j u-boot.zip binaries/u-boot-oneplus-enchilada.img
     printf '%s\n' \
       '9ecf774f90c98c607ebe60a5b128f06ad09a22eb736c7976f09cf4ac797b8ae3  u-boot-oneplus-enchilada.img' |
@@ -100,6 +116,7 @@ PY
 
 if [[ $tag != --check ]]; then
   prepare_images
+  echo 'Image checks passed. Checking the Fastboot connection...'
 fi
 
 # Prefer exactly the command used at the terminal. Never switch clients mid-run.

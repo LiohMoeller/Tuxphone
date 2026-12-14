@@ -139,6 +139,12 @@ for (
         capture_output=True,
         text=True,
     )
+    if c in ["a", "skip"]:
+        assert "Downloading part 1 of 1" in r.stdout
+        assert ("Downloading U-Boot" in r.stdout) == (c == "a")
+        assert "Image checks passed" in r.stdout
+    if c in ["corrupt", "corruptboot", "long", "check", "checkb"]:
+        assert "Image checks passed" not in r.stdout
     log = Path("log").read_text().splitlines()
     writes = [
         i for i in log if any(w in i.split() for w in ["erase", "flash", "reboot"])

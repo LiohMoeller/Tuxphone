@@ -87,7 +87,7 @@ The block downloads the [latest OnePlus 6 preview](https://github.com/LiohMoelle
   installer=$(mktemp)
   trap 'rm -f -- "$installer"' EXIT
   curl -fsSL "https://raw.githubusercontent.com/$repo/main/tools/flash-oneplus6.sh" -o "$installer"
-  printf '%s  %s\n' 55a81e5cce881a5a22a71bbb294348e6f837c1fb09801eb28e94da946c8efbaa "$installer" | sha256sum -c -
+  printf '%s  %s\n' e2a6b80f3f79e2f0726de37d56f4b7fa2bf85bd3d8c33cdc78bbaca65ec7e103 "$installer" | sha256sum -c -
   bash -n "$installer"
   bash "$installer" "$tag"
 )
