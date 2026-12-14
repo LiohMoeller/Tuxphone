@@ -22,6 +22,16 @@ test -x /usr/lib/tuxphone/plasma-mobile-initial-start
 test -s /usr/lib/tuxphone/wizard-data/wallpapers/Next/contents/images/1440x2960.png
 test -x /usr/bin/plasma-discover
 test -x /usr/bin/updatectl
+test -x /usr/bin/gpg
+test -x /usr/bin/monitor-sensor
+test -s /usr/lib/systemd/system/iio-sensor-proxy.service
+test -s /etc/ssl/certs/ca-certificates.crt
+test -s /etc/pam.d/sudo
+test -s /etc/sudoers
+visudo -c
+test -s /usr/lib/tuxphone/lockscreen.png
+systemctl is-active --quiet systemd-timesyncd.service
+if systemctl is-active --quiet ssh.service ssh.socket; then exit 19; fi
 test -S /run/tuxphone-account
 test "$(systemctl is-enabled plasma-mobile.service)" = masked || exit 16
 test -f /usr/lib/tuxphone/Welcome.qml
@@ -159,7 +169,7 @@ def tap(stream, x, y):
 def enter_setup(path, pin=None):
     # Send real guest touch events. The PIN is generated for this snapshot only.
     with qmp_connection(path) as stream:
-        width, height, _ = screenshot(stream, path)
+        width, height, initial = screenshot(stream, path)
         scale = min(width / 360, height / 640)
 
         def press(x, y):
@@ -193,9 +203,30 @@ def enter_setup(path, pin=None):
             press(180, 270)
             press(180, 270)
             pin = [int(secrets.choice("0123456789")) for _ in range(4)]
-        for _ in range(2 if first else 1):
+        for attempt in range(2 if first else 1):
             show_keyboard()
-            type_keys(pin)
+            if first and attempt == 0:
+                # Compare a known hardware-key sequence with the touch confirmation.
+                type_keys(pin)
+            else:
+                time.sleep(3)
+                w, h, frame = screenshot(stream, path)
+                assert (w, h) == (width, height)
+                # The Qt dialpad is a centred square with four rows and columns.
+                # Find the full-width panel against the unchanged wallpaper.
+                rows = []
+                for y in range(h // 2, h):
+                    start = y * w * 3
+                    if sum(initial[i:i+3] != frame[i:i+3]
+                           for i in range(start, start + w * 3, 12)) > w * 0.20:
+                        rows.append(y)
+                if not rows or rows[-1] < h - 10:
+                    raise SystemExit("No PIN keyboard panel at bottom of frame")
+                size = min(w, h - rows[0])
+                for digit in pin:
+                    row, col = divmod((digit or 11) - 1, 3)
+                    tap(stream, 0.5 + (col - 1.5) * size / (4*w),
+                        1 - (3.5 - row) * size / (4*h))
             press(180, 270)
     return pin
 
@@ -436,6 +467,59 @@ def check_keyboard(path):
             print("Confirmed touch setup and a letter typed with Plasma Keyboard in the mobile session.")
 
 
+def check_owner(path, pin):
+    # A disposable PIN goes to sudo over stdin. Never put it in argv or logs.
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(45)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            script = r"""
+                set -eu
+                cfg=/home/tuxcheck/.config
+                grep -qx 'ColorScheme=BreezeDark' "$cfg/kdeglobals"
+                grep -qx 'colorScheme=BreezeModified' "$cfg/qmlkonsolerc"
+                grep -qx 'Image=file:///usr/lib/tuxphone/lockscreen.png' "$cfg/kscreenlockerrc"
+                grep -Fq "favorites=$(cat /usr/lib/tuxphone/favorites)" "$cfg/plasma-org.kde.plasma.mobileshell-appletsrc"
+                test "$(df -B1 --output=avail /home | tail -1)" -gt 1073741824
+                findmnt -n -M /usr -O ro
+                id -nG tuxcheck | tr ' ' '\n' | grep -qx sudo
+                test "$(passwd -S root | cut -d' ' -f2)" = L
+            """
+            wait_for(lambda: guest_check(agent, script), "Owner defaults or filesystem checks failed")
+            commands = r"""
+                set -eu
+                sudo -k
+                if sudo -n true 2>/dev/null; then exit 1; fi
+                sudo -S -p "" systemctl start ssh.service
+                systemctl is-active --quiet ssh.service
+                sudo -S -p "" systemctl stop ssh.service
+                if systemctl is-active --quiet ssh.service; then exit 1; fi
+            """
+            process = call(agent, "guest-exec", path="/usr/bin/setpriv",
+                           arg=["--reuid=tuxcheck", "--regid=tuxcheck", "--init-groups",
+                                "/bin/sh", "-c", commands],
+                           **{"input-data": base64.b64encode(
+                               (("".join(map(str, pin)) + "\n") * 2).encode()).decode()})["pid"]
+
+            def done():
+                status = call(agent, "guest-exec-status", pid=process)
+                if status["exited"] and status.get("exitcode") != 0:
+                    raise SystemExit("Authenticated sudo or SSH lifecycle failed")
+                return status["exited"]
+
+            wait_for(done, "SSH lifecycle timed out", duration=180)
+            if not guest_check(agent, r"""
+                set -eu
+                mkdir -p /run/sshd
+                /usr/sbin/sshd -T >/run/ssh-policy
+                for rule in "permitrootlogin no" "passwordauthentication no" "authenticationmethods publickey"; do
+                    grep -qx "$rule" /run/ssh-policy
+                done
+                test -s /etc/ssh/ssh_host_ed25519_key.pub
+            """):
+                raise SystemExit("SSH policy or host keys invalid")
+
+
 def ota_update(path, pin, vm):
     old_version = Path("version.txt").read_text().strip()
     new_version = Path("ota-version.txt").read_text().strip()
@@ -452,6 +536,16 @@ def ota_update(path, pin, vm):
                 setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups sh -ec '
                     printf "%s\n" "$1" >/home/tuxcheck/ota-test-marker
                 ' marker "$1"
+                sha256sum /etc/ssh/ssh_host_ed25519_key.pub >/var/lib/tuxphone/hostkey.sha256
+                flatpak --version
+                setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups env HOME=/home/tuxcheck \
+                    XDG_RUNTIME_DIR=/run/user/$(id -u tuxcheck) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u tuxcheck)/bus \
+                    kwriteconfig6 --file kdeglobals --group General --key ColorScheme BreezeLight
+                for i in $(seq 1 30); do
+                    if grep -qx BreezeLight /var/lib/tuxphone/palette; then break; fi
+                    sleep 1
+                done
+                grep -qx BreezeLight /var/lib/tuxphone/palette
                 mkdir -p /run/tuxphone-feed /etc/sysupdate.d
                 mount -o ro /dev/vdb /run/tuxphone-feed
                 for config in /usr/lib/sysupdate.d/*.transfer; do
@@ -469,10 +563,13 @@ for i in range(30):
         time.sleep(1)
 else:
     raise SystemExit("Local OTA feed did not start")'
-                candidate=$(updatectl --no-ask-password check host)
+                owner() {
+                    systemd-run --quiet --wait --pipe --user --machine=tuxcheck@.host "$@"
+                }
+                candidate=$(owner /usr/bin/updatectl check)
                 printf '%s\n' "$candidate"
                 printf '%s\n' "$candidate" | grep -F -- "$2"
-                updatectl --no-ask-password update host
+                owner /usr/bin/updatectl update
                 bootctl list --no-pager
             '''
             print(f"Installing signed OTA {old_version} -> {new_version}.", flush=True)
@@ -515,6 +612,12 @@ else:
 
     wait_for(booted_update, "Did not boot the updated system version", duration=600)
     time.sleep(15)
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(40)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            if not guest_check(agent, 'grep -qx ColorScheme=BreezeLight /run/user/$(id -u _greetd)/tuxphone-greeter/kdeglobals'):
+                raise SystemExit("Greeter lost Light Mode on OTA")
     enter_setup(path, pin)
     check_plasma(path)
     with socket.socket(socket.AF_UNIX) as sock:
@@ -524,6 +627,10 @@ else:
             script = f'''
                 set -e
                 test "$(cat /home/tuxcheck/ota-test-marker)" = {old_version}
+                sha256sum -c /var/lib/tuxphone/hostkey.sha256
+                grep -qx ColorScheme=BreezeLight /home/tuxcheck/.config/kdeglobals
+                grep -qx colorScheme=BreezeModified /home/tuxcheck/.config/qmlkonsolerc
+                visudo -c
                 bootctl list --no-pager | grep -Fq Tuxphone_{old_version}
                 findmnt --nofsroot -n -M /usr -o SOURCE
             '''
@@ -561,6 +668,7 @@ def main():
             check_plasma(path)
             check_wizard(path)
             check_keyboard(path)
+            check_owner(path, pin)
             if os.environ.get("TUXPHONE_OTA_DISK"):
                 ota_update(path, pin, vm)
         finally:

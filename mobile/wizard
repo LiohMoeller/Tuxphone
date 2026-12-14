@@ -13,4 +13,13 @@ case "${language:-${LANGUAGE:-}}" in
     de|de:*|de_CH|de_CH:*) export LANG=de_CH.UTF-8 LANGUAGE=de LC_MESSAGES=de_CH.UTF-8; unset LC_ALL ;;
     en|en_GB|en_GB:*|en:*) export LANG=en_GB.UTF-8 LANGUAGE=en_GB LC_MESSAGES=en_GB.UTF-8; unset LC_ALL ;;
 esac
-exec /usr/lib/tuxphone/plasma-mobile-initial-start "$@"
+/usr/lib/tuxphone/plasma-mobile-initial-start "$@"
+# Folio reads favourites once in Component.onCompleted, before layout.js
+# writes its first defaults. Reload only the shell after initial setup.
+marker="${config%/*}/.tuxphone-first-folio"
+if [ -f "$marker" ]; then
+    rm -f "$marker"
+    if systemctl --user is-active --quiet plasma-plasmashell.service; then
+        systemctl --user restart --no-block plasma-plasmashell.service
+    fi
+fi

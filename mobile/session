@@ -12,7 +12,7 @@ config_dir=${XDG_CONFIG_HOME:-"$HOME/.config"}
 # Preserve user choices on later logins, including an intentionally empty dock.
 python3 - "$config_dir" <<'PYTHON' || echo 'Could not initialise Plasma defaults'
 from pathlib import Path
-import re, sys
+import sys
 cfg = Path(sys.argv[1])
 cfg.mkdir(exist_ok=True, parents=True)
 assets = Path('/usr/lib/tuxphone')
@@ -32,34 +32,17 @@ if lock.is_file():
     if old in text:
         write(lock, text.replace(old, 'file:///usr/lib/tuxphone/lockscreen.png'))
 
-# Repair existing Folio desktops before their model loads. Never replace
-# populated favourites or re-add icons after the user removes them.
+else:
+    write(lock, Path('/etc/xdg/kscreenlockerrc').read_text())
+
+terminal = cfg / 'qmlkonsolerc'
+if not terminal.exists():
+    write(terminal, '[General]\ncolorScheme=BreezeModified\n')
+
+# No replay on existing containments, including an intentionally empty dock.
 rc = cfg / 'plasma-org.kde.plasma.mobileshell-appletsrc'
-marker = cfg / '.tuxphone-folio-v2'
-if rc.is_file() and not marker.exists():
-    text = rc.read_text()
-    sections = re.split(r'(?m)^(?=\[)', text)
-    homes = []
-    for section in sections:
-        match = re.match(r'(\[Containments\]\[\d+\])\n', section)
-        if match and 'plugin=org.kde.plasma.mobile.homescreen.folio' in section.splitlines():
-            homes.append(match[1] + '[Folio]')
-    for group in homes:
-        default = 'favorites=' + (assets / 'favorites').read_text().strip() + '\n'
-        for i, section in enumerate(sections):
-            if section.startswith(group + '\n'):
-                if not re.search(r'(?m)^favorites=', section):
-                    sections[i] = group + '\n' + default + section[len(group)+1:]
-                else:
-                    sections[i] = re.sub(r'(?m)^favorites=(?:\[\]|\{\})?$', default.rstrip(), section)
-                    sections[i] = sections[i].replace('org.kde.plasma.dialer.desktop', 'org.kde.phone.dialer.desktop')
-                break
-        else:
-            sections.append('\n' + group + '\n' + default)
-    if ''.join(sections) != text:
-        write(rc, ''.join(sections))
-    if homes:
-        marker.touch()
+if not rc.exists():
+    (cfg / '.tuxphone-first-folio').touch()
 PYTHON
 
 locale_config="$config_dir/plasma-localerc"

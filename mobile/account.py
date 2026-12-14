@@ -41,7 +41,15 @@ def create(user, pin, language=None, real_name=None):
                             input=pin + '\n', text=True, capture_output=True, check=True).stdout.strip()
     if not hashed.startswith('$y$'):
         return 'failed'
-    record = {'userName': user, 'realName': real_name, 'storage': 'luks', 'fileSystemType': 'ext4',
+    # Leave space on the outer ext4 even when homed allocates all LUKS blocks.
+    fs = os.statvfs('/home')
+    available = fs.f_bavail * fs.f_frsize
+    reserve = max(2 * 1024**3, available // 25)
+    if available < reserve + 1024**3:
+        return 'failed'
+    record = {'diskSize': (available - reserve) // 4096 * 4096,
+              'autoResizeMode': 'off', 'rebalanceWeight': False,
+              'userName': user, 'realName': real_name, 'storage': 'luks', 'fileSystemType': 'ext4',
               'memberOf': ['sudo', 'netdev', 'dialout'], 'enforcePasswordPolicy': False,
               'privileged': {'hashedPassword': [hashed]}, 'secret': {'password': [pin]}}
     if language is not None:

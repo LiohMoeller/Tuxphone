@@ -4,7 +4,8 @@ import QtQuick.Window
 Window {
     id: win
     visibility: Window.FullScreen
-    color: "#090d19"
+    readonly property bool light: typeof lightMode !== "undefined" && lightMode
+    color: light ? "#eff0f1" : "#090d19"
     property real u: Math.min(width/360, height/640)
     property string user: accountName
     property string realName: ""
@@ -30,8 +31,18 @@ Window {
     function activateField() {
         if (busy) return
         entry.forceActiveFocus()
+        Qt.inputMethod.update(Qt.ImHints | Qt.ImEnabled)
+
         entry.cursorPosition = entry.length
         Qt.inputMethod.show()
+    }
+    // Re-enter Wayland text input with the final purpose, including on cold login.
+    onPinStepChanged: {
+        if (entry && entry.activeFocus) {
+            Qt.inputMethod.hide()
+            entry.focus = false
+            Qt.callLater(activateField)
+        }
     }
     function advance() {
         if (busy) return
@@ -89,19 +100,19 @@ Window {
     }
     Image { anchors.fill: parent; source: "solar-system.jpg"; fillMode: Image.PreserveAspectCrop }
     Rectangle { anchors.fill: parent; gradient: Gradient {
-        GradientStop { position: 0; color: "#62091325" }
-        GradientStop { position: 0.57; color: "#db0b1122" }
-        GradientStop { position: 1; color: "#ff090e1a" }
+        GradientStop { position: 0; color: win.light ? "#ebeff0f1" : "#62091325" }
+        GradientStop { position: 0.57; color: win.light ? "#ebeff0f1" : "#db0b1122" }
+        GradientStop { position: 1; color: win.light ? "#ebeff0f1" : "#ff090e1a" }
     }}
     Item {
         anchors.centerIn: parent
         width: 360*u; height: 640*u
         Text {
             anchors.horizontalCenter: parent.horizontalCenter; y: 18*u
-            text: "T U X P H O N E"; color: "white"; font.pixelSize: 13*u; font.bold: true
+            text: "T U X P H O N E"; color: win.light ? "#182435" : "white"; font.pixelSize: 13*u; font.bold: true
         }
         Text {
-            x: 20*u; y: 10*u; text: "‹"; font.pixelSize: 32*u; color: "white"
+            x: 20*u; y: 10*u; text: "‹"; font.pixelSize: 32*u; color: win.light ? "#182435" : "white"
             visible: !busy && (step > 0 && step < 4)
             MouseArea { anchors.fill: parent; anchors.margins: -14*u; onClicked: goBack() }
         }
@@ -129,7 +140,7 @@ Window {
                         id: languageLabel
                         anchors.centerIn: parent
                         text: option.modelData === "de" ? "Deutsch" : "English"
-                        color: "white"; font.pixelSize: 15*u
+                        color: win.light ? "#182435" : "white"; font.pixelSize: 15*u
                         font.bold: language === option.modelData
                     }
                     MouseArea {
@@ -146,11 +157,11 @@ Window {
             text: busy ? translated("Tuxphone startet …", "Starting Tuxphone …") :
                   [translated("Wie heisst du?", "What is your name?"), translated("Benutzername", "Username"), translated("PIN festlegen", "Choose a PIN"), translated("PIN bestätigen", "Confirm your PIN"), user][step]
             horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
-            font.pixelSize: 27*u; font.bold: true; color: "white"
+            font.pixelSize: 27*u; font.bold: true; color: win.light ? "#182435" : "white"
         }
         Text {
             x: 19*u; y: 134*u; width: 322*u; horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap; font.pixelSize: 15*u; color: error ? "#ffd0bd" : "#e1eaff"
+            wrapMode: Text.Wrap; font.pixelSize: 15*u; color: error ? (win.light ? "#9b2020" : "#ffd0bd") : (win.light ? "#182435" : "#e1eaff")
             text: error || (busy ? translated("Einen Moment bitte", "Please wait a moment") : [
                 translated("Gib deinen vollständigen Namen ein.", "Enter your full name."),
                 translated("Der Loginname wird vorgeschlagen und kann geändert werden.", "A username is suggested and can be changed."),
@@ -175,7 +186,7 @@ Window {
         }
         Rectangle {
             x: 24*u; y: 186*u; width: 312*u; height: 50*u; radius: 14*u
-            color: "#ec151e36"; visible: !busy
+            color: win.light ? "#faffffff" : "#ec151e36"; visible: !busy
             border.color: entry.activeFocus ? "#98caff" : "#657899"
             border.width: entry.activeFocus ? 2*u : u
             TextInput {
@@ -183,16 +194,16 @@ Window {
                 Accessible.name: setupTitle.text
                 objectName: "setupInput"
                 anchors.fill: parent; anchors.margins: 8*u
-                focus: true; enabled: !busy
+                focus: false; enabled: !busy
                 clip: true; selectByMouse: true
-                font.pixelSize: 20*u; color: "white"
+                font.pixelSize: 20*u; color: win.light ? "#182435" : "white"
                 horizontalAlignment: TextInput.AlignHCenter
                 verticalAlignment: TextInput.AlignVCenter
                 maximumLength: fullNameStep ? 80 : usernameStep ? 24 : 16
                 echoMode: pinStep ? TextInput.Password : TextInput.Normal
                 passwordMaskDelay: 0
                 inputMethodHints: pinStep
-                    ? Qt.ImhDialableCharactersOnly | Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+                    ? Qt.ImhDialableCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
                     : usernameStep ? Qt.ImhNoAutoUppercase | Qt.ImhPreferLowercase | Qt.ImhNoPredictiveText
                                    : Qt.ImhNone
                 validator: RegularExpressionValidator {

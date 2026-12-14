@@ -172,3 +172,25 @@ Im Terminal prüfst du mit `updatectl check`, ob ein Systemupdate verfügbar ist
 Bei Problemen kannst du [einen Fehler melden](https://github.com/LiohMoeller/Tuxphone/issues). Gib dein Modell, die Image-Version und die genaue Fehlermeldung an. Entferne vorher Seriennummern und persönliche Daten.
 
 Das Weltraumbild stammt aus [VibeOS](https://github.com/pulpoff/vibeos/tree/139584dd7b3d419205fc740a26451b8d6788d8ea/vibeos-launcher/parallax/solar-system). [Bildnachweise und Lizenz](mobile/CREDITS).
+
+### SSH für die Fehlersuche
+
+Melde dich zuerst am Telefon an, damit das verschlüsselte Home geöffnet ist. Kopiere nur den öffentlichen Schlüssel des Rechners als Datei `~/client.pub` auf das Telefon und prüfe seinen Fingerabdruck mit `ssh-keygen -lf ~/client.pub`. Vergleiche ihn mit dem Original. Im Terminal auf dem Telefon kannst du dann den Zugang für diesen Schlüssel einrichten.
+
+```sh
+install -d -m 700 ~/.ssh
+touch ~/.ssh/authorized_keys
+chmod 600 ~/.ssh/authorized_keys
+cat ~/client.pub >> ~/.ssh/authorized_keys
+sudo systemctl start ssh.service
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+Verbinde dich im vertrauenswürdigen lokalen Netz vom Rechner aus mit `ssh benutzername@telefon-ip`. Vergleiche beim ersten Zugang den angezeigten ED25519-Fingerabdruck mit dem des Telefons. Die PIN wird nur lokal für sudo benötigt. Beende den Dienst anschliessend mit `sudo systemctl stop ssh.service`. SSH bleibt beim nächsten Start ausgeschaltet.
+
+### Prüfung auf dem OnePlus 6
+
+- Prüfe PIN-Eingabe, vier Favoriten, Terminal und Sperrbildschirm direkt nach der Einrichtung. Leere den Favoritenbereich und wähle das helle Farbschema. Prüfe beides nach einem Neustart.
+- Prüfe mit `monitor-sensor` die Orientierung in allen vier Positionen. Teste Rotationssperre, Bildschirmtastatur, Sperrbildschirm und Anmeldung.
+- Vergleiche vor und nach einem Update `df -h / /usr /home "$HOME" /boot` und `du -h /home/*.home`. Bei bestehenden Installationen bleibt die Containergrösse unverändert. Verkleinere die verschlüsselte Datei keinesfalls manuell.
+- Prüfe nach einem Fehler bei `updatectl check` das Protokoll mit `sudo journalctl -b -u systemd-sysupdated.service --no-pager`. Vergleiche die Version in `/usr/lib/os-release` mit dem angebotenen Update. Prüfe nach dem Neustart Dateien, Apps, persönliche Einstellungen und SSH-Fingerabdruck.

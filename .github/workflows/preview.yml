@@ -118,11 +118,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        soc: [sdm845, sdm670, sc7280]
-    needs: [phone, qemu-ota]
+        soc: ${{ fromJSON(github.event_name == 'push' && '["sdm845"]' || '["sdm845","sdm670","sc7280"]') }}
+    needs: [phone, qemu-ota, qemu-preview]
     if: >-
       github.repository == 'LiohMoeller/Tuxphone' &&
-      ((github.event_name == 'workflow_dispatch' && inputs.publish) ||
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+        contains(github.event.head_commit.message, '[sdm845-preview]')) ||
+       (github.event_name == 'workflow_dispatch' && inputs.publish) ||
        (github.event_name == 'schedule' && vars.TUXPHONE_PLASMA_OTA_PUBLISH == 'true'))
     runs-on: ubuntu-latest
     concurrency: ota-plasma-${{ matrix.soc }}
@@ -143,7 +145,7 @@ jobs:
         run: bash ota/publish-plasma.sh ota-feed "${{ matrix.soc }}"
 
   release:
-    needs: [phone, qemu-preview]
+    needs: [phone, qemu-preview, qemu-ota]
     if: github.repository == 'LiohMoeller/Tuxphone' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency: oneplus6-flash-release

@@ -43,3 +43,8 @@ Packages=
         libpam-systemd
         sudo
         plymouth-themes
+        openssh-server
+        iio-sensor-proxy
+        gpg
+        ca-certificates
+        libcurl4t64

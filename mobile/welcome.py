@@ -89,6 +89,7 @@ if __name__ == '__main__':
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty('login', login)
     engine.rootContext().setContextProperty('accountName', owner())
+    engine.rootContext().setContextProperty('lightMode', os.environ.get('TUXPHONE_PALETTE') == 'light')
     engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name('Welcome.qml'))))
     if not engine.rootObjects():
         raise SystemExit(1)

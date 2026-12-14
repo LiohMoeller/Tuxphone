@@ -51,9 +51,50 @@ plugins=/usr/lib/aarch64-linux-gnu/qt6/plugins
 test -s "$plugins/discover/flatpak-backend.so"
 find "$plugins/discover" -name '*.so' ! -name flatpak-backend.so -delete
 find "$plugins/discover-notifier" -name '*.so' ! -iname '*flatpak*' -delete
-systemctl disable ssh.service ssh.socket || true
-mkdir -p /etc/ssh/sshd_config.d
-printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' >/etc/ssh/sshd_config.d/00-tuxphone.conf
+# Only /usr ships in the immutable system. mkosi.finalize snapshots /etc
+# under /usr/share/factory; copy missing policy, never replace local changes.
+test -x /usr/bin/gpg
+test -s /etc/ssl/certs/ca-certificates.crt
+test -x /usr/lib/systemd/systemd-pull
+test -x /usr/sbin/sshd
+test -s /etc/pam.d/sudo
+grep -Eq '^%sudo[[:space:]]+ALL=' /etc/sudoers
+visudo -cf /etc/sudoers
+mkdir -p /usr/lib/tmpfiles.d
+cat >/usr/lib/tmpfiles.d/tuxphone.conf <<'TMP'
+d /etc/sudoers.d 0750 root root -
+C /etc/sudoers 0440 root root - /usr/share/factory/etc/sudoers
+d /var/lib/tuxphone 0755 root root -
+f /var/lib/tuxphone/palette 0664 root sudo -
+TMP
+
+systemctl disable ssh.service
+if test -f /usr/lib/systemd/system/ssh.socket; then systemctl disable ssh.socket; fi
+rm -f /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub
+mkdir -p /etc/ssh/sshd_config.d /usr/lib/systemd/system/ssh.service.d
+cat >/etc/ssh/sshd_config.d/00-tuxphone.conf <<'SSH'
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+SSH
+# Generate only missing host keys before Debian's sshd -t check.
+cat >/usr/lib/systemd/system/ssh.service.d/10-tuxphone.conf <<'SSH'
+[Service]
+ExecStartPre=
+ExecStartPre=/usr/bin/ssh-keygen -A
+ExecStartPre=/usr/sbin/sshd -t
+SSH
+mkdir -p /etc/xdg
+printf '[General]\ncolorScheme=BreezeModified\n' >/etc/xdg/qmlkonsolerc
+# QMLKonsole embeds the scheme name in its Qt resource table (UTF-16BE).
+python3 - <<'PYTHON'
+from pathlib import Path
+name = 'BreezeModified.colorscheme'.encode('utf-16-be')
+assert any(name in path.read_bytes() for path in
+           [Path('/usr/bin/qmlkonsole'), *Path('/usr/lib').rglob('*qmlkonsole*.so*')] if path.is_file())
+PYTHON
 # Plasma Mobile looks up Next via QStandardPaths. Give only its wizard a
 # private data directory, keeping the packaged Breeze wallpapers intact.
 wizard=/usr/lib/tuxphone
@@ -74,6 +115,10 @@ test -s "$scheme"
 awk '/^\[/ {skip=($0=="[General]" || $0=="[KDE]")} !skip' "$scheme" >"$wizard/kdeglobals"
 printf '\n[General]\nColorScheme=BreezeDark\n' >>"$wizard/kdeglobals"
 grep -Fxq '[Colors:Window]' "$wizard/kdeglobals"
+
+cp "$wizard/kdeglobals" /etc/xdg/kdeglobals
+awk '/^\[/ {skip=($0=="[General]" || $0=="[KDE]")} !skip' /usr/share/color-schemes/BreezeLight.colors >"$wizard/light"
+printf '\n[General]\nColorScheme=BreezeLight\n' >>"$wizard/light"
 
 # Resolve the desktop IDs shipped by this Debian build.
 python3 - <<'PYTHON'
@@ -96,7 +141,7 @@ layout.write_text(js.replace(anchor, anchor + """
     desktopsArray[j].currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
     desktopsArray[j].writeConfig("Image", "file:///usr/lib/tuxphone/solar-system.jpg");
     desktopsArray[j].currentConfigGroup = ["Folio"];
-    if (!desktopsArray[j].readConfig("favorites", ""))
+    if (desktopsArray[j].readConfig("favorites", "__missing__") === "__missing__")
         desktopsArray[j].writeConfig("favorites", """ + json.dumps(data) + """);
 """))
 PYTHON
@@ -114,3 +159,29 @@ test -x /usr/lib/tuxphone/greeter
 test -x /usr/lib/tuxphone/session
 test -s /usr/lib/tuxphone/greetd.toml
 python3 -I -c 'from PySide6.QtQuick import QQuickWindow; from PySide6.QtQml import QQmlApplicationEngine; import dbus'
+
+# The mobile look-and-feel supplies startup defaults before the wizard.
+defaults=/usr/share/plasma/look-and-feel/org.kde.breeze.mobile/contents/defaults
+sed -i 's/^ColorScheme=BreezeLight$/ColorScheme=BreezeDark/' "$defaults"
+grep -qx ColorScheme=BreezeDark "$defaults"
+
+# Persist only the scheme class. The greeter never opens a user-owned path.
+cat >/usr/lib/systemd/user/tuxphone-palette.path <<'UNIT'
+[Unit]
+ConditionUser=!@system
+PartOf=graphical-session.target
+
+[Path]
+PathChanged=%h/.config/kdeglobals
+UNIT
+cat >/usr/lib/systemd/user/tuxphone-palette.service <<'UNIT'
+[Unit]
+ConditionUser=!@system
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/lib/tuxphone/palette.py
+UNIT
+for unit in tuxphone-palette.path tuxphone-palette.service; do
+    ln -sfn "../$unit" "/usr/lib/systemd/user/graphical-session.target.wants/$unit"
+done

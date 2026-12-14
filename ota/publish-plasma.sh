@@ -31,3 +31,13 @@ else
     --notes "Signed Plasma Mobile test channel for $soc." \
     "${assets[@]}" SHA256SUMS SHA256SUMS.gpg public.gpg
 fi
+
+# Verify what clients can actually download, pinned to the build key.
+public="https://github.com/$repo/releases/download/$tag"
+check=$(mktemp -d)
+trap 'rm -rf "$check"; if [[ -n ${tmp:-} ]]; then rm -rf "$tmp"; fi' EXIT
+for file in SHA256SUMS SHA256SUMS.gpg public.gpg; do
+  curl -fsSL --proto '=https' --retry 5 --retry-all-errors "$public/$file" -o "$check/$file"
+  cmp "$file" "$check/$file"
+done
+gpgv --keyring "$PWD/public.gpg" "$check/SHA256SUMS.gpg" "$check/SHA256SUMS"
