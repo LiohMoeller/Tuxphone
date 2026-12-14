@@ -85,6 +85,8 @@ Installiere zusätzlich `python3` für die GPT-Prüfung. Schliesse nur das OnePl
 
 Falls der Bootloader gesperrt ist, aktiviere in Android unter **Entwickleroptionen → OEM-Entsperrung** die Entsperrung. Starte erneut in Fastboot, führe `sudo "$(command -v fastboot)" oem unlock` aus und bestätige am Telefon. **Das Entsperren löscht alle Daten.** Kehre danach in Fastboot zurück.
 
+**Wenn Fastboot unter Linux mit TLP nach einer Pause hängt**, prüfe mit `sudo tlp-stat -u` den Eintrag des Telefons im Fastboot-Modus. Bei `control = auto` kannst du die USB-ID vom [USB-Autosuspend in TLP](https://linrunner.de/tlp/settings/usb.html#usb-denylist) ausnehmen. Lautet die ID `18d1:d00d` und gibt es noch keine Liste, trage `USB_DENYLIST="18d1:d00d"` in `/etc/tlp.d/99-fastboot.conf` ein. Eine bestehende Liste ergänzt du um die ID. Führe `sudo tlp start` aus, verbinde das Telefon erneut und prüfe, ob `control = on` erscheint. Wiederhole `--check` nach einigen Sekunden. Brich bei weiteren Verbindungsproblemen ab.
+
 ### 2. Aktuellen Build flashen
 
 Der Block lädt die [aktuelle OnePlus-6-Preview](https://github.com/LiohMoeller/Tuxphone/releases/latest) herunter, setzt die Image-Teile zusammen und prüft die SHA-256. Wähle bei der U-Boot-Frage `y`, wenn du U-Boot neu flashen musst. Das Skript schreibt U-Boot nur in den aktiven Slot. Wenn dort bereits derselbe U-Boot liegt, reicht Enter. Lass das USB-Kabel bis zum Neustart angeschlossen.

@@ -71,6 +71,8 @@ Install `python3` for GPT validation. Connect only the OnePlus 6. Check the disp
 
 If the bootloader is locked, enable **OEM unlocking** in Android's developer options. Return to Fastboot, run `sudo "$(command -v fastboot)" oem unlock` and confirm on the phone. **Unlocking erases all data.** Return to Fastboot after the reset.
 
+**If Fastboot hangs after a pause on Linux with TLP**, check `sudo tlp-stat -u` while the phone is in Fastboot. If its entry shows `control = auto`, add its USB ID to the [TLP autosuspend exclusions](https://linrunner.de/tlp/settings/usb.html#usb-denylist). For example, if the ID is `18d1:d00d` and no list exists, put `USB_DENYLIST="18d1:d00d"` in `/etc/tlp.d/99-fastboot.conf`. Preserve existing IDs by extending the active list. Run `sudo tlp start`, reconnect the phone and check for `control = on`. Repeat `--check` after a few seconds. Stop if communication remains unreliable.
+
 ### 2. Flash the latest build
 
 The block downloads the [latest OnePlus 6 preview](https://github.com/LiohMoeller/Tuxphone/releases/latest), combines the image parts and verifies the SHA-256. Enter `y` if you need to flash U-Boot. The installer writes U-Boot only to the active slot. If that slot already has the same U-Boot, press Enter. Keep the USB cable connected until the phone reboots.
