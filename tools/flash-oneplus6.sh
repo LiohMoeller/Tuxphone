@@ -17,6 +17,27 @@ if (( ${#serials[@]} != 1 )); then
   exit 1
 fi
 fastboot+=(-s "${serials[0]}")
+read_slot() {
+  local output slot
+  if ! output=$("${fastboot[@]}" getvar current-slot 2>&1); then
+    printf '%s\n' "$output" >&2
+    return 1
+  fi
+  slot=$(awk '$1 == "current-slot:" { sub(/\r$/, "", $2); if ($2 == "a" || $2 == "b") print $2 }' <<< "$output")
+  if [[ "$slot" != a && "$slot" != b ]]; then
+    printf 'Could not identify the active boot slot:\n%s\n' "$output" >&2
+    return 1
+  fi
+  printf '%s\n' "$slot"
+}
+
+read -r -p 'Flash OnePlus 6 (enchilada) U-Boot as well? [y/N] ' flash_uboot
+case "$flash_uboot" in
+  [yY]) slot=$(read_slot) || exit 1 ;;
+  ''|[nN]) ;;
+  *) echo 'Enter y or n.' >&2; exit 1 ;;
+esac
+
 unlock_output=$("${fastboot[@]}" getvar unlocked 2>&1) || {
   printf '%s\n' "$unlock_output" >&2
   exit 1
@@ -27,19 +48,6 @@ if ! grep -Eq '(^|[[:space:]])unlocked:[[:space:]]*yes[[:space:]]*$' <<< "$unloc
   exit 1
 fi
 
-read -r -p 'Flash OnePlus 6 (enchilada) U-Boot as well? [y/N] ' flash_uboot
-case "$flash_uboot" in
-  [yY])
-    slot=$("${fastboot[@]}" getvar current-slot 2>&1 |
-      awk '$1 == "current-slot:" && ($2 == "a" || $2 == "b") { print $2 }')
-    [[ "$slot" == a || "$slot" == b ]] || {
-      echo 'Could not identify the active boot slot.' >&2
-      exit 1
-    }
-    ;;
-  ''|[nN]) ;;
-  *) echo 'Enter y or n.' >&2; exit 1 ;;
-esac
 
 printf 'This will erase userdata on %s. Verify that it is your OnePlus 6 (enchilada).\n' "${serials[0]}"
 read -r -p 'Type FLASH to continue: ' confirm
@@ -69,8 +77,7 @@ if [[ "$flash_uboot" == [yY] ]]; then
   printf '%s\n' \
     '9ecf774f90c98c607ebe60a5b128f06ad09a22eb736c7976f09cf4ac797b8ae3  u-boot-oneplus-enchilada.img' |
     sha256sum -c -
-  current_slot=$("${fastboot[@]}" getvar current-slot 2>&1 |
-    awk '$1 == "current-slot:" && ($2 == "a" || $2 == "b") { print $2 }')
+  current_slot=$(read_slot) || exit 1
   [[ "$current_slot" == "$slot" ]] || {
     echo 'The active slot changed. Restart the installer.' >&2
     exit 1
