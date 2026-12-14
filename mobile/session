@@ -42,7 +42,9 @@ if not terminal.exists():
 PYTHON
 
 locale_config="$config_dir/plasma-localerc"
-if [ ! -e "$locale_config" ] &&
+locale_state="$HOME/.local/state/tuxphone"
+mkdir -p "$locale_state"
+if [ ! -e "$locale_state/locale-initialized" ] && [ ! -e "$locale_config" ] &&
     preferred_locale=$(homectl --json=short inspect "$(id -un)" |
         python3 -c 'import json, sys; print(json.load(sys.stdin).get("preferredLanguage", ""))'); then
     preferred_locale=$(printf '%s' "$preferred_locale" | sed -e 's/^de_CH.UTF-8$/de_DE.UTF-8/' -e 's/^en_GB.UTF-8$/en_US.UTF-8/')
@@ -60,10 +62,13 @@ if [ ! -e "$locale_config" ] &&
     fi
 fi
 
-# Restore the selected language on every login, including after OTA.
-if [ -r "$locale_config" ]; then
-    # Migrate only the two formerly shipped defaults.
+# Migrate old defaults once, then leave Plasma configuration untouched.
+if [ ! -e "$locale_state/locale-initialized" ] && [ -r "$locale_config" ]; then
     sed -i -e 's/^LANG=de_CH.UTF-8$/LANG=de_DE.UTF-8/' -e 's/^LANG=en_GB.UTF-8$/LANG=en_US.UTF-8/' -e 's/^LANGUAGE=en_GB$/LANGUAGE=en/' "$locale_config"
+    touch "$locale_state/locale-initialized"
+fi
+# Load the current Plasma choice without rewriting it.
+if [ -r "$locale_config" ]; then
     selected=$(kreadconfig6 --file "$locale_config" --group Formats --key LANG)
     translations=$(kreadconfig6 --file "$locale_config" --group Translations --key LANGUAGE)
     if [ -n "$selected" ]; then
