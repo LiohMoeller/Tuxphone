@@ -467,6 +467,62 @@ def check_keyboard(path):
             print("Confirmed touch setup and a letter typed with Plasma Keyboard in the mobile session.")
 
 
+# Folio loads its model during shell startup. KConfig may defer the disk write
+# until after the wizard. Query the actual containment without changing its data.
+FOLIO_CHECK = r"""
+set -eu
+runtime=/run/user/$(id -u tuxcheck)
+setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups env HOME=/home/tuxcheck \
+    XDG_RUNTIME_DIR="$runtime" DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" \
+    /usr/bin/python3 - "$1" <<'PY'
+import dbus, json, sys
+from pathlib import Path
+
+expected = json.loads(Path('/usr/lib/tuxphone/favorites').read_text())
+if len(expected) != 4:
+    sys.exit("Expected four packaged Folio favourites")
+shell = dbus.SessionBus().get_object("org.kde.plasmashell", "/PlasmaShell")
+query = '''
+var screens = desktopsForActivity(currentActivity());
+var result = [];
+for (var i = 0; i < screens.length; i++) {
+    var d = screens[i];
+    if (d.type !== "org.kde.plasma.mobile.homescreen.folio") continue;
+    d.currentConfigGroup = ["Folio"];
+    result.push([d.id, d.readConfig("favorites", "[]")]);
+}
+print(JSON.stringify(result));
+'''
+rows = json.loads(str(shell.evaluateScript(query, dbus_interface="org.kde.PlasmaShell", timeout=10)))
+if not rows:
+    sys.exit("No Folio desktop for the current activity")
+for desktop, raw in rows:
+    if json.loads(raw) != expected:
+        sys.exit(f"Folio {desktop}: got {raw}, expected {expected}")
+    if sys.argv[1] == "persisted":
+        path = Path.home() / ".config/plasma-org.kde.plasma.mobileshell-appletsrc"
+        group = ""
+        for line in path.read_text().splitlines():
+            if line.startswith("["):
+                group = line
+            elif group == f"[Containments][{desktop}][Folio]" and line.startswith("favorites="):
+                if json.loads(line.partition("=")[2]) == expected:
+                    break
+        else:
+            sys.exit(f"Folio {desktop}: favourites not persisted after reboot")
+PY
+"""
+
+
+def check_folio(agent, phase):
+    script = "set -- " + phase + "\n" + FOLIO_CHECK
+    try:
+        wait_for(lambda: guest_check(agent, script), "Folio check failed: " + phase, duration=180)
+    except SystemExit:
+        report(agent, script)
+        raise
+
+
 def check_owner(path, pin):
     # A disposable PIN goes to sudo over stdin. Never put it in argv or logs.
     with socket.socket(socket.AF_UNIX) as sock:
@@ -487,24 +543,6 @@ def check_owner(path, pin):
                 test "$scheme" = BreezeDark
                 grep -qx 'colorScheme=BreezeModified' "$cfg/qmlkonsolerc"
                 grep -qx 'Image=file:///usr/lib/tuxphone/lockscreen.png' "$cfg/kscreenlockerrc"
-                python3 - "$cfg/plasma-org.kde.plasma.mobileshell-appletsrc" <<'PY'
-import json, re, sys
-from pathlib import Path
-
-expected = json.loads(Path('/usr/lib/tuxphone/favorites').read_text())
-if len(expected) != 4:
-    sys.exit("Expected four packaged Folio favourites")
-# Qt may reorder JSON object keys. Array order and every entry must match.
-group = ""
-for line in Path(sys.argv[1]).read_text().splitlines():
-    if line.startswith("["):
-        group = line
-    elif line.startswith("favorites=") and re.fullmatch(r"\[Containments\]\[\d+\]\[Folio\]", group):
-        if json.loads(line.partition("=")[2]) == expected:
-            break
-else:
-    sys.exit("Folio favourites missing or incorrect")
-PY
                 test "$(df -B1 --output=avail /home | tail -1)" -gt 1073741824
                 findmnt -n -M /usr -O ro
                 id -nG tuxcheck | tr ' ' '\n' | grep -qx sudo
@@ -524,6 +562,7 @@ PY
                     passwd -S root
                 """)
                 raise
+            check_folio(agent, "live")
             commands = r"""
                 set -eu
                 sudo -k
@@ -662,6 +701,7 @@ else:
         sock.settimeout(40)
         sock.connect(path)
         with sock.makefile("rwb") as agent:
+            check_folio(agent, "persisted")
             script = f'''
                 set -e
                 test "$(cat /home/tuxcheck/ota-test-marker)" = {old_version}
