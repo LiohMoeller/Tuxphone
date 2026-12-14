@@ -4,12 +4,23 @@
 
 Tuxphone is a touchscreen Linux phone operating system. It combines the native **KDE Plasma Mobile** Wayland session with an immutable Debian Sid system and [BengalOS device profiles](https://salsa.debian.org/BengalOS-team/bengalos-recipes/-/tree/98c9f9480a964c3e04e8d311a8a1222966c9ad61/docs/devices). Use Discover to install additional apps as Flatpaks in your user account. Your home directory is encrypted with LUKS2.
 
-## Install Tuxphone on a OnePlus 6 or Pixel 3a
+## Devices and images
+
+| Device | Image profile | Status |
+| --- | --- | --- |
+| OnePlus 6 (enchilada) | `sdm845` | Preview |
+| Google Pixel 3a (sargo) | `sdm670` | Preview |
+| Fairphone 5 (fp5) | `sc7280` | Preview |
+| SHIFTphone 8 (otter) | `sc7280` | Preview |
+
+All four device profiles are part of the Tuxphone preview. Installation depends on your installer version and the images available for your device. Always choose your exact model, even when two devices share a platform.
+
+## Install Tuxphone with the graphical installer
 
 Use the graphical [TuxPhone Installer](https://github.com/LiohMoeller/Tuxphone-Installer). It downloads your chosen Tuxphone version from GitHub, verifies the image and guides you through installation. You do not need to download or extract the phone image yourself.
 
 > [!WARNING]
-> The installer is experimental alpha software. Alpha 6 adds **Google Pixel 3a (sargo)** alongside **OnePlus 6 (enchilada)**. The Pixel needs a matching release and has yet to be tested on hardware. **Unlocking the bootloader and installing Tuxphone each erase all data on the phone.** Back up your data elsewhere and have a recovery image ready.
+> The installer is experimental alpha software. If it only detects your phone or lists no compatible preview, stop here. **Unlocking the bootloader and installing Tuxphone each erase all data on the phone.** Back up your data elsewhere and have a recovery image ready.
 
 ### Download the installer
 
@@ -22,7 +33,7 @@ On Linux, run the installer as a regular user. On Debian or Ubuntu, you may need
 ### Connect the phone and select a version
 
 1. **Detect device.** Connect only your phone via USB. If it still runs Android, enable USB debugging and authorise the computer on your phone. Select **Detect device**, then **Reboot to Fastboot**. Once the Fastboot menu appears, select **Detect device** again. Alternatively, start directly in Fastboot.
-2. **Confirm the model.** Verify the physical model. If Fastboot reports only `sdm845`, identify the OnePlus 6 yourself. Type the exact model name shown. Leave **Install U-Boot (first installation)** selected. Tuxphone needs U-Boot to start. Clear the checkbox only if the same U-Boot version is already installed in the active boot slot.
+2. **Confirm the model.** Verify the physical model. If Fastboot reports only the chipset, check the model on the phone. Enter the exact model name when prompted. Leave **Install U-Boot (first installation)** selected. Tuxphone needs U-Boot to start. Clear the checkbox only if the same U-Boot version is already installed in the active boot slot.
 3. **Select version.** The latest compatible preview is selected by default. Click **Refresh** to reload the list or choose an older version. Select **Next** to download and verify the files.
 
 If the bootloader is locked, enable OEM unlocking in Android developer options first. **Unlocking alone erases all data.** Type `UNLOCK` in the installer, follow the instructions on the phone and detect the device again in Fastboot.
@@ -42,7 +53,7 @@ Select **Data backed up and phone verified**, type `FLASH` and click **Review in
 
 ## First start
 
-The OnePlus 6 boots automatically after flashing. It may restart once more during the first startup. Leave the phone on and wait for the setup wizard. Plasma Mobile opens after setup.
+The phone boots automatically after flashing. It may restart once more during the first startup. Leave the phone on and wait for the setup wizard. Plasma Mobile opens after setup.
 
 1. Enter your full name.
 2. The setup assistant suggests a username based on your full name. You can accept or change the suggestion. The username must be 2 to 24 characters long. Start with a lowercase letter from `a` to `z`, then use only lowercase letters (`a`–`z`) and digits (`0`–`9`).
@@ -52,14 +63,6 @@ The OnePlus 6 boots automatically after flashing. It may restart once more durin
 The PIN is your account password and protects your systemd-homed encrypted home. Keep it somewhere safe.
 
 After sign-in, the Plasma Mobile setup assistant guides you through the remaining settings.
-
-## Devices
-
-| Device | Image profile | Status |
-| --- | --- | --- |
-| OnePlus 6 (enchilada) | `sdm845` | First test device |
-| Google Pixel 3a | `sdm670` | Testing pending |
-| Fairphone 5 and SHIFTphone 8 | `sc7280` | In development |
 
 ## Try Tuxphone in QEMU
 
@@ -95,7 +98,7 @@ The VM can check boot and sign-in. Check cellular service, the camera, haptics a
 
 Tuxphone includes the complete Plasma Mobile phone profile, including Dialer, Contacts, Spacebar, Angelfish, the camera, calendar, KDE Connect, media apps and games. **Discover** installs and updates Flatpaks in your user account. Flathub is set up for your account at the first graphical login. Waydroid and LXC are included for running Android apps. Waydroid setup still needs testing on the listed devices.
 
-The [signed Plasma image workflow](https://github.com/LiohMoeller/Tuxphone/actions/workflows/preview.yml) builds new OnePlus 6 images on development pushes, when started manually, and every Monday on the default branch. System updates appear in the Preview channel after testing and approval.
+The [signed Plasma image workflow](https://github.com/LiohMoeller/Tuxphone/actions/workflows/preview.yml) builds images for all three platforms on relevant changes, when started manually, and every Monday on the default branch. System updates appear in the Preview channel after testing and approval.
 
 In a terminal, run `updatectl check` to check for system updates and `updatectl update` to install them. Use Discover to update Flatpak apps.
 

@@ -4,12 +4,23 @@ Deutsch · [English](README.en.md)
 
 Tuxphone kombiniert **KDE Plasma Mobile** mit einem unveränderlichen Debian Sid und den [Geräteprofilen von BengalOS](https://salsa.debian.org/BengalOS-team/bengalos-recipes/-/tree/98c9f9480a964c3e04e8d311a8a1222966c9ad61/docs/devices). Die Telefon- und Systempakete aus dem BengalOS-Archiv ergänzen Debian. Die native Plasma-Mobile-Oberfläche läuft unter Wayland und ist für Touchscreens ausgelegt. Zusätzliche Apps installierst du über Discover als Flatpaks in deinem Benutzerkonto. Dein persönliches Verzeichnis ist mit LUKS2 verschlüsselt.
 
-## Tuxphone auf dem OnePlus 6 oder Pixel 3a installieren
+## Geräte und Images
+
+| Gerät | Passendes Image | Stand |
+| --- | --- | --- |
+| OnePlus 6 (enchilada) | `sdm845` | Preview |
+| Google Pixel 3a (sargo) | `sdm670` | Preview |
+| Fairphone 5 (fp5) | `sc7280` | Preview |
+| SHIFTphone 8 (otter) | `sc7280` | Preview |
+
+Alle vier Geräteprofile gehören zur Tuxphone-Preview. Ob du dein Modell schon installieren kannst, hängt von der Installer-Version und den verfügbaren Images ab. Wähle immer dein genaues Modell, auch wenn zwei Geräte dieselbe Plattform verwenden.
+
+## Tuxphone mit dem grafischen Installer installieren
 
 Verwende den grafischen [TuxPhone Installer](https://github.com/LiohMoeller/Tuxphone-Installer). Er lädt die gewählte Tuxphone-Version von GitHub, prüft das Image und führt dich durch die Installation. Du musst das Image weder selbst herunterladen noch entpacken.
 
 > [!WARNING]
-> Der Installer ist eine experimentelle Alpha-Version. Ab Alpha 6 gibt es Profile für **OnePlus 6 (enchilada)** und **Google Pixel 3a (sargo)**. Für das Pixel steht der erste Hardwaretest noch aus. Die Installation benötigt ein passendes Release. **Sowohl das Entsperren des Bootloaders als auch die Installation löschen alle Daten auf dem Telefon.** Sichere deine Daten extern und halte ein Wiederherstellungsimage bereit.
+> Der Installer ist eine experimentelle Alpha-Version. Wenn er dein Gerät nur erkennt oder keine passende Preview anbietet, brich die Installation ab. **Sowohl das Entsperren des Bootloaders als auch die Installation löschen alle Daten auf dem Telefon.** Sichere deine Daten extern und halte ein Wiederherstellungsimage bereit.
 
 ### Installer herunterladen
 
@@ -22,7 +33,7 @@ Starte den Installer unter Linux als normaler Benutzer. Für den USB-Zugriff auf
 ### Telefon verbinden und Version wählen
 
 1. **Gerät erkennen.** Schliesse nur dein Telefon per USB an. Läuft noch Android, aktiviere USB-Debugging und erlaube den Zugriff am Telefon. Klicke auf «Gerät erkennen», dann auf «In Fastboot starten» und im Fastboot-Menü erneut auf «Gerät erkennen». Alternativ kannst du direkt in Fastboot starten.
-2. **Modell bestätigen.** Vergleiche das angezeigte Modell mit dem Telefon. Bei `sdm845` musst du das OnePlus 6 selbst identifizieren. Gib den exakten Modellnamen ein. Lass «U-Boot installieren (Erstinstallation)» aktiviert. Tuxphone benötigt U-Boot zum Starten. Entferne den Haken nur, wenn dieselbe U-Boot-Version bereits im aktiven Boot-Slot installiert ist.
+2. **Modell bestätigen.** Vergleiche das angezeigte Modell mit dem Telefon. Zeigt Fastboot nur den Chipsatz an, prüfe die Modellbezeichnung am Gerät. Gib den genauen Modellnamen ein, wenn der Installer danach fragt. Lass «U-Boot installieren (Erstinstallation)» aktiviert. Tuxphone benötigt U-Boot zum Starten. Entferne den Haken nur, wenn dieselbe U-Boot-Version bereits im aktiven Boot-Slot installiert ist.
 3. **Version wählen.** Die neueste passende Preview ist vorausgewählt. Mit «Aktualisieren» lädst du die Liste neu. Du kannst auch eine ältere Version wählen. Klicke auf «Weiter», um die Dateien herunterzuladen und zu prüfen.
 
 Falls der Bootloader gesperrt ist, aktiviere zuerst die OEM-Entsperrung in den Android-Entwickleroptionen. **Schon beim Entsperren gehen alle Daten verloren.** Gib im Installer `UNLOCK` ein, folge den Hinweisen am Telefon und lass das Gerät danach in Fastboot erneut erkennen.
@@ -42,7 +53,7 @@ Bestätige «Daten gesichert und Gerät geprüft», gib `FLASH` ein und klicke a
 
 ## Erster Start
 
-Nach dem Flashen startet das OnePlus 6 automatisch. Beim ersten Start kann es noch einmal von selbst neu starten. Lass das Telefon eingeschaltet und warte, bis der Einrichtungsassistent erscheint. Nach der Einrichtung öffnet sich Plasma Mobile.
+Nach dem Flashen startet das Telefon automatisch. Beim ersten Start kann es noch einmal von selbst neu starten. Lass das Telefon eingeschaltet und warte, bis der Einrichtungsassistent erscheint. Nach der Einrichtung öffnet sich Plasma Mobile.
 
 1. Gib deinen vollständigen Namen ein.
 2. Der Assistent schlägt dir aus deinem vollständigen Namen einen Benutzernamen vor. Du kannst den Vorschlag übernehmen oder ändern. Der Benutzername muss 2 bis 24 Zeichen lang sein. Das erste Zeichen muss ein Kleinbuchstabe von `a` bis `z` sein. Danach sind nur weitere Kleinbuchstaben (`a`–`z`) und Ziffern (`0`–`9`) erlaubt.
@@ -52,14 +63,6 @@ Nach dem Flashen startet das OnePlus 6 automatisch. Beim ersten Start kann es no
 Die PIN ist zugleich dein Kontopasswort und schützt dein verschlüsseltes persönliches Verzeichnis. Bewahre sie sicher auf. Ohne sie kannst du den Zugriff auf deine Daten verlieren.
 
 Nach der Anmeldung startet Plasma Mobile. Der mobile Assistent führt dich durch die weiteren Einstellungen.
-
-## Für welche Smartphones ist Tuxphone geplant?
-
-| Gerät | Passendes Image | Stand |
-| --- | --- | --- |
-| OnePlus 6 (enchilada) | `sdm845` | Erstes Testgerät |
-| Google Pixel 3a | `sdm670` | Test ausstehend |
-| Fairphone 5 und SHIFTphone 8 | `sc7280` | In Entwicklung |
 
 ## Tuxphone in QEMU ausprobieren
 
@@ -115,7 +118,7 @@ Für Android-Apps ist **Waydroid** vorinstalliert. Öffne Waydroid bei bestehend
 
 ## Wie bekomme ich Updates?
 
-Für das OnePlus 6 baut der [Workflow für signierte Plasma-Images](https://github.com/LiohMoeller/Tuxphone/actions/workflows/preview.yml) neue Images bei Entwicklungsänderungen, bei manuellem Start und jeden Montag auf dem Standardbranch. Systemupdates erscheinen im Preview-Kanal, sobald sie geprüft und freigegeben sind.
+Der [Workflow für signierte Plasma-Images](https://github.com/LiohMoeller/Tuxphone/actions/workflows/preview.yml) erstellt Images für alle drei Plattformen bei relevanten Änderungen, bei manuellem Start und jeden Montag. Systemupdates erscheinen im Preview-Kanal, sobald sie geprüft und freigegeben sind.
 
 Im Terminal prüfst du mit `updatectl check`, ob ein Systemupdate verfügbar ist, und installierst es mit `updatectl update`. Flatpak-Apps aktualisierst du in Discover.
 
