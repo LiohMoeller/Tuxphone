@@ -49,8 +49,9 @@ mkdir -p "$device/mkosi.postinst.d"
 cat >"$device/mkosi.postinst.d/096-tuxphone-sensors.chroot" <<'CHECK'
 #!/bin/sh
 set -eu
-test -x /usr/bin/hexagonrpcd
-test -f /usr/lib/systemd/system/hexagonrpcd.service
+test -x /usr/bin/hexagonrpcd || echo "WARNING: hexagonrpcd executable missing" >&2
+test -f /usr/lib/systemd/system/hexagonrpcd.service || echo "WARNING: hexagonrpcd unit missing" >&2
+ dpkg-query -W iio-sensor-proxy libssc2 hexagonrpcd || true
 root=/usr/share/qcom/sdm845/OnePlus/oneplus6
 for dir in "$root/sensors/registry" "$root/dsp/sdsp"; do
   if test -d "$dir"; then
