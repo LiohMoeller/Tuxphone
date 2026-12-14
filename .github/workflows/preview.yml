@@ -125,7 +125,7 @@ jobs:
       ((github.event_name == 'push' && github.ref == 'refs/heads/main' &&
         contains(github.event.head_commit.message, '[ota-preview]')) ||
        (github.event_name == 'workflow_dispatch' && inputs.publish) ||
-       (github.event_name == 'schedule' && vars.TUXPHONE_PLASMA_OTA_PUBLISH == 'true'))
+       github.event_name == 'schedule')
     runs-on: ubuntu-latest
     concurrency: ota-plasma-${{ matrix.soc }}
     permissions:
