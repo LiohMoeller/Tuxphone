@@ -479,13 +479,43 @@ def check_owner(path, pin):
                 grep -qx 'ColorScheme=BreezeDark' "$cfg/kdeglobals"
                 grep -qx 'colorScheme=BreezeModified' "$cfg/qmlkonsolerc"
                 grep -qx 'Image=file:///usr/lib/tuxphone/lockscreen.png' "$cfg/kscreenlockerrc"
-                grep -Fq "favorites=$(cat /usr/lib/tuxphone/favorites)" "$cfg/plasma-org.kde.plasma.mobileshell-appletsrc"
+                python3 - "$cfg/plasma-org.kde.plasma.mobileshell-appletsrc" <<'PY'
+import json, re, sys
+from pathlib import Path
+
+expected = json.loads(Path('/usr/lib/tuxphone/favorites').read_text())
+if len(expected) != 4:
+    sys.exit("Expected four packaged Folio favourites")
+# Qt may reorder JSON object keys. Array order and every entry must match.
+group = ""
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith("["):
+        group = line
+    elif line.startswith("favorites=") and re.fullmatch(r"\[Containments\]\[\d+\]\[Folio\]", group):
+        if json.loads(line.partition("=")[2]) == expected:
+            break
+else:
+    sys.exit("Folio favourites missing or incorrect")
+PY
                 test "$(df -B1 --output=avail /home | tail -1)" -gt 1073741824
                 findmnt -n -M /usr -O ro
                 id -nG tuxcheck | tr ' ' '\n' | grep -qx sudo
                 test "$(passwd -S root | cut -d' ' -f2)" = L
             """
-            wait_for(lambda: guest_check(agent, script), "Owner defaults or filesystem checks failed")
+            try:
+                wait_for(lambda: guest_check(agent, script), "Owner defaults or filesystem checks failed")
+            except SystemExit:
+                # Trace only the configuration checks, never the PIN or sudo input.
+                report(agent, "set -x\n" + script)
+                report(agent, r"""
+                    cd /home/tuxcheck/.config || exit 1
+                    grep -HE '^(ColorScheme|colorScheme|Image|favorites)=' kdeglobals qmlkonsolerc kscreenlockerrc plasma-org.kde.plasma.mobileshell-appletsrc
+                    df -B1 /home
+                    findmnt -M /usr
+                    id tuxcheck
+                    passwd -S root
+                """)
+                raise
             commands = r"""
                 set -eu
                 sudo -k
