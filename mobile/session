@@ -63,5 +63,21 @@ if [ ! -e "$locale_config" ] &&
     fi
 fi
 
+# Restore the selected language on every login, including after OTA.
+if [ -r "$locale_config" ]; then
+    selected=$(kreadconfig6 --file "$locale_config" --group Formats --key LANG)
+    translations=$(kreadconfig6 --file "$locale_config" --group Translations --key LANGUAGE)
+    if [ -n "$selected" ]; then
+        unset LC_ALL
+        export LANG="$selected" LC_MESSAGES="$selected"
+    fi
+    if [ -n "$translations" ]; then export LANGUAGE="$translations"; fi
+    dbus-update-activation-environment --systemd LANG LANGUAGE LC_MESSAGES || true
+fi
+# Retry on every login if the remote is missing; never trust a stale marker.
+if ! flatpak remotes --user --columns=name | grep -Fxq flathub; then
+    timeout 20s flatpak remote-add --user --if-not-exists --from flathub /usr/share/tuxphone/flathub.flatpakrepo || true
+fi
+
 # startplasmamobile runs the mobile envmanager before KWin starts.
 exec /usr/lib/aarch64-linux-gnu/libexec/plasma-dbus-run-session-if-needed /usr/bin/startplasmamobile
