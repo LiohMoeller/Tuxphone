@@ -44,7 +44,8 @@ def create(user, pin, language=None, real_name=None):
     # Leave space on the outer ext4 even when homed allocates all LUKS blocks.
     fs = os.statvfs('/home')
     available = fs.f_bavail * fs.f_frsize
-    reserve = max(2 * 1024**3, available // 25)
+    # Keep 1 GiB available plus 1 MiB for outer filesystem metadata.
+    reserve = 1024**3 + 1024**2
     if available < reserve + 1024**3:
         return 'failed'
     record = {'diskSize': (available - reserve) // 4096 * 4096,
