@@ -28,11 +28,13 @@ Use the graphical [TuxPhone Installer](https://github.com/LiohMoeller/Tuxphone-I
 
 [Linux AppImage](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-x86_64.AppImage) · [Debian / Ubuntu DEB](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/tuxphone-installer_amd64.deb) · [Windows EXE](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-Windows-x64.exe) · [macOS Intel ZIP](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-macOS-x64.zip)
 
-You need a PC with a 64-bit Intel or AMD processor or an Intel-based Mac. You may see a warning when you open the installer because it is not yet digitally signed.
+Allow at least **7 GB of free space** on your computer. The installer includes ADB and Fastboot. You do not need to install them separately.
 
-On Linux, make the AppImage executable or install the DEB package. On Windows, run the EXE. On an Intel Mac, extract the ZIP and open the app. Allow at least 7 GB of free space for installation.
+- **Linux** (64-bit Intel or AMD) – Make the AppImage executable or install the DEB package. Run the installer without `sudo`.
+- **Windows** (64-bit Intel or AMD) – Open the EXE file. Windows SmartScreen may display a warning when you run it.
+- **macOS** (Intel Mac) – Extract the ZIP file and open the app. The first time you open it, macOS may report that it cannot verify the developer.
 
-On Linux, run the installer as a regular user. On Debian or Ubuntu, you may need the `android-sdk-platform-tools-common` package for ADB and Fastboot USB access. Windows may require a USB driver.
+The Windows and macOS builds are not yet digitally signed. Check the downloaded file against the checksums linked above before running it.
 
 ### 1. Connect your phone
 
@@ -42,6 +44,16 @@ Open the installer, select **English** and connect just one phone using a USB da
 - **When the Fastboot menu appears**, click **Detect device**, even if you already did this in Android.
 
 ![Welcome screen with the Detect device button](docs/installer/en/1.png)
+
+<details>
+<summary>The installer cannot detect my phone</summary>
+
+First check that your USB cable supports data transfer. If Android is running, accept the USB debugging prompt on your phone.
+
+- **Debian and Ubuntu** – If your account lacks USB permissions, the `android-sdk-platform-tools-common` package can help. It provides USB access rules for Android devices.
+- **Windows** – Check Device Manager for a missing USB driver. If needed, use the appropriate driver from your phone manufacturer.
+
+</details>
 
 ### 2. Select your model
 

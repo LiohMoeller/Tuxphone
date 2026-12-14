@@ -28,11 +28,13 @@ Verwende den grafischen [TuxPhone Installer](https://github.com/LiohMoeller/Tuxp
 
 [Linux AppImage](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-x86_64.AppImage) · [Debian / Ubuntu DEB](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/tuxphone-installer_amd64.deb) · [Windows EXE](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-Windows-x64.exe) · [macOS Intel ZIP](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-macOS-x64.zip)
 
-Du brauchst einen PC mit einem 64-Bit-Prozessor von Intel oder AMD oder einen Mac mit Intel-Prozessor. Beim Öffnen kann eine Warnung erscheinen, weil der Installer noch keine digitale Signatur hat.
+Plane mindestens **7 GB freien Speicherplatz** auf deinem Computer ein. Der Installer bringt ADB und Fastboot bereits mit. Du musst diese Programme nicht separat installieren.
 
-Unter Linux machst du das AppImage ausführbar oder installierst das DEB-Paket. Unter Windows startest du die EXE. Auf einem Intel-Mac entpackst du das ZIP und öffnest die App. Plane mindestens 7 GB freien Speicher für die Installation ein.
+- **Linux** (64-Bit, Intel oder AMD) – Mach das AppImage ausführbar oder installiere das DEB-Paket. Starte den Installer ohne `sudo`.
+- **Windows** (64-Bit, Intel oder AMD) – Öffne die EXE-Datei. Windows SmartScreen kann beim Start eine Warnung anzeigen.
+- **macOS** (Intel-Mac) – Entpacke die ZIP-Datei und öffne die App. macOS kann beim ersten Öffnen melden, dass es den Entwickler nicht überprüfen kann.
 
-Starte den Installer unter Linux als normaler Benutzer. Für den USB-Zugriff auf ADB und Fastboot brauchst du unter Debian oder Ubuntu gegebenenfalls das Paket `android-sdk-platform-tools-common`. Unter Windows kann ein USB-Treiber erforderlich sein.
+Die Versionen für Windows und macOS sind noch nicht digital signiert. Prüfe vor dem Start die Datei anhand der oben verlinkten Prüfsummen.
 
 ### 1. Telefon verbinden
 
@@ -42,6 +44,16 @@ Starte den Installer unter Linux als normaler Benutzer. Für den USB-Zugriff auf
 - **Das Fastboot-Menü ist sichtbar** – Klicke auf **Gerät erkennen**, auch wenn du das bereits unter Android gemacht hast.
 
 ![Startbildschirm mit der Schaltfläche «Gerät erkennen»](docs/installer/de/1.png)
+
+<details>
+<summary>Der Installer erkennt mein Telefon nicht</summary>
+
+Prüfe zuerst, ob dein USB-Kabel Daten übertragen kann. Falls Android läuft, bestätige die Anfrage zum USB-Debugging auf dem Telefon.
+
+- **Debian und Ubuntu** – Fehlen deinem Benutzer die USB-Zugriffsrechte, kann das Paket `android-sdk-platform-tools-common` helfen. Es stellt USB-Regeln für Android-Geräte bereit.
+- **Windows** – Prüfe im Geräte-Manager, ob für dein Telefon ein USB-Treiber fehlt. Verwende bei Bedarf den passenden Treiber des Geräteherstellers.
+
+</details>
 
 ### 2. Modell wählen
 
