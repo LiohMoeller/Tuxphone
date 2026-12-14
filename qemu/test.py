@@ -476,7 +476,15 @@ def check_owner(path, pin):
             script = r"""
                 set -eu
                 cfg=/home/tuxcheck/.config
-                grep -qx 'ColorScheme=BreezeDark' "$cfg/kdeglobals"
+                # KConfig may omit user entries identical to inherited defaults.
+                # Read the effective value with the running Plasma session's paths.
+                pid=$(pgrep -u tuxcheck -x plasmashell | head -1)
+                dirs=$(tr '\000' '\n' <"/proc/$pid/environ" | sed -n 's/^XDG_CONFIG_DIRS=//p')
+                scheme=$(setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups \
+                    env HOME=/home/tuxcheck XDG_CONFIG_HOME="$cfg" XDG_CONFIG_DIRS="$dirs" \
+                    XDG_RUNTIME_DIR=/run/user/$(id -u tuxcheck) \
+                    kreadconfig6 --file kdeglobals --group General --key ColorScheme)
+                test "$scheme" = BreezeDark
                 grep -qx 'colorScheme=BreezeModified' "$cfg/qmlkonsolerc"
                 grep -qx 'Image=file:///usr/lib/tuxphone/lockscreen.png' "$cfg/kscreenlockerrc"
                 python3 - "$cfg/plasma-org.kde.plasma.mobileshell-appletsrc" <<'PY'
