@@ -1,0 +1,43 @@
+name: Publish the first verified OTA Preview
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-first-ota.yml'
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'LiohMoeller/Tuxphone'
+    runs-on: ubuntu-latest
+    concurrency: ota-plasma-sdm845
+    env:
+      VERIFIED_RUN: '49180527325'
+      VERIFIED_SHA: '56ae57d327ccedb2780aafc544005c94ac6f6004'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Verify the signed phone build and QEMU OTA result
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VERIFIED_RUN" |
+            jq -e --arg sha "$VERIFIED_SHA" '.head_sha == $sha and .head_branch == "main"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VERIFIED_RUN/jobs" |
+            jq -e '[.jobs[] | select(.status == "completed" and .conclusion == "success") | .name] |
+              index("phone") != null and index("qemu-ota / vm") != null'
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.VERIFIED_SHA }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.VERIFIED_RUN }}
+          name: Tuxphone-Plasma-sdm845-OTA-assets
+          path: ota-feed/
+      - name: Publish to the existing OTA Preview channel
+        run: |
+          if gh release view ota-plasma-sdm845 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'The first OTA Preview has already been published.'
+            exit 0
+          fi
+          GITHUB_SHA="$VERIFIED_SHA" bash ota/publish-plasma.sh ota-feed
