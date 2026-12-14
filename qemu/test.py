@@ -396,16 +396,18 @@ def check_keyboard(path):
             if (new_width, new_height) != (width, height):
                 raise SystemExit("QEMU output changed size during the keyboard test")
 
-            # Locate the top of the keyboard in the lower half of the rendered frame.
-            # A wide row change excludes the cursor and the caret of the probe.
-            for row in range(height // 2, height - 20, 4):
+            # Detect a sustained region, not a single changed row.
+            changed = set()
+            for row in range(height // 3, height - 4, 4):
                 offset = row * width * 3
                 if sum(before[i:i + 3] != after[i:i + 3]
                        for i in range(offset, offset + width * 3, 3)) > width // 2:
-                    break
-            else:
+                    changed.add(row)
+            starts = sorted(y for y in changed if all(y + d in changed for d in (4, 8, 12, 16)))
+            if not starts:
                 raise SystemExit("Plasma Keyboard did not appear in the QEMU frame")
-            tap(qmp, 0.23, (row + 0.26 * (height - row)) / height)
+            top = starts[0]
+            print(f"Keyboard candidate region: y={top}..{height}, frame={width}x{height}", flush=True)
 
             def typed_letter():
                 result = call(agent, "guest-exec-status", pid=process)
@@ -413,7 +415,24 @@ def check_keyboard(path):
                     raise SystemExit("Qt input probe exited with an error")
                 return result["exited"]
 
-            wait_for(typed_letter, "Tapping Plasma Keyboard did not type a letter", duration=30)
+            # Try several interior alphabet-row positions; require real input.
+            for fraction, x in ((0.26, 0.23), (0.43, 0.45), (0.58, 0.55),
+                                (0.35, 0.65), (0.50, 0.30)):
+                y = (top + fraction * (height - top)) / height
+                print(f"Touch keyboard at {x:.3f}, {y:.3f}", flush=True)
+                tap(qmp, x, y)
+                deadline = time.monotonic() + 8
+                while time.monotonic() < deadline:
+                    if typed_letter():
+                        break
+                    time.sleep(0.5)
+                else:
+                    continue
+                break
+            else:
+                report(agent, '\n'.join(keyboard_query + prop for prop in
+                            ("available", "activeClientSupportsTextInput", "active", "visible")))
+                raise SystemExit("Tapping Plasma Keyboard did not type a letter")
             print("Confirmed touch setup and a letter typed with Plasma Keyboard in the mobile session.")
 
 
