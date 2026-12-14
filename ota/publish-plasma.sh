@@ -1,8 +1,12 @@
 #!/bin/bash
 set -euo pipefail
 repo=LiohMoeller/Tuxphone
-tag=ota-plasma-sdm845
+soc=${2:-sdm845}
+case "$soc" in sdm845|sdm670|sc7280) ;; *) exit 2 ;; esac
+tag=ota-plasma-$soc
+verify=$(realpath "$(dirname "$0")/verify-platform.sh")
 cd "${1:?Specify the staged release asset directory}"
+bash "$verify" "$soc"
 gpgv --keyring "$PWD/public.gpg" SHA256SUMS.gpg SHA256SUMS
 sha256sum -c SHA256SUMS
 assets=(*.xz)
@@ -23,7 +27,7 @@ if gh release view "$tag" -R "$repo" >/dev/null; then
   gh release upload "$tag" -R "$repo" --clobber SHA256SUMS SHA256SUMS.gpg
 else
   gh release create "$tag" -R "$repo" --target "$GITHUB_SHA" --prerelease \
-    --title 'Tuxphone Plasma Mobile · OnePlus 6 OTA test' \
-    --notes 'Signed Plasma Mobile test channel for SDM845.' \
+    --title "Tuxphone Plasma Mobile · $soc OTA test" \
+    --notes "Signed Plasma Mobile test channel for $soc." \
     "${assets[@]}" SHA256SUMS SHA256SUMS.gpg public.gpg
 fi

@@ -13,3 +13,9 @@ Der OTA-Hardwaretest steht aus. Für den ersten Test brauchst du ein signiertes 
 ## Offen
 
 - Systemupdates in Discover integrieren, sobald der OTA-Ablauf mit `updatectl` auf dem OnePlus 6 bestätigt ist.
+
+## Gemeinsamer Plasma-Build
+
+Der Job phone baut SDM845, SDM670 und SC7280 als Matrix. SDM845 verwendet das bestehende Plasma-Schlüsselbündel, SDM670 und SC7280 verwenden ihre jeweiligen Plattformschlüssel aus TUXPHONE_SIGNING_V1. Die Hashes der öffentlichen Schlüssel in verify-platform.sh verhindern eine Verwechslung. Fehlende Schlüssel führen zum Abbruch.
+
+Der gemeinsame Preview-Release enthält die getrennten Flash-Dateien für OnePlus 6 und Pixel 3a (sargo) sowie QEMU. Der historische Tag-Präfix oneplus6-preview bleibt für ältere Clients erhalten. SC7280 ist als Build-Artefakt verfügbar. Die OTA-Freigabe bleibt an den QEMU-OTA-Test und die bestehende Veröffentlichungseinstellung gebunden. Zielkanäle sind ota-plasma-sdm845, ota-plasma-sdm670 und ota-plasma-sc7280. Die alten ota-sdm* und ota-sc* werden nicht überschrieben.

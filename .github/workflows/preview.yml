@@ -1,4 +1,4 @@
-name: Tuxphone Plasma Mobile · SDM845 signed image
+name: Tuxphone Plasma Mobile · signed phone images
 on:
   workflow_dispatch:
     inputs:
@@ -18,6 +18,8 @@ on:
       - 'build.sh'
       - 'channel.sh'
       - 'tools/check-enchilada.sh'
+      - 'tools/check-sargo.py'
+      - 'devices.tsv'
       - '.github/workflows/preview.yml'
       - '.github/workflows/qemu.yml'
 permissions:
@@ -34,8 +36,17 @@ jobs:
     uses: ./.github/workflows/qemu.yml
 
   phone:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {soc: sdm845, bundle: TUXPHONE_PLASMA_OTA_SIGNING_V1}
+          - {soc: sdm670, bundle: TUXPHONE_SIGNING_V1}
+          - {soc: sc7280, bundle: TUXPHONE_SIGNING_V1}
+    env:
+      SOC: ${{ matrix.soc }}
     concurrency:
-      group: tuxphone-phone-${{ github.workflow }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
+      group: tuxphone-phone-${{ matrix.soc }}-${{ github.workflow }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
       cancel-in-progress: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
@@ -43,37 +54,42 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Prepare separate Plasma signing input
+      - name: Prepare signing input
         env:
-          BUNDLE: ${{ secrets.TUXPHONE_PLASMA_OTA_SIGNING_V1 }}
+          BUNDLE: ${{ secrets[matrix.bundle] }}
         run: |
           if [[ -z "$BUNDLE" ]]; then
-            echo "::error::Load TUXPHONE_PLASMA_OTA_SIGNING_V1 with ota/setup-plasma.sh"
+            echo "::error::Missing signing bundle for $SOC"
             exit 1
           fi
           umask 077
           printf '%s' "$BUNDLE" > "$RUNNER_TEMP/plasma-keys"
-      - name: Build and sign SDM845
+      - name: Build and sign ${{ matrix.soc }}
         run: |
-          docker run --rm --privileged -v "$RUNNER_TEMP/plasma-keys:/run/signing:ro" -v "$PWD:/src" -w /src debian:forky bash -euc '
+          docker run --rm --privileged -e SOC -v "$RUNNER_TEMP/plasma-keys:/run/signing:ro" -v "$PWD:/src" -w /src debian:forky bash -euc '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update
             apt-get install -y git curl ca-certificates python3-cairosvg imagemagick gnupg gpgv openssl mkosi make xz-utils
             git clone --depth 1 --branch v27.1 https://github.com/systemd/mkosi /opt/mkosi
             rm -f /opt/mkosi/mkosi/resources/mkosi-tools/mkosi.profiles/package-manager/mkosi.conf.d/debian-kali-ubuntu/mkosi.conf.d/dnf5.conf
             export PATH=/opt/mkosi/bin:$PATH XDG_CACHE_HOME=/src/work-cache
-            source ota/load.sh sdm845
+            source ota/load.sh "$SOC"
             trap "gpgconf --kill gpg-agent || true; rm -rf \"\$TUXPHONE_RELEASE_KEYS\"" EXIT
-            ./build.sh sdm845
+            ./build.sh "$SOC"
           '
       - name: Remove signing inputs
         if: always()
         run: sudo rm -f "$RUNNER_TEMP/plasma-keys" work/base/preview/mkosi.key
       - name: Verify and stage flash and OTA artifacts
         run: |
-          bash tools/check-enchilada.sh out/sdm845
+          case "$SOC" in
+            sdm845) bash tools/check-enchilada.sh "out/$SOC" ;;
+            sdm670) python3 tools/check-sargo.py out/sdm670/Tuxphone_*.img.xz ;;
+            sc7280) bash tools/check-enchilada.sh "out/$SOC" ;;
+          esac
           mkdir phone-test ota-feed
-          cd out/sdm845
+          cd "out/$SOC"
+          bash ../../ota/verify-platform.sh "$SOC"
           sha256sum -c SHA256SUMS
           gpgv --keyring "$PWD/public.gpg" OTA_SHA256SUMS.gpg OTA_SHA256SUMS
           cp upstream.txt Tuxphone_*.img.xz ../../phone-test/
@@ -85,27 +101,31 @@ jobs:
           (cd ../../ota-feed && sha256sum -c SHA256SUMS)
       - uses: actions/upload-artifact@v6
         with:
-          name: Tuxphone-Plasma-sdm845-OTA-flash
+          name: Tuxphone-Plasma-${{ matrix.soc }}-OTA-flash
           path: phone-test/
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
       - uses: actions/upload-artifact@v6
         with:
-          name: Tuxphone-Plasma-sdm845-OTA-assets
+          name: Tuxphone-Plasma-${{ matrix.soc }}-OTA-assets
           path: ota-feed/
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
 
   publish:
+    strategy:
+      fail-fast: false
+      matrix:
+        soc: [sdm845, sdm670, sc7280]
     needs: [phone, qemu-ota]
     if: >-
       github.repository == 'LiohMoeller/Tuxphone' &&
       ((github.event_name == 'workflow_dispatch' && inputs.publish) ||
        (github.event_name == 'schedule' && vars.TUXPHONE_PLASMA_OTA_PUBLISH == 'true'))
     runs-on: ubuntu-latest
-    concurrency: ota-plasma-sdm845
+    concurrency: ota-plasma-${{ matrix.soc }}
     permissions:
       contents: write
       actions: read
@@ -115,12 +135,12 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v5
         with:
-          name: Tuxphone-Plasma-sdm845-OTA-assets
+          name: Tuxphone-Plasma-${{ matrix.soc }}-OTA-assets
           path: ota-feed/
       - name: Publish to the Plasma Mobile test channel
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash ota/publish-plasma.sh ota-feed
+        run: bash ota/publish-plasma.sh ota-feed "${{ matrix.soc }}"
 
   release:
     needs: [phone, qemu-preview]
@@ -140,9 +160,13 @@ jobs:
           path: phone-test/
       - uses: actions/download-artifact@v5
         with:
+          name: Tuxphone-Plasma-sdm670-OTA-flash
+          path: pixel-test/
+      - uses: actions/download-artifact@v5
+        with:
           name: Tuxphone-qemu-arm64
           path: qemu-release/
-      - name: Publish the verified OnePlus 6 and QEMU images
+      - name: Publish the verified phone and QEMU images
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -160,6 +184,16 @@ jobs:
           split -b 1900M -d -a 2 Tuxphone-qemu-arm64.tar Tuxphone-qemu-arm64.tar.part-
           printf '%s\n' Tuxphone-qemu-arm64.tar.part-* > qemu-parts.txt
           cp qemu/download.sh start-qemu.sh
+          (
+            cd pixel-test
+            sha256sum -c SHA256SUMS
+            pixel=Tuxphone-Pixel3a.img.xz
+            mv Tuxphone_[0-9]*.img.xz "$pixel"
+            sha256sum "$pixel" >Pixel3a-SHA256SUMS
+            split -b 1900M -d -a 2 "$pixel" "$pixel.part-"
+            printf '%s\n' "$pixel".part-* > Pixel3a-parts.txt
+          )
+          # Keep the historical tag and OP6 asset names for existing clients.
           cd phone-test
           sha256sum -c SHA256SUMS
           image=Tuxphone-OnePlus6.img.xz
@@ -169,13 +203,15 @@ jobs:
           printf '%s\n' "$image".part-* > parts.txt
           tag="oneplus6-preview-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
           cat >"$RUNNER_TEMP/release-notes.md" <<'NOTES'
-          # Tuxphone OnePlus 6 Preview
+          # Tuxphone · OnePlus 6 + Pixel 3a Preview
 
           ## Deutsch
 
-          Diese Preview bringt die aktuellen Arbeiten an Tuxphone mit KDE Plasma Mobile auf Debian-Basis zusammen. Sie enthält ein signiertes Systemimage für das OnePlus 6 (enchilada) sowie ein separates ARM64-QEMU-Image.
+          Diese Preview bringt die aktuellen Arbeiten an Tuxphone mit KDE Plasma Mobile auf Debian-Basis zusammen. Sie enthält signierte Systemimages für das OnePlus 6 (enchilada) und Google Pixel 3a (sargo, kein XL) sowie ein separates ARM64-QEMU-Image.
 
           ### Änderungen
+
+          - Pixel 3a ab Installer Alpha 6 mit eigenem SDM670-Image und U-Boot. Erster Hardwaretest ausstehend. Alle Daten werden gelöscht.
 
           - Der Ersteinrichtungsassistent fragt zuerst den vollständigen Namen ab und schlägt daraus einen änderbaren Linux-Benutzernamen vor.
           - Die Anmeldung verwendet eine PIN mit 4 bis 16 Ziffern. Das persönliche Home-Verzeichnis wird mit LUKS verschlüsselt.
@@ -193,9 +229,11 @@ jobs:
 
           ## English
 
-          This Preview bundles the latest Tuxphone work with KDE Plasma Mobile on a Debian base. It includes a signed system image for the OnePlus 6 (enchilada) and a separate ARM64 QEMU image.
+          This Preview bundles the latest Tuxphone work with KDE Plasma Mobile on a Debian base. It includes signed system images for OnePlus 6 (enchilada) and Google Pixel 3a (sargo, not XL) and a separate ARM64 QEMU image.
 
           ### Changes
+
+          - Pixel 3a needs Installer alpha 6 or later with its own SDM670 image and U-Boot. Hardware test pending. All data will be erased.
 
           - The first-run assistant asks for the user's full name first, then suggests an editable Linux username.
           - Sign-in uses a 4–16 digit PIN. The personal home directory is encrypted with LUKS.
@@ -212,10 +250,11 @@ jobs:
           This is a Preview, not a stable release. Hardware support still needs to be checked on the OnePlus 6. Back up your data before flashing. Use the QEMU image only with QEMU, never on a phone. Verify the supplied SHA-256 checksums and follow the flashing instructions in the README.
           NOTES
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
-            --title "Tuxphone OnePlus 6 Preview $GITHUB_RUN_NUMBER" \
+            --title "Tuxphone · OnePlus 6 + Pixel 3a Preview $GITHUB_RUN_NUMBER" \
             --notes-file "$RUNNER_TEMP/release-notes.md"
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" \
             ../tools/flash-oneplus6.sh "$image".part-* parts.txt SHA256SUMS \
+            ../pixel-test/Tuxphone-Pixel3a.img.xz.part-* ../pixel-test/Pixel3a-parts.txt ../pixel-test/Pixel3a-SHA256SUMS \
             ../start-qemu.sh ../Tuxphone-qemu-arm64.tar.part-* \
             ../qemu-parts.txt ../qemu-archive.sha256
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
