@@ -11,6 +11,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtQml import QQmlApplicationEngine
 
+LANGUAGES = json.loads(Path(__file__).with_name('languages.json').read_text())
 OWNER = Path('/var/lib/tuxphone/owner')
 
 
@@ -40,7 +41,7 @@ def authenticate(stream, user, pin, language):
     if response['type'] == 'success' and sent:
         env = ['XDG_SESSION_TYPE=wayland', 'XDG_CURRENT_DESKTOP=KDE',
                'XDG_SESSION_DESKTOP=plasma-mobile']
-        locales = {'de': 'de_CH.UTF-8', 'en': 'en_GB.UTF-8'}
+        locales = {item['id']: item['locale'] for item in LANGUAGES}
         if language in locales:
             env.extend([f'LANG={locales[language]}', f'LANGUAGE={language}'])
         response = exchange(stream, 'start_session', cmd=['/usr/lib/tuxphone/session'], env=env)
@@ -88,6 +89,7 @@ if __name__ == '__main__':
     login = Login()
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty('login', login)
+    engine.rootContext().setContextProperty('supportedLanguages', LANGUAGES)
     engine.rootContext().setContextProperty('accountName', owner())
     engine.rootContext().setContextProperty('lightMode', os.environ.get('TUXPHONE_PALETTE') == 'light')
     engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name('Welcome.qml'))))
