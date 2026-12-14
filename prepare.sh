@@ -28,7 +28,7 @@ cat >"$device/mkosi.conf.d/90-tuxphone-sensors.conf" <<'SENSORS'
 Packages=hexagonrpcd
 SENSORS
 # Configure the packaged SDSP daemon with the OnePlus sensor registry root.
-mkdir -p "$device/mkosi.extra/usr/lib/systemd/system/hexagonrpcd.service.d" "$device/mkosi.extra/usr/lib/systemd/system/multi-user.target.wants" "$device/mkosi.extra/usr/lib/systemd/system/iio-sensor-proxy.service.d"
+mkdir -p "$device/mkosi.extra/usr/lib/systemd/system/hexagonrpcd.service.d" "$device/mkosi.extra/usr/lib/systemd/system/iio-sensor-proxy.service.d"
 cat >"$device/mkosi.extra/usr/lib/systemd/system/hexagonrpcd.service.d/90-tuxphone.conf" <<'UNIT'
 [Unit]
 ConditionPathExists=/dev/fastrpc-sdsp
@@ -39,7 +39,8 @@ ExecStart=/usr/bin/hexagonrpcd -f /dev/fastrpc-sdsp -s -R /usr/share/qcom/sdm845
 Restart=on-failure
 RestartSec=3s
 UNIT
-ln -sfn ../hexagonrpcd.service "$device/mkosi.extra/usr/lib/systemd/system/multi-user.target.wants/hexagonrpcd.service"
+# iio-sensor-proxy.service pulls in hexagonrpcd via Wants= and After= below.
+# Do not add a dangling symlink in mkosi.extra: mkosi dereferences it while copying profiles.
 cat >"$device/mkosi.extra/usr/lib/systemd/system/iio-sensor-proxy.service.d/90-tuxphone.conf" <<'UNIT'
 [Unit]
 Wants=hexagonrpcd.service
