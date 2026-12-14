@@ -20,6 +20,53 @@ cd mkosi.conf.d
 # Include only the phone device trees selected for Tuxphone.
 sed -i '/^        qcom\/sdm845-/d; /^Devicetrees=$/a\        qcom/sdm845-oneplus-enchilada.dtb' mkosi.profiles/device-sdm845/mkosi.conf
 sed -i "s|^Devicetrees=.*|Devicetrees=qcom/sdm670-google-sargo.dtb|" mkosi.profiles/device-sdm670/mkosi.conf
+# OnePlus 6: Qualcomm sensor DSP support, isolated from QEMU and other SoCs.
+device=mkosi.profiles/device-sdm845
+mkdir -p "$device/mkosi.conf.d" "$device/mkosi.extra/usr/lib/udev/rules.d"
+cat >"$device/mkosi.conf.d/90-tuxphone-sensors.conf" <<'SENSORS'
+[Content]
+Packages=hexagonrpcd
+SENSORS
+# Configure the packaged SDSP daemon with the OnePlus sensor registry root.
+mkdir -p "$device/mkosi.extra/usr/lib/systemd/system/hexagonrpcd.service.d" "$device/mkosi.extra/usr/lib/systemd/system/multi-user.target.wants" "$device/mkosi.extra/usr/lib/systemd/system/iio-sensor-proxy.service.d"
+cat >"$device/mkosi.extra/usr/lib/systemd/system/hexagonrpcd.service.d/90-tuxphone.conf" <<'UNIT'
+[Unit]
+ConditionPathExists=/dev/fastrpc-sdsp
+ConditionPathExists=/usr/share/qcom/sdm845/OnePlus/oneplus6/sensors/registry
+[Service]
+ExecStart=
+ExecStart=/usr/bin/hexagonrpcd -f /dev/fastrpc-sdsp -s -R /usr/share/qcom/sdm845/OnePlus/oneplus6
+Restart=on-failure
+RestartSec=3s
+UNIT
+ln -sfn ../hexagonrpcd.service "$device/mkosi.extra/usr/lib/systemd/system/multi-user.target.wants/hexagonrpcd.service"
+cat >"$device/mkosi.extra/usr/lib/systemd/system/iio-sensor-proxy.service.d/90-tuxphone.conf" <<'UNIT'
+[Unit]
+Wants=hexagonrpcd.service
+After=hexagonrpcd.service
+UNIT
+mkdir -p "$device/mkosi.postinst.d"
+cat >"$device/mkosi.postinst.d/096-tuxphone-sensors.chroot" <<'CHECK'
+#!/bin/sh
+set -eu
+test -x /usr/bin/hexagonrpcd || echo "WARNING: hexagonrpcd executable missing" >&2
+test -f /usr/lib/systemd/system/hexagonrpcd.service || echo "WARNING: hexagonrpcd unit missing" >&2
+ dpkg-query -W iio-sensor-proxy libssc2 hexagonrpcd || true
+root=/usr/share/qcom/sdm845/OnePlus/oneplus6
+for dir in "$root/sensors/registry" "$root/dsp/sdsp"; do
+  if test -d "$dir"; then
+    find "$dir" -type f | head -20
+  else
+    echo "WARNING: missing OnePlus sensor firmware directory: $dir" >&2
+  fi
+done
+CHECK
+chmod 755 "$device/mkosi.postinst.d/096-tuxphone-sensors.chroot"
+# Matrix from postmarketOS device-oneplus-enchilada (MR 4050).
+cat >"$device/mkosi.extra/usr/lib/udev/rules.d/81-libssc-oneplus-enchilada.rules" <<'RULE'
+SUBSYSTEM=="misc", KERNEL=="fastrpc-*", ENV{ACCEL_MOUNT_MATRIX}+="-1, 0, 0; 0, -1, 0; 0, 0, -1"
+RULE
+
 sed -i -e 's/ImageId=BengalOS/ImageId=Tuxphone/' -e '/^RootPassword=/d' -e 's/bengalos-splash/tuxphone/' -e '/^        bengalos-base$/a\        waydroid' mkosi.conf
 sed -i -e 's/Phosh BengalOS roaming/Tuxphone Preview/' -e 's/Phosh BengalOS/Tuxphone/' -e 's/^ID=bengalos/ID=tuxphone/' -e 's|^HOME_URL=.*|HOME_URL="https://github.com/LiohMoeller/Tuxphone"|' -e 's|^\(SUPPORT_URL\|BUG_REPORT_URL\)=.*|\1="https://github.com/LiohMoeller/Tuxphone/issues"|' mkosi.postinst.d/004-os-release.sh.chroot
 cat >mkosi.postinst.d/005-motd.sh.chroot <<'MOTD'
