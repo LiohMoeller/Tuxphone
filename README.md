@@ -175,15 +175,43 @@ Das Weltraumbild stammt aus [VibeOS](https://github.com/pulpoff/vibeos/tree/1395
 
 ### SSH für die Fehlersuche
 
-Melde dich zuerst am Telefon an, damit das verschlüsselte Home geöffnet ist. Kopiere nur den öffentlichen Schlüssel des Rechners als Datei `~/client.pub` auf das Telefon und prüfe seinen Fingerabdruck mit `ssh-keygen -lf ~/client.pub`. Vergleiche ihn mit dem Original. Im Terminal auf dem Telefon kannst du dann den Zugang für diesen Schlüssel einrichten.
+Der SSH-Server ist standardmässig ausgeschaltet. Du startest ihn bei Bedarf selbst im Terminal auf dem Telefon. Er läuft dann, bis du ihn stoppst oder das Telefon neu startest.
+
+**1. Einmalig den Schlüssel hinterlegen**
+
+Melde dich am Telefon an, damit dein verschlüsseltes Home-Verzeichnis geöffnet ist. Kopiere nur den öffentlichen SSH-Schlüssel deines Rechners als `~/client.pub` auf das Telefon. Prüfe dort mit `ssh-keygen -lf ~/client.pub`, ob der Fingerabdruck mit dem Original auf dem Rechner übereinstimmt. Wenn er übereinstimmt, führe auf dem Telefon diese Befehle aus.
 
 ```sh
 install -d -m 700 ~/.ssh
 touch ~/.ssh/authorized_keys
 chmod 600 ~/.ssh/authorized_keys
 cat ~/client.pub >> ~/.ssh/authorized_keys
+```
+
+Der Schlüssel bleibt gespeichert. Der SSH-Server ist weiterhin ausgeschaltet.
+
+**2. SSH auf dem Telefon starten**
+
+```sh
 sudo systemctl start ssh.service
+```
+
+Gib bei der sudo-Abfrage deine persönliche PIN ein. Jetzt läuft der SSH-Server. Der Befehl `start` richtet keinen automatischen Start ein.
+
+**3. Vom Rechner aus verbinden**
+
+Lass dir auf dem Telefon den Fingerabdruck des SSH-Servers anzeigen.
+
+```sh
 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
-Verbinde dich im vertrauenswürdigen lokalen Netz vom Rechner aus mit `ssh benutzername@telefon-ip`. Vergleiche beim ersten Zugang den angezeigten ED25519-Fingerabdruck mit dem des Telefons. Die PIN wird nur lokal für sudo benötigt. Beende den Dienst anschliessend mit `sudo systemctl stop ssh.service`. SSH bleibt beim nächsten Start ausgeschaltet.
+Verbinde dich im vertrauenswürdigen lokalen Netz vom Rechner aus mit `ssh benutzername@telefon-ip`. Ersetze die Platzhalter durch deinen Benutzernamen und die IP-Adresse des Telefons. Bestätige beim ersten Verbinden den angezeigten ED25519-Fingerabdruck nur, wenn er mit dem auf dem Telefon übereinstimmt.
+
+**4. SSH auf dem Telefon stoppen**
+
+```sh
+sudo systemctl stop ssh.service
+```
+
+Auch wenn du diesen Schritt auslässt, ist der SSH-Server nach einem Neustart wieder ausgeschaltet. Für den nächsten Zugriff mit demselben Schlüssel beginnst du nach der Anmeldung bei Schritt 2.
