@@ -118,12 +118,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        soc: ${{ fromJSON(github.event_name == 'push' && '["sdm845"]' || '["sdm845","sdm670","sc7280"]') }}
-    needs: [phone, qemu-ota, qemu-preview]
+        soc: [sdm845, sdm670, sc7280]
+    needs: [phone, qemu-ota]
     if: >-
       github.repository == 'LiohMoeller/Tuxphone' &&
-      ((github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-        contains(github.event.head_commit.message, '[sdm845-preview]')) ||
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
        (github.event_name == 'workflow_dispatch' && inputs.publish) ||
        (github.event_name == 'schedule' && vars.TUXPHONE_PLASMA_OTA_PUBLISH == 'true'))
     runs-on: ubuntu-latest
@@ -145,7 +144,7 @@ jobs:
         run: bash ota/publish-plasma.sh ota-feed "${{ matrix.soc }}"
 
   release:
-    needs: [phone, qemu-preview, qemu-ota]
+    needs: [phone, qemu-preview]
     if: github.repository == 'LiohMoeller/Tuxphone' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency: oneplus6-flash-release
@@ -165,6 +164,10 @@ jobs:
         with:
           name: Tuxphone-Plasma-sdm670-OTA-flash
           path: pixel-test/
+      - uses: actions/download-artifact@v5
+        with:
+          name: Tuxphone-Plasma-sc7280-OTA-flash
+          path: sc7280-test/
       - uses: actions/download-artifact@v5
         with:
           name: Tuxphone-qemu-arm64
@@ -196,6 +199,15 @@ jobs:
             split -b 1900M -d -a 2 "$pixel" "$pixel.part-"
             printf '%s\n' "$pixel".part-* > Pixel3a-parts.txt
           )
+          (
+            cd sc7280-test
+            sha256sum -c SHA256SUMS
+            image=Tuxphone-SC7280.img.xz
+            mv Tuxphone_[0-9]*.img.xz "$image"
+            sha256sum "$image" > SC7280-SHA256SUMS
+            split -b 1900M -d -a 2 "$image" "$image.part-"
+            printf '%s\n' "$image".part-* > SC7280-parts.txt
+          )
           # Keep the historical tag and OP6 asset names for existing clients.
           cd phone-test
           sha256sum -c SHA256SUMS
@@ -207,11 +219,12 @@ jobs:
           tag="oneplus6-preview-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
           python3 ../tools/release-notes.py "$tag" "$GITHUB_SHA" >"$RUNNER_TEMP/release-notes.md"
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
-            --title "Tuxphone · OnePlus 6 + Pixel 3a Preview $GITHUB_RUN_NUMBER" \
+            --title "Tuxphone · OnePlus 6 + Pixel 3a + SC7280 Preview $GITHUB_RUN_NUMBER" \
             --notes-file "$RUNNER_TEMP/release-notes.md"
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" \
             ../tools/flash-oneplus6.sh "$image".part-* parts.txt SHA256SUMS \
             ../pixel-test/Tuxphone-Pixel3a.img.xz.part-* ../pixel-test/Pixel3a-parts.txt ../pixel-test/Pixel3a-SHA256SUMS \
+            ../sc7280-test/Tuxphone-SC7280.img.xz.part-* ../sc7280-test/SC7280-parts.txt ../sc7280-test/SC7280-SHA256SUMS \
             ../start-qemu.sh ../Tuxphone-qemu-arm64.tar.part-* \
             ../qemu-parts.txt ../qemu-archive.sha256
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
