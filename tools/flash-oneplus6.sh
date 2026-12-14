@@ -13,7 +13,7 @@ trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 
 if [[ $tag == --check ]]; then
-  flash_uboot=y
+  flash_uboot=n
 else
   command -v python3 >/dev/null || { echo 'Install python3 for GPT validation.' >&2; exit 1; }
   read -r -p 'Flash OnePlus 6 (enchilada) U-Boot as well? [y/N] ' flash_uboot
@@ -111,13 +111,6 @@ if ! "${fastboot[@]}" --version; then
   "${fastboot[@]}" --version
 fi
 echo 'Connect only your OnePlus 6. Stop on FAILED or if the Fastboot menu disappears.'
-slot=
-if [[ $flash_uboot == [yY] ]]; then
-  "${fastboot[@]}" getvar current-slot
-  read -r -p 'Enter the displayed current-slot (a or b), or press Enter to abort: ' slot
-  [[ $slot == [ab] ]] || exit 1
-fi
-
 # Keep the interactive read and all writes on the terminal. For the safety
 # checks use regular files, never a pipe, PTY or command substitution.
 "${fastboot[@]}" devices >devices.txt
@@ -132,32 +125,41 @@ fi
 serial=${BASH_REMATCH[1]}
 fastboot+=(-s "$serial")
 
-# One connection for the independent cross-check. Some clients return
-# success even for a remote FAILED response, so validate every reply.
-checks=(getvar product getvar unlocked)
-if [[ -n $slot ]]; then
-  checks+=(getvar current-slot)
-fi
-status=0
-"${fastboot[@]}" "${checks[@]}" >checks.txt 2>&1 || status=$?
-cat checks.txt
-if (( status != 0 )) || ! awk -v slot="$slot" '
-  { sub(/\r$/, "") }
-  /FAILED|error:/ { bad=1 }
-  $1=="product:" { product++; if (NF!=2 || $2!="sdm845") bad=1 }
-  $1=="unlocked:" { unlocked++; if (NF!=2 || $2!="yes") bad=1 }
-  $1=="current-slot:" { slots++; if (NF!=2 || $2!=slot) bad=1 }
-  END { exit (bad || product!=1 || unlocked!=1 || slots+0!=(slot!="" ? 1 : 0)) }
-' checks.txt; then
-  echo 'Fastboot check failed. Require SDM845, unlocked: yes and matching slot if selected.' >&2
-  exit 1
-fi
+printf 'Selected serial: %s. Check the physical model. OnePlus 6T is unsupported.\n' "$serial"
+read -r -p 'Type OnePlus 6 to confirm this is a OnePlus 6 (enchilada): ' model
+[[ $model == 'OnePlus 6' ]] || { echo 'Model not confirmed.' >&2; exit 1; }
+
+# Some Fastboot versions return zero on remote failures.
+check_value() {
+  local key=$1 expected=$2 status=0
+  "${fastboot[@]}" getvar "$key" >reply.txt 2>&1 || status=$?
+  cat reply.txt
+  if (( status != 0 )) || ! awk -v key="$key:" -v expected="$expected" '
+    { sub(/\r$/, "") }
+    /FAILED|error:/ { bad=1 }
+    $1==key { count++; if (NF!=2 || $2!=expected) bad=1 }
+    END { exit (bad || count!=1) }
+  ' reply.txt; then
+    printf 'Fastboot check failed. Expected %s: %s\n' "$key" "$expected" >&2
+    exit 1
+  fi
+}
+
+check_value unlocked yes
 if [[ $tag == --check ]]; then
-  echo 'Read-only checks passed. Verify the model and serial yourself.'
+  echo 'Read-only check passed. Bootloader unlocked.'
   exit 0
 fi
 
-printf 'Verify OnePlus 6 (enchilada), serial %s. This will erase userdata.\n' "$serial"
+slot=
+if [[ $flash_uboot == [yY] ]]; then
+  "${fastboot[@]}" getvar current-slot
+  read -r -p 'Enter the displayed current-slot (a or b), or press Enter to abort: ' slot
+  [[ $slot == [ab] ]] || exit 1
+  check_value current-slot "$slot"
+fi
+
+printf 'Verify OnePlus 6 (enchilada), serial %s. This will erase dtbo and overwrite userdata.\n' "$serial"
 if [[ -n $slot ]]; then
   printf 'U-Boot target: boot_%s\n' "$slot"
 fi

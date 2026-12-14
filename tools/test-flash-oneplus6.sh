@@ -15,7 +15,7 @@ echo "$*" >>"$LOG"
 shift
 bound=no
 if [[ $1 == -s ]]; then
- [[ $2 == 1fdb00b0 ]] || exit 91
+ [[ $2 == "$SERIAL" ]] || exit 91
  bound=yes
  shift 2
 fi
@@ -24,28 +24,35 @@ case "$*" in
 devices)
  case $CASE in
   none) printf '\n \t\r\n';;
-  check) printf '1fdb00b0\t fastboot\n\n';;
-  checkb) printf '\r\n1fdb00b0\t fastboot\r\n \t\r\n';;
-  multi) printf '1fdb00b0 fastboot\n\nother fastboot\n';;
-  unexpected) printf '1fdb00b0 fastboot\nunexpected output\n';;
-  offline) printf '1fdb00b0 offline\n';;
-  *) echo '1fdb00b0 fastboot';;
+  check) printf '%s\t fastboot\n\n' "$SERIAL";;
+  checkb) printf '\r\n%s\t fastboot\r\n \t\r\n' "$SERIAL";;
+  multi) printf '%s fastboot\n\nother fastboot\n' "$SERIAL";;
+  unexpected) printf '%s fastboot\nunexpected output\n' "$SERIAL";;
+  offline) echo "$SERIAL offline";;
+  *) echo "$SERIAL fastboot";;
  esac;;
+'getvar unlocked')
+ [[ $bound == yes ]] || exit 94
+ case $CASE in
+  unlockerror) echo "FAILED (remote: 'unknown command')";;
+  absent) exit 0;;
+  repeated) echo 'unlocked: no';;
+  nonzero) echo 'unlocked: yes'; exit 1;;
+ esac
+ echo "unlocked: ${LOCK:-yes}" >&2;;
 'getvar current-slot')
- [[ $bound == no && /dev/fd/2 -ef /dev/fd/8 ]] || exit 93
- [[ $CASE != remote ]] || { echo 'FAILED' >&2; exit 1; }
- printf 'current-slot: %s\n' "$SLOT" >&2;;
-'getvar product getvar unlocked'|'getvar product getvar unlocked getvar current-slot')
- [[ $bound == yes && -f /dev/fd/2 ]] || exit 94
- echo "product: ${PRODUCT:-sdm845}"
- echo "unlocked: ${LOCK:-yes}"
- [[ $# == 6 ]] || exit 0
+ [[ $bound == yes ]] || exit 93
+ if [[ /dev/fd/2 -ef /dev/fd/8 ]]; then
+  [[ $CASE != remote ]] || { echo 'FAILED' >&2; exit 1; }
+  echo "current-slot: $SLOT" >&2
+  exit 0
+ fi
  case $CASE in
  missing) exit 0;;
  zero) echo "FAILED (remote: 'GetVar Variable Not found')"; echo 'current-slot: a';;
  bad) echo 'current-slot: c';;
  duplicate) echo 'current-slot: a'; echo 'current-slot: b';;
- changed) if [[ $bound == yes ]]; then echo 'current-slot: b'; else echo 'current-slot: a'; fi;;
+ changed) echo 'current-slot: b';;
  *) printf 'current-slot: %s\r\nFinished. Total time: 0.002s\n' "$SLOT" >&2;;
  esac;;
 'flash boot_'*|'erase dtbo'|reboot) [[ $bound == yes ]];;
@@ -77,7 +84,7 @@ with zipfile.ZipFile("u-boot.zip", "w") as z:
     z.writestr("binaries/u-boot-oneplus-enchilada.img", b"test")
 for (
     c
-) in "a b check checkb locked remote zero bad duplicate changed multi wrong cancel skip corrupt corruptboot long failwrite invalid missing mistyped empty illegal none unexpected offline".split():
+) in "a b check checkb locked remote zero bad duplicate changed multi wrong cancel skip corrupt corruptboot long failwrite invalid missing mistyped empty illegal none unexpected offline unlockerror absent repeated nonzero blankmodel skiplocked".split():
     t = bytearray(16384)
     t[0] = 1
     n = ("x" * (25 if c == "long" else 24)).encode("utf-16le")
@@ -99,6 +106,9 @@ for (
     )
     Path("log").write_text("")
     slot = "b" if c in ["b", "checkb"] else "a"
+    serial = "Test-001" if c in ["b", "checkb", "skip"] else "abcdef12"
+    skip = c in ["skip", "skiplocked"]
+    model = {"wrong": "OnePlus 6T", "blankmodel": ""}.get(c, "OnePlus 6")
     r = subprocess.run(
         [
             "bash",
@@ -117,14 +127,14 @@ for (
             CASE=c,
             SLOT=slot,
             PATH=str(d / "mock") + ":/usr/bin",
-            LOCK="no" if c == "locked" else "yes",
-            PRODUCT="wrong" if c == "wrong" else "sdm845",
+            LOCK="no" if c in ["locked", "skiplocked"] else "yes",
+            SERIAL=serial,
         ),
         input=(
-            "n\nFLASH\n" if c == "skip" else
-            ("" if c.startswith("check") else "y\n")
-            + {"mistyped": "b", "empty": "", "illegal": "c"}.get(c, slot)
-            + ("\nNO\n" if c == "cancel" else "\nFLASH\n")
+            ("" if c.startswith("check") else "n\n" if skip else "y\n")
+            + model + "\n"
+            + ("" if skip else {"mistyped": "b", "empty": "", "illegal": "c"}.get(c, slot) + "\n")
+            + ("NO\n" if c == "cancel" else "FLASH\n")
         ),
         capture_output=True,
         text=True,
@@ -143,13 +153,20 @@ for (
         expected += ["erase dtbo", "-S 100M flash userdata Tuxphone-OnePlus6.img"]
         if c != "failwrite":
             expected += ["reboot"]
-    assert writes == ["fastboot -s 1fdb00b0 " + i for i in expected] and (
+    assert writes == [f"fastboot -s {serial} " + i for i in expected] and (
         r.returncode == 0
     ) == (c in ["a", "b", "check", "checkb", "skip"]), (c, log, r)
     if c in ["none", "multi", "unexpected", "offline"]:
         assert log[-1] == "fastboot devices", (c, log)
-    if c.startswith("check"):
-        assert log[1] == "fastboot getvar current-slot" and len(log) == 4
+    assert not any("product" in line for line in log)
+    if c in ["wrong", "blankmodel"]:
+        assert log[-1] == "fastboot devices"
+    queries = [line for line in log if "getvar" in line]
+    unlock = f"fastboot -s {serial} getvar unlocked"
+    if c.startswith("check") or skip:
+        assert queries == [unlock], log
+    if c in ["a", "b"]:
+        assert queries == [unlock] + [f"fastboot -s {serial} getvar current-slot"] * 2
     print(c, "PASS")
 EOF
 chmod +x mock/*
