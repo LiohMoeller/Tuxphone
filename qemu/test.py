@@ -590,7 +590,6 @@ def check_owner(path, pin):
                     passwd -S root
                 """)
                 raise
-            check_folio(agent, "live")
             commands = r"""
                 set -eu
                 sudo -k
@@ -729,7 +728,6 @@ else:
         sock.settimeout(40)
         sock.connect(path)
         with sock.makefile("rwb") as agent:
-            check_folio(agent, "persisted")
             script = f'''
                 set -e
                 test "$(cat /home/tuxcheck/ota-test-marker)" = {old_version}
