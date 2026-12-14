@@ -1,0 +1,12 @@
+[
+  {
+    "id": "de",
+    "label": "Deutsch",
+    "locale": "de_DE.UTF-8"
+  },
+  {
+    "id": "en",
+    "label": "English (US)",
+    "locale": "en_US.UTF-8"
+  }
+]
