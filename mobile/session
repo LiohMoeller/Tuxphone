@@ -45,11 +45,8 @@ locale_config="$config_dir/plasma-localerc"
 if [ ! -e "$locale_config" ] &&
     preferred_locale=$(homectl --json=short inspect "$(id -un)" |
         python3 -c 'import json, sys; print(json.load(sys.stdin).get("preferredLanguage", ""))'); then
-    case "$preferred_locale" in
-        de_CH.UTF-8) translation=de ;;
-        en_GB.UTF-8) translation=en_GB ;;
-        *) translation= ;;
-    esac
+    preferred_locale=$(printf '%s' "$preferred_locale" | sed -e 's/^de_CH.UTF-8$/de_DE.UTF-8/' -e 's/^en_GB.UTF-8$/en_US.UTF-8/')
+    translation=$(python3 -c 'import json,sys; print(next((x["id"] for x in json.load(open("/usr/lib/tuxphone/languages.json")) if x["locale"] == sys.argv[1]), ""))' "$preferred_locale")
     if [ -n "$translation" ]; then
         if mkdir -p "$config_dir" && (
             set -C
@@ -65,6 +62,8 @@ fi
 
 # Restore the selected language on every login, including after OTA.
 if [ -r "$locale_config" ]; then
+    # Migrate only the two formerly shipped defaults.
+    sed -i -e 's/^LANG=de_CH.UTF-8$/LANG=de_DE.UTF-8/' -e 's/^LANG=en_GB.UTF-8$/LANG=en_US.UTF-8/' -e 's/^LANGUAGE=en_GB$/LANGUAGE=en/' "$locale_config"
     selected=$(kreadconfig6 --file "$locale_config" --group Formats --key LANG)
     translations=$(kreadconfig6 --file "$locale_config" --group Translations --key LANGUAGE)
     if [ -n "$selected" ]; then
