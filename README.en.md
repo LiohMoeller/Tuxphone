@@ -20,7 +20,7 @@ The following devices are currently supported or under development.
 Use the graphical [TuxPhone Installer](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest). It downloads your chosen Tuxphone version from GitHub, verifies the image and guides you through installation. You do not need to download or extract the phone image yourself.
 
 > [!WARNING]
-> The installer is experimental alpha software. If it only detects your phone or lists no compatible preview, stop here. **Unlocking the bootloader and installing Tuxphone each erase all data on the phone.** Back up your data elsewhere and have a recovery image ready.
+> The installer is experimental alpha software. If it only detects your phone or lists no compatible preview, stop here. **Installing Tuxphone erases all user data on the phone.** Back up your data elsewhere and have a recovery image ready.
 
 ### Download the installer
 
@@ -38,7 +38,7 @@ On Linux, run the installer as a regular user. On Debian or Ubuntu, you may need
 2. **Confirm the model.** Verify the physical model. If Fastboot reports only the chipset, check the model on the phone. Enter the exact model name when prompted. Leave **Install U-Boot (first installation)** selected. Tuxphone needs U-Boot to start. Clear the checkbox only if the same U-Boot version is already installed in the active boot slot.
 3. **Select version.** The latest compatible preview is selected by default. Click **Refresh** to reload the list or choose an older version. Select **Next** to download and verify the files.
 
-If the bootloader is locked, enable OEM unlocking in Android developer options first. **Unlocking alone erases all data.** Type `UNLOCK` in the installer, follow the instructions on the phone and detect the device again in Fastboot.
+If the bootloader is locked, enable OEM unlocking in Android developer options first. Enabling this setting alone does not erase any data. **Confirming the bootloader unlock on the phone may trigger a factory reset.** Type `UNLOCK` in the installer, follow the instructions on the phone and detect the device again in Fastboot.
 
 ### Confirm installation
 

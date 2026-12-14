@@ -20,7 +20,7 @@ Folgende Geräte werden aktuell unterstützt oder befinden sich in Entwicklung.
 Verwende den grafischen [TuxPhone Installer](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest). Er lädt die gewählte Tuxphone-Version von GitHub, prüft das Image und führt dich durch die Installation. Du musst das Image weder selbst herunterladen noch entpacken.
 
 > [!WARNING]
-> Der Installer ist eine experimentelle Alpha-Version. Wenn er dein Gerät nur erkennt oder keine passende Preview anbietet, brich die Installation ab. **Sowohl das Entsperren des Bootloaders als auch die Installation löschen alle Daten auf dem Telefon.** Sichere deine Daten extern und halte ein Wiederherstellungsimage bereit.
+> Der Installer ist eine experimentelle Alpha-Version. Wenn er dein Gerät nur erkennt oder keine passende Preview anbietet, brich die Installation ab. **Die Installation von Tuxphone löscht alle Nutzerdaten auf dem Telefon.** Sichere deine Daten extern und halte ein Wiederherstellungsimage bereit.
 
 ### Installer herunterladen
 
@@ -38,7 +38,7 @@ Starte den Installer unter Linux als normaler Benutzer. Für den USB-Zugriff auf
 2. **Modell bestätigen.** Vergleiche das angezeigte Modell mit dem Telefon. Zeigt Fastboot nur den Chipsatz an, prüfe die Modellbezeichnung am Gerät. Gib den genauen Modellnamen ein, wenn der Installer danach fragt. Lass «U-Boot installieren (Erstinstallation)» aktiviert. Tuxphone benötigt U-Boot zum Starten. Entferne den Haken nur, wenn dieselbe U-Boot-Version bereits im aktiven Boot-Slot installiert ist.
 3. **Version wählen.** Die neueste passende Preview ist vorausgewählt. Mit «Aktualisieren» lädst du die Liste neu. Du kannst auch eine ältere Version wählen. Klicke auf «Weiter», um die Dateien herunterzuladen und zu prüfen.
 
-Falls der Bootloader gesperrt ist, aktiviere zuerst die OEM-Entsperrung in den Android-Entwickleroptionen. **Schon beim Entsperren gehen alle Daten verloren.** Gib im Installer `UNLOCK` ein, folge den Hinweisen am Telefon und lass das Gerät danach in Fastboot erneut erkennen.
+Falls der Bootloader gesperrt ist, aktiviere zuerst die OEM-Entsperrung in den Android-Entwickleroptionen. Diese Einstellung allein löscht keine Daten. **Wenn du das Entsperren des Bootloaders am Telefon bestätigst, kann das Gerät auf die Werkseinstellungen zurückgesetzt werden.** Gib im Installer `UNLOCK` ein, folge den Hinweisen am Telefon und lass das Gerät danach in Fastboot erneut erkennen.
 
 ### Installation bestätigen
 
