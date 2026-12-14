@@ -1,6 +1,7 @@
 [Content]
 Packages=
         plasma-mobile-core
+        plasma-mobile-tweaks
         plasma-mobile-phone
         plasma-mobile-full
         arkade
