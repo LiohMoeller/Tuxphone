@@ -21,7 +21,8 @@ unlock_output=$("${fastboot[@]}" getvar unlocked 2>&1) || {
   printf '%s\n' "$unlock_output" >&2
   exit 1
 }
-if ! grep -Eq '(^|[[:space:]])unlocked:[[:space:]]*yes[[:space:]]*
+if ! grep -Eq '(^|[[:space:]])unlocked:[[:space:]]*yes[[:space:]]*$' <<< "$unlock_output"; then
+  printf '%s\n' "$unlock_output" >&2
   echo 'Unlock the bootloader before installing Tuxphone.' >&2
   exit 1
 fi
