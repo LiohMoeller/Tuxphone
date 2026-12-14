@@ -15,16 +15,18 @@ cd "$work"
 if [[ $tag == --check ]]; then
   flash_uboot=n
 else
-  command -v python3 >/dev/null || { echo 'Install python3 for GPT validation.' >&2; exit 1; }
-  read -r -p 'Flash OnePlus 6 (enchilada) U-Boot as well? [y/N] ' flash_uboot
-  [[ $flash_uboot == [yYnN] || -z $flash_uboot ]] || exit 1
+  command -v python3 >/dev/null || { echo 'Install Python 3 so the installer can check the partition table.' >&2; exit 1; }
+  echo 'Tuxphone uses U-Boot to start the phone.'
+  echo 'Type y to install or replace U-Boot. Press Enter to keep the existing version.'
+  read -r -p 'Install U-Boot? [y/N] ' flash_uboot
+  [[ $flash_uboot == [yYnN] || -z $flash_uboot ]] || { echo 'Please enter y or n. Setup cancelled.' >&2; exit 1; }
 fi
 
 prepare_images() {
   local index=0 part
   printf 'Preparing %s. Nothing will be written to the phone before FLASH.\n' "$tag"
   if [[ $flash_uboot == [yY] ]]; then
-    echo 'U-Boot will be reinstalled on the active slot.'
+    echo 'The installer will write U-Boot to the active boot slot.'
   else
     echo 'Keeping the installed U-Boot.'
   fi
@@ -50,7 +52,7 @@ prepare_images() {
   xz -dv "$image.xz"
 
   # Read just the primary GPT from the Android sparse image (4096-byte sectors).
-  echo 'Checking the GPT and partition names...'
+  echo 'Checking the partition table and partition names...'
   python3 - "$image" <<'PY'
 import struct
 import sys
@@ -58,7 +60,7 @@ import zlib
 
 def require(ok):
     if not ok:
-        sys.exit("Invalid sparse image or GPT. Refusing to flash.")
+        sys.exit("The system image or its partition table is invalid. Installation stopped.")
 
 with open(sys.argv[1], "rb") as f:
     magic, major, _, hs, cs, bs, blocks, chunks, _ = struct.unpack("<I4H4I", f.read(28))
@@ -99,7 +101,7 @@ with open(sys.argv[1], "rb") as f:
         if table[offset:offset+16] != bytes(16):
             name = table[offset+56:offset+128].decode("utf-16le").split("\0", 1)[0]
             if len(name.encode("utf-16le")) > 48:
-                sys.exit("GPT name exceeds 24 UTF-16 units. Refusing to flash.")
+                sys.exit("A partition name exceeds the OnePlus 6 limit of 24 UTF-16 units. Installation stopped.")
 PY
 
   if [[ "$flash_uboot" == [yY] ]]; then
@@ -122,7 +124,9 @@ if ! "${fastboot[@]}" --version; then
   fastboot=(sudo "$fastboot_bin")
   "${fastboot[@]}" --version
 fi
-echo 'Connect only your OnePlus 6. Stop on FAILED or if the Fastboot menu disappears.'
+echo 'Connect your OnePlus 6 by USB. Disconnect any other phones or tablets.'
+echo 'Check that the phone shows the full Fastboot menu with device details.'
+echo 'If you see only the Fastboot logo or a command reports FAILED, press Ctrl+C before starting the installation.'
 # Keep the interactive read and all writes on the terminal. For the safety
 # checks use regular files, never a pipe, PTY or command substitution.
 "${fastboot[@]}" devices >devices.txt
@@ -131,15 +135,15 @@ cat devices.txt
 sed '/^[[:space:]]*$/d' devices.txt >device-lines.txt
 mapfile -t devices <device-lines.txt
 if (( ${#devices[@]} != 1 )) || [[ ! ${devices[0]} =~ ^([a-zA-Z0-9._-]+)[[:space:]]+fastboot[[:space:]]*$ ]]; then
-  echo 'Expected exactly one Fastboot device.' >&2
+  echo 'Could not identify a single phone. Check the USB connection and leave only your OnePlus 6 connected in Fastboot mode.' >&2
   exit 1
 fi
 serial=${BASH_REMATCH[1]}
 fastboot+=(-s "$serial")
 
-printf 'Selected serial: %s. Check the physical model. OnePlus 6T is unsupported.\n' "$serial"
-read -r -p 'Type OnePlus 6 to confirm this is a OnePlus 6 (enchilada): ' model
-[[ $model == 'OnePlus 6' ]] || { echo 'Model not confirmed.' >&2; exit 1; }
+printf 'Device serial number: %s\nCheck the model yourself. This installer works only with the OnePlus 6. It cannot install Tuxphone on a OnePlus 6T.\n' "$serial"
+read -r -p 'Type "OnePlus 6" to confirm the model, or press Enter to cancel: ' model
+[[ $model == 'OnePlus 6' ]] || { echo 'Model not confirmed. Setup cancelled.' >&2; exit 1; }
 
 # Some Fastboot versions return zero on remote failures.
 check_value() {
@@ -157,32 +161,36 @@ check_value() {
   fi
 }
 
+echo 'Checking whether the bootloader is unlocked...'
 check_value unlocked yes
 if [[ $tag == --check ]]; then
-  echo 'Read-only check passed. Bootloader unlocked.'
+  echo 'The bootloader is unlocked. The check is complete. Nothing was written to the phone.'
   exit 0
 fi
 
 slot=
 if [[ $flash_uboot == [yY] ]]; then
+  echo 'The phone has two boot slots. Fastboot will show which one is active.'
   "${fastboot[@]}" getvar current-slot
-  read -r -p 'Enter the displayed current-slot (a or b), or press Enter to abort: ' slot
-  [[ $slot == [ab] ]] || exit 1
+  read -r -p 'Type the letter shown after "current-slot" (a or b), or press Enter to cancel: ' slot
+  [[ $slot == [ab] ]] || { echo 'Slot not confirmed. Setup cancelled.' >&2; exit 1; }
 fi
 
 prepare_images
-echo 'Image checks passed. Rechecking the device automatically...'
+echo 'Image checks passed. Checking the phone again before installation...'
 check_value unlocked yes
 if [[ -n $slot ]]; then
   check_value current-slot "$slot"
 fi
 
-printf 'Verify OnePlus 6 (enchilada), serial %s. This will erase dtbo and overwrite userdata.\n' "$serial"
+printf 'Ready to install Tuxphone on OnePlus 6 (serial %s).\nThis will erase all your apps, photos and other data on the phone.\nThe installer will erase dtbo and overwrite userdata.\n' "$serial"
 if [[ -n $slot ]]; then
-  printf 'U-Boot target: boot_%s\n' "$slot"
+  printf 'The installer will also write U-Boot to boot_%s.\n' "$slot"
 fi
-read -r -p 'Only with the full Fastboot menu visible, type FLASH to continue: ' confirm
-[[ "$confirm" == FLASH ]]
+echo 'Check the serial number and make sure the full Fastboot menu is still visible.'
+read -r -p 'Type FLASH to erase your data and install Tuxphone, or press Enter to cancel: ' confirm
+[[ "$confirm" == FLASH ]] || { echo 'Installation cancelled. Nothing was written to the phone.'; exit 1; }
+echo 'Installation started. Keep the USB cable connected until the phone restarts.'
 
 if [[ -n $slot ]]; then
   "${fastboot[@]}" flash "boot_$slot" u-boot-oneplus-enchilada.img
@@ -193,6 +201,6 @@ if "${fastboot[@]}" -S 100M flash userdata "$image"; then
   "${fastboot[@]}" reboot
 else
   status=$?
-  printf 'Flashing userdata failed (exit %s).\n' "$status" >&2
+  printf 'Writing the system image failed (exit %s). The phone may be only partially installed. Keep it in Fastboot mode.\n' "$status" >&2
   exit "$status"
 fi

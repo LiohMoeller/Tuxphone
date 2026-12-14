@@ -101,7 +101,7 @@ Der Block lädt die [aktuelle OnePlus-6-Preview](https://github.com/LiohMoeller/
   installer=$(mktemp)
   trap 'rm -f -- "$installer"' EXIT
   curl -fsSL "https://raw.githubusercontent.com/$repo/main/tools/flash-oneplus6.sh" -o "$installer"
-  printf '%s  %s\n' db0381a29dd3f0d28e2ffe4a02f88d104bee290a363e65bd7ce0094d2a1117ae "$installer" | sha256sum -c -
+  printf '%s  %s\n' 0783e2246713195aeae055f0d54267f55a9065eae79f6f55c0940ebe76bee5a6 "$installer" | sha256sum -c -
   bash -n "$installer"
   bash "$installer" "$tag"
 )
