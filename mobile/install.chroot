@@ -140,10 +140,26 @@ assert js.count(anchor) == 1
 layout.write_text(js.replace(anchor, anchor + """
     desktopsArray[j].currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
     desktopsArray[j].writeConfig("Image", "file:///usr/lib/tuxphone/solar-system.jpg");
-    desktopsArray[j].currentConfigGroup = ["Folio"];
-    if (desktopsArray[j].readConfig("favorites", "__missing__") === "__missing__")
-        desktopsArray[j].writeConfig("favorites", """ + json.dumps(data) + """);
 """))
+# Plasma runs this hook when creating the containment, before Folio loads
+# its models. Folio migrates the setup keys into its own group on first load.
+scripts = pathlib.Path("/usr/share/plasma/look-and-feel/org.kde.breeze.mobile/contents/plasmoidsetupscripts")
+scripts.mkdir(parents=True, exist_ok=True)
+setup = scripts / "org.kde.plasma.mobile.homescreen.folio.js"
+setup.write_text("""
+(function () {
+    var missing = "__tuxphone_missing__";
+    applet.currentConfigGroup = ["Folio"];
+    if (applet.readConfig("favorites", missing) !== missing ||
+        applet.readConfig("pages", missing) !== missing) return;
+    applet.currentConfigGroup = [];
+    if (applet.readConfig("Favourites", missing) !== missing ||
+        applet.readConfig("Pages", missing) !== missing) return;
+    applet.writeConfig("Favourites", """ + json.dumps(data) + """);
+    applet.writeConfig("Pages", "[[]]");
+    applet.reloadConfig();
+})();
+""")
 PYTHON
 # The pre-login service account needs a seat and a runtime directory.
 # Leave the real user login's common-auth, account and session stacks intact.

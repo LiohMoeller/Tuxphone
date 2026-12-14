@@ -39,10 +39,6 @@ terminal = cfg / 'qmlkonsolerc'
 if not terminal.exists():
     write(terminal, '[General]\ncolorScheme=BreezeModified\n')
 
-# No replay on existing containments, including an intentionally empty dock.
-rc = cfg / 'plasma-org.kde.plasma.mobileshell-appletsrc'
-if not rc.exists():
-    (cfg / '.tuxphone-first-folio').touch()
 PYTHON
 
 locale_config="$config_dir/plasma-localerc"
