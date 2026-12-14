@@ -8,123 +8,36 @@ if (( $# != 1 )) || [[ $tag != --check && ! $tag =~ ^oneplus6-(preview|test)-[0-
   exit 2
 fi
 
-# Prefer exactly the command used at the terminal. Never switch clients mid-run.
-fastboot=(sudo fastboot)
-if ! "${fastboot[@]}" --version; then
-  fastboot_bin=$(type -P fastboot) || exit 1
-  [[ $fastboot_bin == /* ]] || exit 1
-  fastboot=(sudo "$fastboot_bin")
-  "${fastboot[@]}" --version
-fi
-printf 'User PATH fastboot: %s\n' "$(type -P fastboot || echo unavailable)"
-# Keep stdin and the controlling terminal for sudo. Give both output
-# descriptors a terminal too, while still capturing the reply for validation.
-command -v python3 >/dev/null || { echo 'Install python3 for Fastboot and GPT validation.' >&2; exit 1; }
-terminal_query() {
-  python3 -I -c '
-import errno, os, pty, subprocess, sys, tty
-
-master, slave = pty.openpty()
-tty.setraw(slave)
-with subprocess.Popen(sys.argv[1:], stdout=slave, stderr=slave) as child:
-    os.close(slave)
-    while True:
-        try:
-            chunk = os.read(master, 4096)
-        except OSError as error:
-            if error.errno != errno.EIO:
-                raise
-            break
-        if not chunk:
-            break
-        sys.stdout.buffer.write(chunk)
-    os.close(master)
-    sys.exit(child.wait())
-' "${fastboot[@]}" "$@"
-}
-
-read_var() {
-  local name=$1 output status=0 value
-  printf 'Running %s getvar %s\n' "${fastboot[*]}" "$name" >&2
-  output=$(terminal_query getvar "$name") || status=$?
-  printf '%s\nExit %d\n' "$output" "$status" >&2
-  # Some clients report remote failures with a successful process status.
-  if (( status != 0 )) || [[ $output == *FAILED* || $output == *error:* ]]; then
-    return 1
-  fi
-  value=$(awk -v key="$name:" '
-    { sub(/\r$/, "") }
-    $1 == key { if (++n != 1 || NF != 2) exit 1; print $2 }
-    END { if (n != 1) exit 1 }
-  ' <<< "$output") || return 1
-  case "$name:$value" in
-    current-slot:[ab]|product:sdm845|unlocked:yes) printf '%s\n' "$value" ;;
-    *) echo "Unexpected $name ($value). Require stock SDM845 Fastboot and an unlocked bootloader." >&2; return 1 ;;
-  esac
-}
+work=$(mktemp -d "$HOME/.tuxphone-flash.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
 
 if [[ $tag == --check ]]; then
   flash_uboot=y
 else
+  command -v python3 >/dev/null || { echo 'Install python3 for GPT validation.' >&2; exit 1; }
   read -r -p 'Flash OnePlus 6 (enchilada) U-Boot as well? [y/N] ' flash_uboot
-fi
-case "$flash_uboot" in
-  [yY]) slot=$(read_var current-slot) ;;
-  ''|[nN]) ;;
-  *) echo 'Enter y or n.' >&2; exit 1 ;;
-esac
-
-# The first unbound read is advisory only. Bind every subsequent operation.
-devices=$(terminal_query devices)
-printf '%s\n' "$devices"
-mapfile -t serials < <(awk 'NF { print $1 }' <<< "$devices")
-if (( ${#serials[@]} != 1 )) || [[ ! $devices =~ ^[[:space:]]*[a-zA-Z0-9._-]+[[:space:]]+fastboot[[:space:]]*$ ]]; then
-  echo 'Connect exactly one OnePlus 6 in bootloader Fastboot.' >&2
-  exit 1
-fi
-fastboot+=(-s "${serials[0]}")
-read_var product >/dev/null
-read_var unlocked >/dev/null
-
-verify_slot() {
-  local current_slot
-  current_slot=$(read_var current-slot) || return 1
-  [[ "$current_slot" == "$slot" ]] || {
-    echo 'The active slot changed. Restart the installer.' >&2
-    return 1
-  }
-}
-
-if [[ $tag == --check ]]; then
-  verify_slot
-  echo 'Read-only checks passed. Verify the model and serial yourself.'
-  exit 0
+  [[ $flash_uboot == [yYnN] || -z $flash_uboot ]] || exit 1
 fi
 
-printf 'This will erase userdata on %s. Verify that it is your OnePlus 6 (enchilada).\n' "${serials[0]}"
-read -r -p 'Type FLASH to continue: ' confirm
-[[ "$confirm" == FLASH ]]
+prepare_images() {
+  release="$repo/releases/download/$tag"
+  image=Tuxphone-OnePlus6.img
+  curl -fsSL --retry 3 "$release/parts.txt" -o parts.txt
+  curl -fsSL --retry 3 "$release/SHA256SUMS" -o SHA256SUMS
+  mapfile -t parts < parts.txt
+  (( ${#parts[@]} > 0 ))
+  for part in "${parts[@]}"; do
+    [[ "$part" =~ ^Tuxphone-OnePlus6\.img\.xz\.part-[0-9]{2}$ ]]
+    curl -fsSL --retry 3 "$release/$part" -o "$part"
+  done
+  cat -- "${parts[@]}" > "$image.xz"
+  [[ $(<SHA256SUMS) =~ ^[0-9a-f]{64}\ \ Tuxphone-OnePlus6\.img\.xz$ ]]
+  sha256sum --strict -c SHA256SUMS
+  xz -d "$image.xz"
 
-work=$(mktemp -d "$HOME/.tuxphone-flash.XXXXXXXX")
-trap 'rm -rf -- "$work"' EXIT
-cd "$work"
-release="$repo/releases/download/$tag"
-image=Tuxphone-OnePlus6.img
-curl -fsSL --retry 3 "$release/parts.txt" -o parts.txt
-curl -fsSL --retry 3 "$release/SHA256SUMS" -o SHA256SUMS
-mapfile -t parts < parts.txt
-(( ${#parts[@]} > 0 ))
-for part in "${parts[@]}"; do
-  [[ "$part" =~ ^Tuxphone-OnePlus6\.img\.xz\.part-[0-9]{2}$ ]]
-  curl -fsSL --retry 3 "$release/$part" -o "$part"
-done
-cat -- "${parts[@]}" > "$image.xz"
-[[ $(<SHA256SUMS) =~ ^[0-9a-f]{64}\ \ Tuxphone-OnePlus6\.img\.xz$ ]]
-sha256sum --strict -c SHA256SUMS
-xz -d "$image.xz"
-
-# Read just the primary GPT from the Android sparse image (4096-byte sectors).
-python3 - "$image" <<'PY'
+  # Read just the primary GPT from the Android sparse image (4096-byte sectors).
+  python3 - "$image" <<'PY'
 import struct
 import sys
 import zlib
@@ -175,14 +88,81 @@ with open(sys.argv[1], "rb") as f:
                 sys.exit("GPT name exceeds 24 UTF-16 units. Refusing to flash.")
 PY
 
-if [[ "$flash_uboot" == [yY] ]]; then
-  bootloader="https://gitlab.nura.eco/tauchgang/u-boot/-/jobs/1616175/artifacts/download?file_type=archive"
-  curl -fsSL --retry 3 "$bootloader" -o u-boot.zip
-  unzip -j u-boot.zip binaries/u-boot-oneplus-enchilada.img
-  printf '%s\n' \
-    '9ecf774f90c98c607ebe60a5b128f06ad09a22eb736c7976f09cf4ac797b8ae3  u-boot-oneplus-enchilada.img' |
-    sha256sum -c -
-  verify_slot
+  if [[ "$flash_uboot" == [yY] ]]; then
+    bootloader="https://gitlab.nura.eco/tauchgang/u-boot/-/jobs/1616175/artifacts/download?file_type=archive"
+    curl -fsSL --retry 3 "$bootloader" -o u-boot.zip
+    unzip -j u-boot.zip binaries/u-boot-oneplus-enchilada.img
+    printf '%s\n' \
+      '9ecf774f90c98c607ebe60a5b128f06ad09a22eb736c7976f09cf4ac797b8ae3  u-boot-oneplus-enchilada.img' |
+      sha256sum -c -
+  fi
+}
+
+if [[ $tag != --check ]]; then
+  prepare_images
+fi
+
+# Prefer exactly the command used at the terminal. Never switch clients mid-run.
+fastboot=(sudo fastboot)
+if ! "${fastboot[@]}" --version; then
+  fastboot_bin=$(type -P fastboot) || exit 1
+  [[ $fastboot_bin == /* ]] || exit 1
+  fastboot=(sudo "$fastboot_bin")
+  "${fastboot[@]}" --version
+fi
+echo 'Connect only your OnePlus 6. Stop on FAILED or if the Fastboot menu disappears.'
+slot=
+if [[ $flash_uboot == [yY] ]]; then
+  "${fastboot[@]}" getvar current-slot
+  read -r -p 'Enter the displayed current-slot (a or b), or press Enter to abort: ' slot
+  [[ $slot == [ab] ]] || exit 1
+fi
+
+# Keep the interactive read and all writes on the terminal. For the safety
+# checks use regular files, never a pipe, PTY or command substitution.
+"${fastboot[@]}" devices >devices.txt
+cat devices.txt
+mapfile -t devices <devices.txt
+if (( ${#devices[@]} != 1 )) || [[ ! ${devices[0]} =~ ^([a-zA-Z0-9._-]+)[[:space:]]+fastboot[[:space:]]*$ ]]; then
+  echo 'Expected exactly one Fastboot device.' >&2
+  exit 1
+fi
+serial=${BASH_REMATCH[1]}
+fastboot+=(-s "$serial")
+
+# One connection for the independent cross-check. Some clients return
+# success even for a remote FAILED response, so validate every reply.
+checks=(getvar product getvar unlocked)
+if [[ -n $slot ]]; then
+  checks+=(getvar current-slot)
+fi
+status=0
+"${fastboot[@]}" "${checks[@]}" >checks.txt 2>&1 || status=$?
+cat checks.txt
+if (( status != 0 )) || ! awk -v slot="$slot" '
+  { sub(/\r$/, "") }
+  /FAILED|error:/ { bad=1 }
+  $1=="product:" { product++; if (NF!=2 || $2!="sdm845") bad=1 }
+  $1=="unlocked:" { unlocked++; if (NF!=2 || $2!="yes") bad=1 }
+  $1=="current-slot:" { slots++; if (NF!=2 || $2!=slot) bad=1 }
+  END { exit (bad || product!=1 || unlocked!=1 || slots+0!=(slot!="" ? 1 : 0)) }
+' checks.txt; then
+  echo 'Fastboot check failed. Require SDM845, unlocked: yes and matching slot if selected.' >&2
+  exit 1
+fi
+if [[ $tag == --check ]]; then
+  echo 'Read-only checks passed. Verify the model and serial yourself.'
+  exit 0
+fi
+
+printf 'Verify OnePlus 6 (enchilada), serial %s. This will erase userdata.\n' "$serial"
+if [[ -n $slot ]]; then
+  printf 'U-Boot target: boot_%s\n' "$slot"
+fi
+read -r -p 'Only with the full Fastboot menu visible, type FLASH to continue: ' confirm
+[[ "$confirm" == FLASH ]]
+
+if [[ -n $slot ]]; then
   "${fastboot[@]}" flash "boot_$slot" u-boot-oneplus-enchilada.img
 fi
 

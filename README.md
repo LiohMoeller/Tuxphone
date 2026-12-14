@@ -81,7 +81,7 @@ Auf Debian oder Ubuntu installierst du die Werkzeuge mit `sudo apt install fastb
 
 Schalte das Telefon aus, halte **Lauter + Ein/Aus** gedrückt und verbinde es im Fastboot-Modus per USB.
 
-Installiere zusätzlich `python3` für die Fastboot-Abfragen und die GPT-Prüfung. Schliesse nur das OnePlus 6 an. Das Skript prüft den Entsperrstatus selbst. Für eine reine Diagnose ersetze im folgenden Block `bash "$installer" "$tag"` durch `bash "$installer" --check`. Bei Fehlern oder einem Wechsel des Fastboot-Menüs brich ab. Prüfe Modell und Seriennummer vor `FLASH`. Dieser Schritt löscht alle Nutzerdaten.
+Installiere zusätzlich `python3` für die GPT-Prüfung. Schliesse nur das OnePlus 6 an. Bei der Diagnose und vor der U-Boot-Installation zeigt Fastboot `current-slot` direkt im Terminal an. Gib nur den gerade angezeigten Buchstaben `a` oder `b` ein. Drücke bei `FAILED` oder fehlender Angabe Enter zum Abbrechen. Das Skript prüft deine Eingabe, das Produkt und den Entsperrstatus nochmals über die Seriennummer. Für eine reine Diagnose ersetze im folgenden Block `bash "$installer" "$tag"` durch `bash "$installer" --check`. Bei Fehlern oder einem Wechsel des Fastboot-Menüs brich ab. Prüfe Modell und Seriennummer vor `FLASH`. Dieser Schritt löscht alle Nutzerdaten.
 
 Falls der Bootloader gesperrt ist, aktiviere in Android unter **Entwickleroptionen → OEM-Entsperrung** die Entsperrung. Starte erneut in Fastboot, führe `sudo "$(command -v fastboot)" oem unlock` aus und bestätige am Telefon. **Das Entsperren löscht alle Daten.** Kehre danach in Fastboot zurück.
 
@@ -99,7 +99,7 @@ Der Block lädt die [aktuelle OnePlus-6-Preview](https://github.com/LiohMoeller/
   installer=$(mktemp)
   trap 'rm -f -- "$installer"' EXIT
   curl -fsSL "https://raw.githubusercontent.com/$repo/main/tools/flash-oneplus6.sh" -o "$installer"
-  printf '%s  %s\n' e19ad76c556dfdaa393b308c12615188c040a9cc28cdae306705bef9a0fc29b9 "$installer" | sha256sum -c -
+  printf '%s  %s\n' 99b0ce76f4a8b3308878c1d9b42a44cda9b35debba08a20e8ff07edf944fa502 "$installer" | sha256sum -c -
   bash -n "$installer"
   bash "$installer" "$tag"
 )

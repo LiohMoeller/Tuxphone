@@ -6,15 +6,13 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 cp "$installer" flash.sh
+
 mkdir mock
 cat >mock/sudo <<'EOF'
 #!/bin/bash
 echo "$*" >>"$LOG"
 [[ $1 == fastboot ]] || exit 90
 shift
-if [[ $* == *getvar* || $1 == devices ]]; then
- [[ -t 1 && -t 2 ]] || { echo "FAILED (remote: 'unknown command')" >&2; exit 0; }
-fi
 bound=no
 if [[ $1 == -s ]]; then
  [[ $2 == 1fdb00b0 ]] || exit 91
@@ -25,16 +23,22 @@ case "$*" in
 --version) echo 'fastboot version test';;
 devices) echo '1fdb00b0 fastboot'; if [[ $CASE == multi ]]; then echo 'other fastboot'; fi;;
 'getvar current-slot')
+ [[ $bound == no && /dev/fd/2 -ef /dev/fd/8 ]] || exit 93
+ [[ $CASE != remote ]] || { echo 'FAILED' >&2; exit 1; }
+ printf 'current-slot: %s\n' "$SLOT" >&2;;
+'getvar product getvar unlocked'|'getvar product getvar unlocked getvar current-slot')
+ [[ $bound == yes && -f /dev/fd/2 ]] || exit 94
+ echo "product: ${PRODUCT:-sdm845}"
+ echo "unlocked: ${LOCK:-yes}"
+ [[ $# == 6 ]] || exit 0
  case $CASE in
- remote) echo "getvar:current-slot FAILED (remote: 'unknown command')" >&2; exit 1;;
+ missing) exit 0;;
  zero) echo "FAILED (remote: 'GetVar Variable Not found')"; echo 'current-slot: a';;
  bad) echo 'current-slot: c';;
  duplicate) echo 'current-slot: a'; echo 'current-slot: b';;
  changed) if [[ $bound == yes ]]; then echo 'current-slot: b'; else echo 'current-slot: a'; fi;;
  *) printf 'current-slot: %s\r\nFinished. Total time: 0.002s\n' "$SLOT" >&2;;
  esac;;
-'getvar product') echo "product: ${PRODUCT:-sdm845}";;
-'getvar unlocked') echo "unlocked: ${LOCK:-yes}";;
 'flash boot_'*|'erase dtbo'|reboot) [[ $bound == yes ]];;
 '-S 100M flash userdata Tuxphone-OnePlus6.img') [[ $CASE != failwrite ]];;
 *) exit 92;;
@@ -64,7 +68,7 @@ with zipfile.ZipFile("u-boot.zip", "w") as z:
     z.writestr("binaries/u-boot-oneplus-enchilada.img", b"test")
 for (
     c
-) in "a b check checkb locked remote zero bad duplicate changed multi wrong cancel skip corrupt corruptboot long failwrite invalid".split():
+) in "a b check checkb locked remote zero bad duplicate changed multi wrong cancel skip corrupt corruptboot long failwrite invalid missing mistyped empty illegal".split():
     t = bytearray(16384)
     t[0] = 1
     n = ("x" * (25 if c == "long" else 24)).encode("utf-16le")
@@ -89,7 +93,7 @@ for (
     r = subprocess.run(
         [
             "bash",
-            "flash.sh",
+            "-c", 'exec bash flash.sh "$1" 8>&2', "test",
             (
                 "--check"
                 if c.startswith("check")
@@ -108,9 +112,10 @@ for (
             PRODUCT="wrong" if c == "wrong" else "sdm845",
         ),
         input=(
-            "n\nFLASH\n"
-            if c == "skip"
-            else "y\nNO\n" if c == "cancel" else "y\nFLASH\n"
+            "n\nFLASH\n" if c == "skip" else
+            ("" if c.startswith("check") else "y\n")
+            + {"mistyped": "b", "empty": "", "illegal": "c"}.get(c, slot)
+            + ("\nNO\n" if c == "cancel" else "\nFLASH\n")
         ),
         capture_output=True,
         text=True,
@@ -133,7 +138,7 @@ for (
         r.returncode == 0
     ) == (c in ["a", "b", "check", "checkb", "skip"]), (c, log, r)
     if c.startswith("check"):
-        assert log[1] == "fastboot getvar current-slot" and len(log) == 6
+        assert log[1] == "fastboot getvar current-slot" and len(log) == 4
     print(c, "PASS")
 EOF
 chmod +x mock/*
