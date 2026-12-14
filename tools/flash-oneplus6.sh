@@ -17,10 +17,36 @@ if ! "${fastboot[@]}" --version; then
   "${fastboot[@]}" --version
 fi
 printf 'User PATH fastboot: %s\n' "$(type -P fastboot || echo unavailable)"
+# Keep stdin and the controlling terminal for sudo. Give both output
+# descriptors a terminal too, while still capturing the reply for validation.
+command -v python3 >/dev/null || { echo 'Install python3 for Fastboot and GPT validation.' >&2; exit 1; }
+terminal_query() {
+  python3 -I -c '
+import errno, os, pty, subprocess, sys, tty
+
+master, slave = pty.openpty()
+tty.setraw(slave)
+with subprocess.Popen(sys.argv[1:], stdout=slave, stderr=slave) as child:
+    os.close(slave)
+    while True:
+        try:
+            chunk = os.read(master, 4096)
+        except OSError as error:
+            if error.errno != errno.EIO:
+                raise
+            break
+        if not chunk:
+            break
+        sys.stdout.buffer.write(chunk)
+    os.close(master)
+    sys.exit(child.wait())
+' "${fastboot[@]}" "$@"
+}
+
 read_var() {
   local name=$1 output status=0 value
   printf 'Running %s getvar %s\n' "${fastboot[*]}" "$name" >&2
-  output=$("${fastboot[@]}" getvar "$name" 2>&1) || status=$?
+  output=$(terminal_query getvar "$name") || status=$?
   printf '%s\nExit %d\n' "$output" "$status" >&2
   # Some clients report remote failures with a successful process status.
   if (( status != 0 )) || [[ $output == *FAILED* || $output == *error:* ]]; then
@@ -49,7 +75,7 @@ case "$flash_uboot" in
 esac
 
 # The first unbound read is advisory only. Bind every subsequent operation.
-devices=$("${fastboot[@]}" devices)
+devices=$(terminal_query devices)
 printf '%s\n' "$devices"
 mapfile -t serials < <(awk 'NF { print $1 }' <<< "$devices")
 if (( ${#serials[@]} != 1 )) || [[ ! $devices =~ ^[[:space:]]*[a-zA-Z0-9._-]+[[:space:]]+fastboot[[:space:]]*$ ]]; then
@@ -74,7 +100,6 @@ if [[ $tag == --check ]]; then
   echo 'Read-only checks passed. Verify the model and serial yourself.'
   exit 0
 fi
-command -v python3 >/dev/null || { echo 'Install python3 for GPT validation.' >&2; exit 1; }
 
 printf 'This will erase userdata on %s. Verify that it is your OnePlus 6 (enchilada).\n' "${serials[0]}"
 read -r -p 'Type FLASH to continue: ' confirm
@@ -162,19 +187,7 @@ if [[ "$flash_uboot" == [yY] ]]; then
 fi
 
 "${fastboot[@]}" erase dtbo
-if "${fastboot[@]}" -S 100M flash userdata "$image" 2>&1 | awk '
-  /Fetching super.*FAILED.*fetch:super:.*unknown command/ {
-    print "Bootloader does not support reading super. Continuing with userdata."
-    skipped_super_probe = 1
-    fflush()
-    next
-  }
-  skipped_super_probe && /^Failed to fetch first [0-9]+ bytes of super partition\r?$/ {
-    skipped_super_probe = 0
-    next
-  }
-  { skipped_super_probe = 0; print; fflush() }
-'; then
+if "${fastboot[@]}" -S 100M flash userdata "$image"; then
   "${fastboot[@]}" reboot
 else
   status=$?

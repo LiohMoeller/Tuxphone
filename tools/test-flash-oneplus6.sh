@@ -12,6 +12,9 @@ cat >mock/sudo <<'EOF'
 echo "$*" >>"$LOG"
 [[ $1 == fastboot ]] || exit 90
 shift
+if [[ $* == *getvar* || $1 == devices ]]; then
+ [[ -t 1 && -t 2 ]] || { echo "FAILED (remote: 'unknown command')" >&2; exit 0; }
+fi
 bound=no
 if [[ $1 == -s ]]; then
  [[ $2 == 1fdb00b0 ]] || exit 91

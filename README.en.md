@@ -67,7 +67,7 @@ On Debian or Ubuntu, run `sudo apt install fastboot curl xz-utils unzip`. On RHE
 
 Power off the phone, hold **Volume Up + Power**, and connect it by USB in bootloader Fastboot.
 
-Install `python3` for GPT validation. Connect only the OnePlus 6. The installer checks the unlock status. For read-only diagnostics replace `bash "$installer" "$tag"` below with `bash "$installer" --check`. Stop if Fastboot reports an error or the menu changes. Verify the model and serial before typing `FLASH`. This erases all user data.
+Install `python3` for Fastboot queries and GPT validation. Connect only the OnePlus 6. The installer checks the unlock status. For read-only diagnostics replace `bash "$installer" "$tag"` below with `bash "$installer" --check`. Stop if Fastboot reports an error or the menu changes. Verify the model and serial before typing `FLASH`. This erases all user data.
 
 If the bootloader is locked, enable **OEM unlocking** in Android's developer options. Return to Fastboot, run `sudo "$(command -v fastboot)" oem unlock` and confirm on the phone. **Unlocking erases all data.** Return to Fastboot after the reset.
 
@@ -85,7 +85,7 @@ The block downloads the [latest OnePlus 6 preview](https://github.com/LiohMoelle
   installer=$(mktemp)
   trap 'rm -f -- "$installer"' EXIT
   curl -fsSL "https://raw.githubusercontent.com/$repo/main/tools/flash-oneplus6.sh" -o "$installer"
-  printf '%s  %s\n' f17255fe67582f14d7a265e20b69074c99835222bd48cb0d9032623076ebb621 "$installer" | sha256sum -c -
+  printf '%s  %s\n' e19ad76c556dfdaa393b308c12615188c040a9cc28cdae306705bef9a0fc29b9 "$installer" | sha256sum -c -
   bash -n "$installer"
   bash "$installer" "$tag"
 )

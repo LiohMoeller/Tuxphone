@@ -81,7 +81,7 @@ Auf Debian oder Ubuntu installierst du die Werkzeuge mit `sudo apt install fastb
 
 Schalte das Telefon aus, halte **Lauter + Ein/Aus** gedrückt und verbinde es im Fastboot-Modus per USB.
 
-Installiere zusätzlich `python3` für die GPT-Prüfung. Schliesse nur das OnePlus 6 an. Das Skript prüft den Entsperrstatus selbst. Für eine reine Diagnose ersetze im folgenden Block `bash "$installer" "$tag"` durch `bash "$installer" --check`. Bei Fehlern oder einem Wechsel des Fastboot-Menüs brich ab. Prüfe Modell und Seriennummer vor `FLASH`. Dieser Schritt löscht alle Nutzerdaten.
+Installiere zusätzlich `python3` für die Fastboot-Abfragen und die GPT-Prüfung. Schliesse nur das OnePlus 6 an. Das Skript prüft den Entsperrstatus selbst. Für eine reine Diagnose ersetze im folgenden Block `bash "$installer" "$tag"` durch `bash "$installer" --check`. Bei Fehlern oder einem Wechsel des Fastboot-Menüs brich ab. Prüfe Modell und Seriennummer vor `FLASH`. Dieser Schritt löscht alle Nutzerdaten.
 
 Falls der Bootloader gesperrt ist, aktiviere in Android unter **Entwickleroptionen → OEM-Entsperrung** die Entsperrung. Starte erneut in Fastboot, führe `sudo "$(command -v fastboot)" oem unlock` aus und bestätige am Telefon. **Das Entsperren löscht alle Daten.** Kehre danach in Fastboot zurück.
 
@@ -99,7 +99,7 @@ Der Block lädt die [aktuelle OnePlus-6-Preview](https://github.com/LiohMoeller/
   installer=$(mktemp)
   trap 'rm -f -- "$installer"' EXIT
   curl -fsSL "https://raw.githubusercontent.com/$repo/main/tools/flash-oneplus6.sh" -o "$installer"
-  printf '%s  %s\n' f17255fe67582f14d7a265e20b69074c99835222bd48cb0d9032623076ebb621 "$installer" | sha256sum -c -
+  printf '%s  %s\n' e19ad76c556dfdaa393b308c12615188c040a9cc28cdae306705bef9a0fc29b9 "$installer" | sha256sum -c -
   bash -n "$installer"
   bash "$installer" "$tag"
 )
