@@ -28,7 +28,9 @@ Verwende den grafischen [TuxPhone Installer](https://github.com/LiohMoeller/Tuxp
 
 [Linux AppImage](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-x86_64.AppImage) · [Debian / Ubuntu DEB](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/tuxphone-installer_amd64.deb) · [Windows EXE](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-Windows-x64.exe) · [macOS Intel ZIP](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-macOS-x64.zip)
 
-Die unsignierten Testversionen sind für x86-64-Computer gedacht. Unter Linux machst du das AppImage ausführbar oder installierst das DEB-Paket. Unter Windows startest du die EXE. Auf einem Intel-Mac entpackst du das ZIP und öffnest die App. Plane mindestens 7 GB freien Speicher für die Installation ein.
+Du brauchst einen PC mit einem 64-Bit-Prozessor von Intel oder AMD oder einen Mac mit Intel-Prozessor. Beim Öffnen kann eine Warnung erscheinen, weil der Installer noch keine digitale Signatur hat.
+
+Unter Linux machst du das AppImage ausführbar oder installierst das DEB-Paket. Unter Windows startest du die EXE. Auf einem Intel-Mac entpackst du das ZIP und öffnest die App. Plane mindestens 7 GB freien Speicher für die Installation ein.
 
 Starte den Installer unter Linux als normaler Benutzer. Für den USB-Zugriff auf ADB und Fastboot brauchst du unter Debian oder Ubuntu gegebenenfalls das Paket `android-sdk-platform-tools-common`. Unter Windows kann ein USB-Treiber erforderlich sein.
 
