@@ -22,6 +22,10 @@ export QT_QUICK_BACKEND=software
 if grep -q '^VARIANT_ID=qemu$' /usr/lib/os-release; then
     export LIBGL_ALWAYS_SOFTWARE=1 KWIN_COMPOSE=Q
 fi
+export XDG_CURRENT_DESKTOP=KDE QT_QPA_PLATFORMTHEME=kde
+export XDG_CONFIG_HOME="$XDG_RUNTIME_DIR/tuxphone-greeter"
+mkdir -p "$XDG_CONFIG_HOME"
+cp /usr/lib/tuxphone/kdeglobals "$XDG_CONFIG_HOME/kdeglobals"
 echo "Launching kwin_wayland"
 set +e
 /usr/bin/kwin_wayland --no-lockscreen --no-global-shortcuts --no-kactivities \

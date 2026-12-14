@@ -11,7 +11,7 @@ test -f /usr/share/applications/org.kde.plasma.keyboard.desktop
 grep -q 'pam_systemd_home.so' /etc/pam.d/common-auth
 test -s /usr/lib/tuxphone/Welcome.qml
 test -s /usr/lib/tuxphone/transition-spinner.svg
-test -s /usr/lib/tuxphone/lockscreen.svg
+test -s /usr/lib/tuxphone/lockscreen.png
 test -s /usr/share/polkit-1/rules.d/10-tuxphone-timezone.rules
 localedef -i de_CH -f UTF-8 de_CH.UTF-8
 localedef -i en_GB -f UTF-8 en_GB.UTF-8
@@ -36,6 +36,9 @@ if test -d /usr/share/xsessions; then find /usr/share/xsessions -name '*.desktop
 systemctl disable plasma-mobile.service
 # Keep the mask in /usr because the immutable image creates /etc at boot.
 ln -sfn /dev/null /usr/lib/systemd/system/plasma-mobile.service
+# Give devices without a working RTC a lower bound before NTP connects.
+touch /usr/lib/clock-epoch
+systemctl enable systemd-timesyncd.service
 systemctl enable greetd.service systemd-homed.service tuxphone-account.socket
 mkdir -p /usr/lib/systemd/system/{graphical,sockets}.target.wants /usr/lib/systemd/user/graphical-session.target.wants
 ln -sfn ../greetd.service /usr/lib/systemd/system/graphical.target.wants/greetd.service
@@ -65,10 +68,38 @@ for variant in images images_dark; do
     ln -s "$wizard/space.png" "$folder/$filename"
   done
 done
-# Only initialise the wallpaper on creation of a new Plasma Mobile desktop.
-layout=/usr/share/plasma/shells/org.kde.plasma.mobileshell/contents/layout.js
-grep -Fq 'desktopsArray[j].wallpaperPlugin' "$layout"
-sed -i '/desktopsArray\[j\].wallpaperPlugin =/a\    desktopsArray[j].currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];\n    desktopsArray[j].writeConfig("Image", "file:///usr/lib/tuxphone/solar-system.jpg");\n    desktopsArray[j].currentConfigGroup = ["Folio"];\n    if (!desktopsArray[j].readConfig("favorites", "")) desktopsArray[j].writeConfig("favorites", "[{\\\"type\\\":\\\"application\\\",\\\"storageId\\\":\\\"org.kde.plasma.dialer.desktop\\\"},{\\\"type\\\":\\\"application\\\",\\\"storageId\\\":\\\"org.kde.phonebook.desktop\\\"},{\\\"type\\\":\\\"application\\\",\\\"storageId\\\":\\\"org.kde.spacebar.desktop\\\"},{\\\"type\\\":\\\"application\\\",\\\"storageId\\\":\\\"org.kde.angelfish.desktop\\\"}]");' "$layout"
+# Include the palette itself so even the pre-login keyboard has dark colours.
+scheme=/usr/share/color-schemes/BreezeDark.colors
+test -s "$scheme"
+awk '/^\[/ {skip=($0=="[General]" || $0=="[KDE]")} !skip' "$scheme" >"$wizard/kdeglobals"
+printf '\n[General]\nColorScheme=BreezeDark\n' >>"$wizard/kdeglobals"
+grep -Fxq '[Colors:Window]' "$wizard/kdeglobals"
+
+# Resolve the desktop IDs shipped by this Debian build.
+python3 - <<'PYTHON'
+import json, pathlib, subprocess
+apps = []
+for package in ("plasma-dialer", "plasma-phonebook", "spacebar", "angelfish"):
+    paths = subprocess.check_output(["dpkg-query", "-L", package], text=True).splitlines()
+    entries = [pathlib.Path(p) for p in paths if p.startswith("/usr/share/applications/") and p.endswith(".desktop")]
+    visible = [p.name for p in entries if "NoDisplay=true" not in p.read_text().splitlines()]
+    if len(visible) != 1:
+        raise SystemExit(f"Ambiguous launcher for {package}: {entries}")
+    apps.append(dict(type="application", storageId=visible[0]))
+data = json.dumps(apps, separators=(",", ":"))
+pathlib.Path("/usr/lib/tuxphone/favorites").write_text(data)
+layout = pathlib.Path("/usr/share/plasma/shells/org.kde.plasma.mobileshell/contents/layout.js")
+js = layout.read_text()
+anchor = 'desktopsArray[j].wallpaperPlugin = "org.kde.image";'
+assert js.count(anchor) == 1
+layout.write_text(js.replace(anchor, anchor + """
+    desktopsArray[j].currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
+    desktopsArray[j].writeConfig("Image", "file:///usr/lib/tuxphone/solar-system.jpg");
+    desktopsArray[j].currentConfigGroup = ["Folio"];
+    if (!desktopsArray[j].readConfig("favorites", ""))
+        desktopsArray[j].writeConfig("favorites", """ + json.dumps(data) + """);
+"""))
+PYTHON
 # The pre-login service account needs a seat and a runtime directory.
 # Leave the real user login's common-auth, account and session stacks intact.
 cat >/etc/pam.d/greetd-greeter <<'PAM'

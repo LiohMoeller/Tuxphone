@@ -192,7 +192,7 @@ Window {
                 echoMode: pinStep ? TextInput.Password : TextInput.Normal
                 passwordMaskDelay: 0
                 inputMethodHints: pinStep
-                    ? Qt.ImhDigitsOnly | Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+                    ? Qt.ImhDialableCharactersOnly | Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
                     : usernameStep ? Qt.ImhNoAutoUppercase | Qt.ImhPreferLowercase | Qt.ImhNoPredictiveText
                                    : Qt.ImhNone
                 validator: RegularExpressionValidator {

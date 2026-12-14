@@ -15,6 +15,8 @@ Packages=
         qmlkonsole
         flatpak
         network-manager
+        systemd-timesyncd
+        breeze
         modemmanager
         pipewire-audio
         wireplumber

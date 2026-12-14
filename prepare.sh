@@ -75,9 +75,21 @@ share=mkosi.extra/usr/share/tuxphone
 lib=mkosi.extra/usr/lib
 units=$lib/systemd/user
 mkdir -p "$share" "$units/graphical-session.target.wants" "$lib/tuxphone" "$lib/systemd/system"
-install -m644 "$mobile"/{account.py,welcome.py,Welcome.qml,solar-system.jpg,lockscreen.svg,transition-spinner.svg,CREDITS} "$lib/tuxphone/"
+install -m644 "$mobile"/{account.py,welcome.py,Welcome.qml,solar-system.jpg,transition-spinner.svg,CREDITS} "$lib/tuxphone/"
 install -m755 "$mobile/greeter" "$mobile/run-welcome" "$mobile/wizard" "$mobile/session" "$lib/tuxphone/"
 convert "$mobile/solar-system.jpg" "$lib/tuxphone/space.png"
+# Rasterise the branded screen with its photo embedded. Qt SVG cannot
+# reliably resolve an external image in the screen locker.
+python3 - "$mobile" "$lib/tuxphone/lockscreen.png" <<'PYTHON'
+import base64, cairosvg, sys
+from pathlib import Path
+assets = Path(sys.argv[1])
+svg = (assets / "lockscreen.svg").read_bytes()
+photo = b"data:image/jpeg;base64," + base64.b64encode((assets / "solar-system.jpg").read_bytes())
+source = b"file:///usr/lib/tuxphone/solar-system.jpg"
+assert svg.count(source) == 1
+cairosvg.svg2png(bytestring=svg.replace(source, photo), write_to=sys.argv[2])
+PYTHON
 install -m644 "$mobile"/tuxphone-account* "$lib/systemd/system/"
 install -Dm644 "$mobile/greetd.toml" "$lib/tuxphone/greetd.toml"
 install -Dm644 "$mobile/10-tuxphone.conf" "$lib/systemd/system/greetd.service.d/10-tuxphone.conf"
@@ -89,8 +101,8 @@ cat >mkosi.extra/etc/xdg/kscreenlockerrc <<'LOCK'
 WallpaperPlugin=org.kde.image
 
 [Greeter][Wallpaper][org.kde.image][General]
-Image=file:///usr/lib/tuxphone/lockscreen.svg
-PreviewImage=file:///usr/lib/tuxphone/lockscreen.svg
+Image=file:///usr/lib/tuxphone/lockscreen.png
+PreviewImage=file:///usr/lib/tuxphone/lockscreen.png
 LOCK
 mkdir -p "$lib/systemd/system-preset"
 printf 'enable greetd.service\nenable systemd-homed.service\ndisable ssh.service\ndisable ssh.socket\n' > "$lib/systemd/system-preset/01-tuxphone.preset"
