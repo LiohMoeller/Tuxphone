@@ -26,7 +26,7 @@ read -r -p 'Flash OnePlus 6 (enchilada) U-Boot as well? [y/N] ' flash_uboot
 case "$flash_uboot" in
   [yY])
     slot=$("${fastboot[@]}" getvar current-slot 2>&1 |
-      tr -d '\r' | sed -nE 's/^(.*[[:space:]])?current-slot:[[:space:]]*([ab])[[:space:]]*$/\2/p')
+      awk '$1 == "current-slot:" && ($2 == "a" || $2 == "b") { print $2 }')
     [[ "$slot" == a || "$slot" == b ]] || {
       echo 'Could not identify the active boot slot.' >&2
       exit 1
@@ -65,7 +65,7 @@ if [[ "$flash_uboot" == [yY] ]]; then
     '9ecf774f90c98c607ebe60a5b128f06ad09a22eb736c7976f09cf4ac797b8ae3  u-boot-oneplus-enchilada.img' |
     sha256sum -c -
   current_slot=$("${fastboot[@]}" getvar current-slot 2>&1 |
-    tr -d '\r' | sed -nE 's/^(.*[[:space:]])?current-slot:[[:space:]]*([ab])[[:space:]]*$/\2/p')
+    awk '$1 == "current-slot:" && ($2 == "a" || $2 == "b") { print $2 }')
   [[ "$current_slot" == "$slot" ]] || {
     echo 'The active slot changed. Restart the installer.' >&2
     exit 1
