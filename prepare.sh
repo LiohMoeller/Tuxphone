@@ -28,28 +28,29 @@ cat >"$device/mkosi.conf.d/90-tuxphone-sensors.conf" <<'SENSORS'
 Packages=hexagonrpcd
 SENSORS
 # Configure the packaged SDSP daemon with the OnePlus sensor registry root.
-mkdir -p "$device/mkosi.extra/usr/lib/systemd/system/hexagonrpcd-sdsp.service.d" "$device/mkosi.extra/usr/lib/systemd/system/multi-user.target.wants" "$device/mkosi.extra/usr/lib/systemd/system/iio-sensor-proxy.service.d"
-cat >"$device/mkosi.extra/usr/lib/systemd/system/hexagonrpcd-sdsp.service.d/90-tuxphone.conf" <<'UNIT'
+mkdir -p "$device/mkosi.extra/usr/lib/systemd/system/hexagonrpcd.service.d" "$device/mkosi.extra/usr/lib/systemd/system/multi-user.target.wants" "$device/mkosi.extra/usr/lib/systemd/system/iio-sensor-proxy.service.d"
+cat >"$device/mkosi.extra/usr/lib/systemd/system/hexagonrpcd.service.d/90-tuxphone.conf" <<'UNIT'
 [Unit]
+ConditionPathExists=/dev/fastrpc-sdsp
 ConditionPathExists=/usr/share/qcom/sdm845/OnePlus/oneplus6/sensors/registry
 [Service]
 ExecStart=
-ExecStart=/usr/bin/hexagonrpcd -f /dev/fastrpc-sdsp -d sdsp -s -R /usr/share/qcom/sdm845/OnePlus/oneplus6
+ExecStart=/usr/bin/hexagonrpcd -f /dev/fastrpc-sdsp -s -R /usr/share/qcom/sdm845/OnePlus/oneplus6
 Restart=on-failure
 RestartSec=3s
 UNIT
-ln -sfn ../hexagonrpcd-sdsp.service "$device/mkosi.extra/usr/lib/systemd/system/multi-user.target.wants/hexagonrpcd-sdsp.service"
+ln -sfn ../hexagonrpcd.service "$device/mkosi.extra/usr/lib/systemd/system/multi-user.target.wants/hexagonrpcd.service"
 cat >"$device/mkosi.extra/usr/lib/systemd/system/iio-sensor-proxy.service.d/90-tuxphone.conf" <<'UNIT'
 [Unit]
-Wants=hexagonrpcd-sdsp.service
-After=hexagonrpcd-sdsp.service
+Wants=hexagonrpcd.service
+After=hexagonrpcd.service
 UNIT
 mkdir -p "$device/mkosi.postinst.d"
 cat >"$device/mkosi.postinst.d/096-tuxphone-sensors.chroot" <<'CHECK'
 #!/bin/sh
 set -eu
 test -x /usr/bin/hexagonrpcd
-test -f /usr/lib/systemd/system/hexagonrpcd-sdsp.service
+test -f /usr/lib/systemd/system/hexagonrpcd.service
 root=/usr/share/qcom/sdm845/OnePlus/oneplus6
 for dir in "$root/sensors/registry" "$root/dsp/sdsp"; do
   if test -d "$dir"; then
