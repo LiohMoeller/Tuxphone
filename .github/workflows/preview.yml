@@ -18,7 +18,6 @@ on:
       - 'build.sh'
       - 'channel.sh'
       - 'tools/check-enchilada.sh'
-      - 'tools/flash-oneplus6.sh'
       - '.github/workflows/preview.yml'
       - '.github/workflows/qemu.yml'
 permissions:
