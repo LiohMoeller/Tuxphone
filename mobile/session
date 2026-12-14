@@ -23,7 +23,9 @@ if [ ! -e "$locale_config" ] &&
             printf '[Formats]\nLANG=%s\n\n[Translations]\nLANGUAGE=%s\n' \
                 "$preferred_locale" "$translation" >"$locale_config"
         ); then
-            export LANG="$preferred_locale" LANGUAGE="$translation"
+            unset LC_ALL
+            export LANG="$preferred_locale" LANGUAGE="$translation" LC_MESSAGES="$preferred_locale"
+            dbus-update-activation-environment --systemd LANG LANGUAGE LC_MESSAGES || true
         fi
     fi
 fi

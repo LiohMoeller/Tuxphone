@@ -205,6 +205,9 @@ fi
 "${fastboot[@]}" erase dtbo
 if "${fastboot[@]}" -S 100M flash userdata "$image"; then
   "${fastboot[@]}" reboot
+  echo 'Tuxphone has been flashed. Your OnePlus 6 is starting up.'
+  echo 'During the first startup, the phone may restart once more on its own.'
+  echo 'Leave it switched on and wait for the setup wizard to appear.'
 else
   status=$?
   printf 'Writing the system image failed (exit %s). The phone may be only partially installed. Keep it in Fastboot mode.\n' "$status" >&2

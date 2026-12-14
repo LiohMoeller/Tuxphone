@@ -149,6 +149,8 @@ for (
         assert "Image checks passed" in r.stdout
     if c in ["corrupt", "corruptboot", "long", "check", "checkb"]:
         assert "Image checks passed" not in r.stdout
+    flashed = c in ["a", "b", "skip", "defaultA", "defaultB", "upperN"]
+    assert ("wait for the setup wizard" in r.stdout) == flashed, (c, r.stdout)
     log = Path("log").read_text().splitlines()
     writes = [
         i for i in log if any(w in i.split() for w in ["erase", "flash", "reboot"])

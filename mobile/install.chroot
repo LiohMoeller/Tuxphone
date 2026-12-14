@@ -51,6 +51,20 @@ find "$plugins/discover-notifier" -name '*.so' ! -iname '*flatpak*' -delete
 systemctl disable ssh.service ssh.socket || true
 mkdir -p /etc/ssh/sshd_config.d
 printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' >/etc/ssh/sshd_config.d/00-tuxphone.conf
+# Plasma Mobile looks up Next via QStandardPaths. Give only its wizard a
+# private data directory, keeping the packaged Breeze wallpapers intact.
+wizard=/usr/lib/tuxphone
+test -s "$wizard/space.png"
+test -x /usr/bin/plasma-mobile-initial-start
+mv /usr/bin/plasma-mobile-initial-start "$wizard/"
+install -m755 "$wizard/wizard" /usr/bin/plasma-mobile-initial-start
+for variant in images images_dark; do
+  folder="$wizard/wizard-data/wallpapers/Next/contents/$variant"
+  mkdir -p "$folder"
+  for filename in 1440x2960.png 5120x2880.png; do
+    ln -s "$wizard/space.png" "$folder/$filename"
+  done
+done
 # Only initialise the wallpaper on creation of a new Plasma Mobile desktop.
 layout=/usr/share/plasma/shells/org.kde.plasma.mobileshell/contents/layout.js
 grep -Fq 'desktopsArray[j].wallpaperPlugin' "$layout"

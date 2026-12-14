@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+# Limit the wallpaper override to KDE's setup wizard.
+export XDG_DATA_DIRS="/usr/lib/tuxphone/wizard-data:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+# Autostart can inherit the systemd user manager's original locale.
+config="${XDG_CONFIG_HOME:-$HOME/.config}/plasma-localerc"
+language=
+if [ -r "$config" ]; then
+    language=$(awk '/^\[/ { translations=($0=="[Translations]") }
+        translations && /^LANGUAGE=/ { sub(/^LANGUAGE=/, ""); print; exit }' "$config")
+fi
+case "${language:-${LANGUAGE:-}}" in
+    de|de:*|de_CH|de_CH:*) export LANG=de_CH.UTF-8 LANGUAGE=de LC_MESSAGES=de_CH.UTF-8; unset LC_ALL ;;
+    en|en_GB|en_GB:*|en:*) export LANG=en_GB.UTF-8 LANGUAGE=en_GB LC_MESSAGES=en_GB.UTF-8; unset LC_ALL ;;
+esac
+exec /usr/lib/tuxphone/plasma-mobile-initial-start "$@"

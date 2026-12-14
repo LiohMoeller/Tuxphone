@@ -18,6 +18,8 @@ test "$VARIANT_ID" = qemu
 test -x /usr/bin/startplasmamobile
 test -s /usr/share/wayland-sessions/plasma-mobile.desktop
 test -x /usr/bin/plasma-keyboard
+test -x /usr/lib/tuxphone/plasma-mobile-initial-start
+test -s /usr/lib/tuxphone/wizard-data/wallpapers/Next/contents/images/1440x2960.png
 test -x /usr/bin/plasma-discover
 test -x /usr/bin/updatectl
 test -S /run/tuxphone-account
@@ -164,23 +166,57 @@ def enter_setup(path, pin=None):
             tap(stream, ((width - 360 * scale) / 2 + x * scale) / width,
                 ((height - 640 * scale) / 2 + y * scale) / height)
 
+        def show_keyboard():
+            press(180, 211)
+            with socket.socket(socket.AF_UNIX) as sock:
+                sock.settimeout(30)
+                sock.connect(path)
+                with sock.makefile("rwb") as agent:
+                    query = """
+                        address="unix:path=/run/user/$(id -u _greetd)/bus"
+                        setpriv --reuid=_greetd --regid=_greetd --init-groups \\
+                            busctl --address="$address" get-property org.kde.KWin \\
+                            /VirtualKeyboard org.kde.kwin.VirtualKeyboard visible | grep -qx 'b true'
+                    """
+                    wait_for(lambda: guest_check(agent, query), "Plasma Keyboard did not open in setup")
+
+        def type_keys(keys):
+            # QMP key codes avoid depending on the installed keyboard layout.
+            for key in keys:
+                call(stream, "send-key", keys=[{"type": "qcode", "data": str(key)}], **{"hold-time": 70})
+                time.sleep(0.24)
+
         first = pin is None
         if first:
-            for letter in "tuxcheck":
-                for row, keys in enumerate(("qwertyuiop", "asdfghjkl", "zxcvbnm⌫")):
-                    if letter in keys:
-                        press(180 + (keys.index(letter) - (len(keys) - 1) / 2) * 34,
-                              362 + row * 55)
-                        break
-            press(296, 582)  # Submit the full name.
-            press(296, 582)  # Accept the suggested username.
+            show_keyboard()
+            type_keys("tuxcheck")
+            press(180, 270)
+            press(180, 270)
             pin = [int(secrets.choice("0123456789")) for _ in range(4)]
         for _ in range(2 if first else 1):
-            for digit in pin:
-                pos = (digit or 11) - 1
-                press(74 + pos % 3 * 106, 368 + pos // 3 * 67)
-            press(286, 569)
+            show_keyboard()
+            type_keys(pin)
+            press(180, 270)
     return pin
+
+
+def check_wizard(path):
+    # Check the actual wizard process rather than relying on plasmashell's locale.
+    script = r"""
+        set -eu
+        pid=$(pgrep -u tuxcheck -f '^/usr/lib/tuxphone/plasma-mobile-initial-start( |$)' | head -1)
+        test -n "$pid"
+        envfile="/proc/$pid/environ"
+        tr '\000' '\n' <"$envfile" | grep -qx 'LANGUAGE=de'
+        tr '\000' '\n' <"$envfile" | grep -qx 'LC_MESSAGES=de_CH.UTF-8'
+        tr '\000' '\n' <"$envfile" | grep -q '^XDG_DATA_DIRS=/usr/lib/tuxphone/wizard-data:'
+    """
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(40)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            wait_for(lambda: guest_check(agent, script),
+                     "Plasma setup did not inherit the German locale and wallpaper directory")
 
 
 def check_plasma(path):
@@ -504,6 +540,7 @@ def main():
             time.sleep(30)
             pin = enter_setup(path)
             check_plasma(path)
+            check_wizard(path)
             check_keyboard(path)
             if os.environ.get("TUXPHONE_OTA_DISK"):
                 ota_update(path, pin, vm)

@@ -9,6 +9,8 @@ Tuxphone is a touchscreen Linux phone operating system. It combines the native *
 
 ## First start
 
+The OnePlus 6 boots automatically after flashing. It may restart once more during the first startup. Leave the phone on and wait for the setup wizard. Plasma Mobile opens after setup.
+
 1. Enter your full name.
 2. The setup assistant suggests a username based on your full name. You can accept or change the suggestion. The username must be 2 to 24 characters long. Start with a lowercase letter from `a` to `z`, then use only lowercase letters (`a`–`z`) and digits (`0`–`9`).
 3. Choose a PIN of 4 to 16 digits. We recommend at least eight random digits.
@@ -87,7 +89,7 @@ The block downloads the [latest OnePlus 6 preview](https://github.com/LiohMoelle
   installer=$(mktemp)
   trap 'rm -f -- "$installer"' EXIT
   curl -fsSL "https://raw.githubusercontent.com/$repo/main/tools/flash-oneplus6.sh" -o "$installer"
-  printf '%s  %s\n' a20c1765b55b2ec2897bcb45d2dc28c1d60c9206ec207f50310b0357174015f1 "$installer" | sha256sum -c -
+  printf '%s  %s\n' eb5fbd335a8c6442bf18dc3541f42249d45e9c5828322e7287727b6acb8d4925 "$installer" | sha256sum -c -
   bash -n "$installer"
   bash "$installer" "$tag"
 )

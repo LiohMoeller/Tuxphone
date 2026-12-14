@@ -73,7 +73,8 @@ lib=mkosi.extra/usr/lib
 units=$lib/systemd/user
 mkdir -p "$share" "$units/graphical-session.target.wants" "$lib/tuxphone" "$lib/systemd/system"
 install -m644 "$mobile"/{account.py,welcome.py,Welcome.qml,solar-system.jpg,lockscreen.svg,transition-spinner.svg,CREDITS} "$lib/tuxphone/"
-install -m755 "$mobile/greeter" "$mobile/run-welcome" "$mobile/session" "$lib/tuxphone/"
+install -m755 "$mobile/greeter" "$mobile/run-welcome" "$mobile/wizard" "$mobile/session" "$lib/tuxphone/"
+convert "$mobile/solar-system.jpg" "$lib/tuxphone/space.png"
 install -m644 "$mobile"/tuxphone-account* "$lib/systemd/system/"
 install -Dm644 "$mobile/greetd.toml" "$lib/tuxphone/greetd.toml"
 install -Dm644 "$mobile/10-tuxphone.conf" "$lib/systemd/system/greetd.service.d/10-tuxphone.conf"

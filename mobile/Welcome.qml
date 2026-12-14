@@ -9,7 +9,7 @@ Window {
     property string user: accountName
     property string realName: ""
     property int step: accountName.length ? 4 : 0
-    property string value: ""
+    property alias value: entry.text
     property string previous: ""
     property string error: ""
     property bool busy: false
@@ -17,7 +17,6 @@ Window {
     readonly property bool fullNameStep: step === 0
     readonly property bool usernameStep: step === 1
     readonly property bool pinStep: step === 2 || step === 3 || step === 4
-    readonly property bool naming: fullNameStep || usernameStep
     readonly property bool valid: fullNameStep ? value.trim().length >= 2 && value.trim().length <= 80 : usernameStep ? /^[a-z][a-z0-9]{1,23}$/.test(value) : /^[0-9]{4,16}$/.test(value)
     function suggestUsername(name) {
         let result = name.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "")
@@ -27,49 +26,60 @@ Window {
     function translated(german, english) {
         return language === "de" ? german : english
     }
-    function press(k) {
+    // TextInput provides the platform caret, selection, Shift and composition.
+    function activateField() {
+        if (busy) return
+        entry.forceActiveFocus()
+        entry.cursorPosition = entry.length
+        Qt.inputMethod.show()
+    }
+    function advance() {
         if (busy) return
         error = ""
-        if (k === "⌫") value = value.slice(0,-1)
-        else if (k === "↵") {
-            if (!valid) return
-            if (step === 0) {
-                realName = value.trim().replace(/(^|[ '-])[a-z]/g, match => match.toUpperCase())
-                user = suggestUsername(realName)
-                step = 1
-                value = user
-            } else if (step === 1) {
-                user = value.toLowerCase()
-                step = 2
-                value = ""
-            } else if (step === 2) {
-                previous = value
-                step = 3
-                value = ""
-            } else if (step === 3 && value !== previous) {
-                error = translated("Die PINs stimmen nicht überein.", "The PINs do not match.")
-                previous = ""
-                step = 2
-                value = ""
-            } else {
-                busy = true
-                previous = ""
-                login.submit(user, value, step === 3, language, realName)
-                value = ""
-            }
-        } else if (k === "‹" && step > 0 && step < 4) {
-            step--
+        Qt.inputMethod.commit()
+        if (!valid) return
+        if (step === 0) {
+            realName = value.trim()
+            user = suggestUsername(realName)
+            step = 1
+            value = user
+        } else if (step === 1) {
+            user = value.toLowerCase()
+            step = 2
+            value = ""
+        } else if (step === 2) {
+            previous = value
+            step = 3
+            value = ""
+        } else if (step === 3 && value !== previous) {
+            error = translated("Die PINs stimmen nicht überein.", "The PINs do not match.")
             previous = ""
-            value = step === 0 ? realName : step === 1 ? user : ""
-        } else if (fullNameStep && (k === " " || /^[a-zA-ZäöüÄÖÜßéèàç'-]$/.test(k)) && value.length < 80) value += k
-        else if (usernameStep && /^[a-z0-9]$/.test(k) && value.length < 24) value += k
-        else if (pinStep && /^[0-9]$/.test(k) && value.length < 16) value += k
+            step = 2
+            value = ""
+        } else {
+            busy = true
+            Qt.inputMethod.hide()
+            previous = ""
+            login.submit(user, value, step === 3, language, realName)
+            value = ""
+        }
+        Qt.callLater(activateField)
+    }
+    function goBack() {
+        if (busy || step < 1 || step > 3) return
+        Qt.inputMethod.reset()
+        error = ""
+        previous = ""
+        step--
+        value = step === 0 ? realName : step === 1 ? user : ""
+        Qt.callLater(activateField)
     }
     Connections {
         target: login
         function onFinished(result, name) {
             if (result === "ok") { Qt.quit(); return }
             busy = false
+            Qt.callLater(activateField)
             if (name.length) { user = name; step = 4 }
             else step = 0
             error = result === "auth" ? translated("Anmeldung fehlgeschlagen.", "Sign-in failed.") :
@@ -86,25 +96,18 @@ Window {
     Item {
         anchors.centerIn: parent
         width: 360*u; height: 640*u
-        focus: true
-        Keys.onPressed: event => {
-            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) press("↵")
-            else if (event.key === Qt.Key_Backspace) press("⌫")
-            else press(event.text)
-            event.accepted = true
-        }
         Text {
-            anchors.horizontalCenter: parent.horizontalCenter; y: 53*u
+            anchors.horizontalCenter: parent.horizontalCenter; y: 18*u
             text: "T U X P H O N E"; color: "white"; font.pixelSize: 13*u; font.bold: true
         }
         Text {
-            x: 20*u; y: 51*u; text: "‹"; font.pixelSize: 32*u; color: "white"
+            x: 20*u; y: 10*u; text: "‹"; font.pixelSize: 32*u; color: "white"
             visible: !busy && (step > 0 && step < 4)
-            MouseArea { anchors.fill: parent; anchors.margins: -14*u; onClicked: press("‹") }
+            MouseArea { anchors.fill: parent; anchors.margins: -14*u; onClicked: goBack() }
         }
         Row {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 94*u
+            y: 46*u
             spacing: 8*u
             visible: !busy && step < 4
             Repeater {
@@ -137,15 +140,16 @@ Window {
             }
         }
         Text {
+            id: setupTitle
             objectName: "setupTitle"
-            anchors.horizontalCenter: parent.horizontalCenter; y: 150*u; width: 336*u
+            anchors.horizontalCenter: parent.horizontalCenter; y: 94*u; width: 336*u
             text: busy ? translated("Tuxphone startet …", "Starting Tuxphone …") :
                   [translated("Wie heisst du?", "What is your name?"), translated("Benutzername", "Username"), translated("PIN festlegen", "Choose a PIN"), translated("PIN bestätigen", "Confirm your PIN"), user][step]
             horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
             font.pixelSize: 27*u; font.bold: true; color: "white"
         }
         Text {
-            x: 19*u; y: 196*u; width: 322*u; horizontalAlignment: Text.AlignHCenter
+            x: 19*u; y: 134*u; width: 322*u; horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap; font.pixelSize: 15*u; color: error ? "#ffd0bd" : "#e1eaff"
             text: error || (busy ? translated("Einen Moment bitte", "Please wait a moment") : [
                 translated("Gib deinen vollständigen Namen ein.", "Enter your full name."),
@@ -170,43 +174,49 @@ Window {
             }
         }
         Rectangle {
-            y: 256*u; x: 24*u; width: 312*u; height: 52*u; radius: 16*u
-            color: "#cc151e36"; border.color: "#98caff"; visible: !busy
-            Text {
-                anchors.centerIn: parent; width: 285*u; horizontalAlignment: Text.AlignHCenter
-                font.pixelSize: 20*u; color: "white"; elide: Text.ElideLeft
-                text: value ? (pinStep || step === 4 ? "•".repeat(value.length) : value) : (fullNameStep ? translated("Vollständiger Name", "Full name") : usernameStep ? translated("Benutzername", "Username") : "PIN")
+            x: 24*u; y: 186*u; width: 312*u; height: 50*u; radius: 14*u
+            color: "#ec151e36"; visible: !busy
+            border.color: entry.activeFocus ? "#98caff" : "#657899"
+            border.width: entry.activeFocus ? 2*u : u
+            TextInput {
+                id: entry
+                Accessible.name: setupTitle.text
+                objectName: "setupInput"
+                anchors.fill: parent; anchors.margins: 8*u
+                focus: true; enabled: !busy
+                clip: true; selectByMouse: true
+                font.pixelSize: 20*u; color: "white"
+                horizontalAlignment: TextInput.AlignHCenter
+                verticalAlignment: TextInput.AlignVCenter
+                maximumLength: fullNameStep ? 80 : usernameStep ? 24 : 16
+                echoMode: pinStep ? TextInput.Password : TextInput.Normal
+                passwordMaskDelay: 0
+                inputMethodHints: pinStep
+                    ? Qt.ImhDigitsOnly | Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+                    : usernameStep ? Qt.ImhNoAutoUppercase | Qt.ImhPreferLowercase | Qt.ImhNoPredictiveText
+                                   : Qt.ImhNone
+                validator: RegularExpressionValidator {
+                    regularExpression: win.pinStep ? /^[0-9]*$/ : win.usernameStep ? /^[a-z0-9]*$/ : /^[^\x00-\x1f]*$/
+                }
+                onTextEdited: win.error = ""
+                onAccepted: win.advance()
             }
         }
-        Column {
-            y: 338*u; width: parent.width; spacing: 7*u; visible: !busy
-            Repeater {
-                model: naming ? ["qwertyuiop", "asdfghjkl", "zxcvbnm⌫", "äöüß", "␣↵"] :
-                                ["123","456","789","⌫0↵"]
-                delegate: Row {
-                    id: keys
-                    required property string modelData
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: (naming ? 3 : 10)*u
-                    Repeater {
-                        model: keys.modelData.split("")
-                        delegate: Rectangle {
-                            required property string modelData
-                            readonly property bool next: modelData === "↵"
-                            width: (naming ? (next ? 56 : modelData === "␣" ? 230 : modelData.length > 1 ? 42 : 31) : 96)*u
-                            height: (naming ? 48 : 60)*u; radius: (naming ? 8 : 19)*u
-                            color: touch.pressed ? "#6f94c4" : next ? "#a7d6ff" : "#ec28344e"
-                            opacity: next && !valid ? 0.45 : 1
-                            Text {
-                                anchors.centerIn: parent; color: parent.next ? "#0c1c30" : "white"
-                                font.pixelSize: (naming ? 18 : 24)*u
-                                text: parent.next ? (naming ? translated("Weiter", "Next") : "✓") : parent.modelData === "␣" ? " " : parent.modelData
-                            }
-                            MouseArea { id: touch; anchors.fill: parent; onClicked: press(parent.modelData === "␣" ? " " : parent.modelData) }
-                        }
-                    }
-                }
+        Rectangle {
+            x: 24*u; y: 248*u; width: 312*u; height: 44*u; radius: 14*u
+            visible: !busy; enabled: valid && !busy
+            opacity: enabled ? 1 : 0.5
+            color: nextTap.pressed ? "#76addc" : "#a7d6ff"
+            Accessible.role: Accessible.Button
+            Accessible.name: nextLabel.text
+            Accessible.onPressAction: win.advance()
+            Text {
+                id: nextLabel
+                anchors.centerIn: parent
+                color: "#0c1c30"; font.pixelSize: 17*u; font.bold: true
+                text: step === 4 ? translated("Anmelden", "Sign in") : translated("Weiter", "Next")
             }
+            MouseArea { id: nextTap; anchors.fill: parent; onClicked: win.advance() }
         }
     }
 }
