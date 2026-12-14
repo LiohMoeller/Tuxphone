@@ -19,6 +19,8 @@ from pathlib import Path
 for item in json.loads(Path('/usr/lib/tuxphone/languages.json').read_text()):
     name = item['locale']
     subprocess.run(['localedef', '--no-archive', '-i', name.split('.')[0], '-f', 'UTF-8', name], check=True)
+    subprocess.run(['locale', 'charmap'], env={**__import__('os').environ, 'LC_ALL': name}, check=True, stderr=subprocess.PIPE, stdout=subprocess.PIPE)
+    assert subprocess.check_output(['locale', '-a'], text=True).lower().replace('-', '').find(name.lower().replace('-', '')) >= 0, name
 PYLANG
 test -s /usr/share/locale/de/LC_MESSAGES/plasma_org.kde.plasma.mobileinitialstart.mo
 for app in plasma-mobile-phone plasma-mobile-full arkade plasma-dialer plasma-phonebook spacebar angelfish kasts koko dolphin; do
