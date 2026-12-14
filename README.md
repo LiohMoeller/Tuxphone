@@ -187,10 +187,3 @@ ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
 Verbinde dich im vertrauenswürdigen lokalen Netz vom Rechner aus mit `ssh benutzername@telefon-ip`. Vergleiche beim ersten Zugang den angezeigten ED25519-Fingerabdruck mit dem des Telefons. Die PIN wird nur lokal für sudo benötigt. Beende den Dienst anschliessend mit `sudo systemctl stop ssh.service`. SSH bleibt beim nächsten Start ausgeschaltet.
-
-### Prüfung auf dem OnePlus 6
-
-- Prüfe PIN-Eingabe, vier Favoriten, Terminal und Sperrbildschirm direkt nach der Einrichtung. Leere den Favoritenbereich und wähle das helle Farbschema. Prüfe beides nach einem Neustart.
-- Prüfe mit `monitor-sensor` die Orientierung in allen vier Positionen. Teste Rotationssperre, Bildschirmtastatur, Sperrbildschirm und Anmeldung.
-- Vergleiche vor und nach einem Update `df -h / /usr /home "$HOME" /boot` und `du -h /home/*.home`. Bei bestehenden Installationen bleibt die Containergrösse unverändert. Verkleinere die verschlüsselte Datei keinesfalls manuell.
-- Prüfe nach einem Fehler bei `updatectl check` das Protokoll mit `sudo journalctl -b -u systemd-sysupdated.service --no-pager`. Vergleiche die Version in `/usr/lib/os-release` mit dem angebotenen Update. Prüfe nach dem Neustart Dateien, Apps, persönliche Einstellungen und SSH-Fingerabdruck.
