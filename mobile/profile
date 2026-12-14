@@ -3,7 +3,7 @@ Packages=
         plasma-mobile-core
         plasma-mobile-phone
         plasma-mobile-full
-        plasma-mobile-games
+        arkade
         plasma-keyboard
         plasma-discover
         plasma-discover-backend-flatpak
@@ -33,6 +33,8 @@ Packages=
         python3-pyside6.qtqml
         python3-dbus
         qml6-module-qtquick
+        qml6-module-qtquick-controls
+        qml6-module-qtquick-templates
         qml6-module-qtquick-window
         qml6-module-qtqml-workerscript
         fonts-dejavu-core

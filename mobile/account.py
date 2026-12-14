@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 OWNER = Path('/var/lib/tuxphone/owner')
-LOCALES = {'de': 'de_CH.UTF-8', 'en': 'en_GB.UTF-8'}
+LOCALES = {item['id']: item['locale'] for item in json.loads(Path(__file__).with_name('languages.json').read_text())}
 
 
 def create(user, pin, language=None, real_name=None):

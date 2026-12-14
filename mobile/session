@@ -42,14 +42,13 @@ if not terminal.exists():
 PYTHON
 
 locale_config="$config_dir/plasma-localerc"
-if [ ! -e "$locale_config" ] &&
+locale_state="$HOME/.local/state/tuxphone"
+mkdir -p "$locale_state"
+if [ ! -e "$locale_state/locale-initialized" ] && [ ! -e "$locale_config" ] &&
     preferred_locale=$(homectl --json=short inspect "$(id -un)" |
         python3 -c 'import json, sys; print(json.load(sys.stdin).get("preferredLanguage", ""))'); then
-    case "$preferred_locale" in
-        de_CH.UTF-8) translation=de ;;
-        en_GB.UTF-8) translation=en_GB ;;
-        *) translation= ;;
-    esac
+    preferred_locale=$(printf '%s' "$preferred_locale" | sed -e 's/^de_CH.UTF-8$/de_DE.UTF-8/' -e 's/^en_GB.UTF-8$/en_US.UTF-8/')
+    translation=$(python3 -c 'import json,sys; print(next((x["id"] for x in json.load(open("/usr/lib/tuxphone/languages.json")) if x["locale"] == sys.argv[1]), ""))' "$preferred_locale")
     if [ -n "$translation" ]; then
         if mkdir -p "$config_dir" && (
             set -C
@@ -62,6 +61,25 @@ if [ ! -e "$locale_config" ] &&
         fi
     fi
 fi
+
+# Migrate old defaults once, then leave Plasma configuration untouched.
+if [ ! -e "$locale_state/locale-initialized" ] && [ -r "$locale_config" ]; then
+    sed -i -e 's/^LANG=de_CH.UTF-8$/LANG=de_DE.UTF-8/' -e 's/^LANG=en_GB.UTF-8$/LANG=en_US.UTF-8/' -e 's/^LANGUAGE=en_GB$/LANGUAGE=en/' "$locale_config"
+    touch "$locale_state/locale-initialized"
+fi
+# Load the current Plasma choice without rewriting it.
+if [ -r "$locale_config" ]; then
+    selected=$(kreadconfig6 --file "$locale_config" --group Formats --key LANG)
+    translations=$(kreadconfig6 --file "$locale_config" --group Translations --key LANGUAGE)
+    if [ -n "$selected" ]; then
+        unset LC_ALL
+        export LANG="$selected" LC_MESSAGES="$selected"
+    fi
+    if [ -n "$translations" ]; then export LANGUAGE="$translations"; fi
+    dbus-update-activation-environment --systemd LANG LANGUAGE LC_MESSAGES || true
+fi
+# Provision asynchronously; offline setup must never delay Plasma.
+systemctl --user --no-block start tuxphone-flathub.service || true
 
 # startplasmamobile runs the mobile envmanager before KWin starts.
 exec /usr/lib/aarch64-linux-gnu/libexec/plasma-dbus-run-session-if-needed /usr/bin/startplasmamobile

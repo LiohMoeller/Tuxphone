@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Window
+import QtQuick.Controls
 
 Window {
     id: win
@@ -116,38 +117,20 @@ Window {
             visible: !busy && (step > 0 && step < 4)
             MouseArea { anchors.fill: parent; anchors.margins: -14*u; onClicked: goBack() }
         }
-        Row {
+        ComboBox {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 46*u
-            spacing: 8*u
+            width: 190*u; height: 38*u
             visible: !busy && step < 4
-            Repeater {
-                model: ["de", "en"]
-                delegate: Rectangle {
-                    id: option
-                    required property string modelData
-                    width: 84*u; height: 38*u; radius: 10*u
-                    color: language === modelData ? "#446694c4" : "#cc151e36"
-                    border.color: language === modelData ? "#a7d6ff" : "#567296"
-                    Accessible.role: Accessible.Button
-                    Accessible.name: languageLabel.text
-                    Accessible.onPressAction: option.selectLanguage()
-                    function selectLanguage() {
-                        win.language = option.modelData
-                        win.error = ""
-                    }
-                    Text {
-                        id: languageLabel
-                        anchors.centerIn: parent
-                        text: option.modelData === "de" ? "Deutsch" : "English"
-                        color: win.light ? "#182435" : "white"; font.pixelSize: 15*u
-                        font.bold: language === option.modelData
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: option.selectLanguage()
-                    }
-                }
+            model: supportedLanguages
+            textRole: "label"
+            valueRole: "id"
+            currentIndex: 0
+            Accessible.name: translated("Sprache", "Language")
+            onActivated: {
+                win.language = currentValue
+                win.error = ""
+                Qt.callLater(activateField)
             }
         }
         Text {

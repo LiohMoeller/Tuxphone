@@ -75,7 +75,7 @@ share=mkosi.extra/usr/share/tuxphone
 lib=mkosi.extra/usr/lib
 units=$lib/systemd/user
 mkdir -p "$share" "$units/graphical-session.target.wants" "$lib/tuxphone" "$lib/systemd/system"
-install -m644 "$mobile"/{account.py,palette.py,welcome.py,Welcome.qml,solar-system.jpg,transition-spinner.svg,CREDITS} "$lib/tuxphone/"
+install -m644 "$mobile"/{account.py,palette.py,welcome.py,Welcome.qml,languages.json,solar-system.jpg,transition-spinner.svg,CREDITS} "$lib/tuxphone/"
 install -m755 "$mobile/greeter" "$mobile/run-welcome" "$mobile/wizard" "$mobile/session" "$lib/tuxphone/"
 convert "$mobile/solar-system.jpg" "$lib/tuxphone/space.png"
 # Rasterise the branded screen with its photo embedded. Qt SVG cannot
@@ -111,11 +111,15 @@ echo "3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a  $share/f
 cat >"$units/tuxphone-flathub.service" <<'UNIT'
 [Unit]
 Description=Set up Flathub for this user
+StartLimitIntervalSec=0
 ConditionUser=!@system
 ConditionPathExists=!%h/.local/state/tuxphone/flathub-ready
 
 [Service]
 Type=oneshot
+TimeoutStartSec=30s
+Restart=on-failure
+RestartSec=60s
 ExecStart=/usr/bin/flatpak remote-add --user --if-not-exists --from flathub /usr/share/tuxphone/flathub.flatpakrepo
 ExecStart=/usr/bin/mkdir -p %h/.local/state/tuxphone
 ExecStart=/usr/bin/touch %h/.local/state/tuxphone/flathub-ready
