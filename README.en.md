@@ -67,7 +67,7 @@ On Debian or Ubuntu, run `sudo apt install fastboot curl xz-utils unzip`. On RHE
 
 Power off the phone, hold **Volume Up + Power**, and connect it by USB in bootloader Fastboot.
 
-Install `python3` for GPT validation. Connect only the OnePlus 6. Check the displayed serial and type `OnePlus 6` to confirm the model. Model detection is manual. The OnePlus 6T is unsupported. The installer verifies the unlock status and asks for the displayed slot `a` or `b` only when installing U-Boot. Enter it once before the download. The installer rechecks it automatically afterwards and stops if it changed. For read-only diagnostics replace `bash "$installer" "$tag"` below with `bash "$installer" --check`. Stop if Fastboot reports an error or the menu changes. Verify the model and serial before typing `FLASH`. Even when skipping U-Boot, confirming with `FLASH` erases `dtbo` and overwrites `userdata`. All user data will be lost.
+Install `python3` for GPT validation. Connect only the OnePlus 6. Check the displayed serial and type `OnePlus 6` to confirm the model. Model detection is manual. The OnePlus 6T is unsupported. The installer verifies the unlock status and asks for the displayed slot `a` or `b` only when installing U-Boot. Enter it once before the download. The installer rechecks it automatically afterwards and stops if it changed. For read-only diagnostics replace `bash "$installer" "$tag"` below with `bash "$installer" --check`. Stop if Fastboot reports an error. Verify the model and serial before typing `FLASH`. Even when skipping U-Boot, confirming with `FLASH` erases `dtbo` and overwrites `userdata`. All user data will be lost.
 
 If the bootloader is locked, enable **OEM unlocking** in Android's developer options. Return to Fastboot, run `sudo "$(command -v fastboot)" oem unlock` and confirm on the phone. **Unlocking erases all data.** Return to Fastboot after the reset.
 
@@ -75,7 +75,7 @@ If the bootloader is locked, enable **OEM unlocking** in Android's developer opt
 
 ### 2. Flash the latest build
 
-The block downloads the [latest OnePlus 6 preview](https://github.com/LiohMoeller/Tuxphone/releases/latest), combines the image parts and verifies the SHA-256. Enter `y` if you need to flash U-Boot. The installer writes U-Boot only to the active slot. If that slot already has the same U-Boot, press Enter. Keep the USB cable connected until the phone reboots.
+The block downloads the [latest OnePlus 6 preview](https://github.com/LiohMoeller/Tuxphone/releases/latest), combines the image parts and verifies the SHA-256. Tuxphone needs U-Boot to start. For a first installation, press Enter or type `y` at `Install U-Boot? [Y/n]`. This replaces the boot image in the active slot. Choose `n` only if that slot already contains a compatible U-Boot. Keep the USB cable connected until the phone reboots.
 
 ```bash
 (
@@ -87,7 +87,7 @@ The block downloads the [latest OnePlus 6 preview](https://github.com/LiohMoelle
   installer=$(mktemp)
   trap 'rm -f -- "$installer"' EXIT
   curl -fsSL "https://raw.githubusercontent.com/$repo/main/tools/flash-oneplus6.sh" -o "$installer"
-  printf '%s  %s\n' 0783e2246713195aeae055f0d54267f55a9065eae79f6f55c0940ebe76bee5a6 "$installer" | sha256sum -c -
+  printf '%s  %s\n' a20c1765b55b2ec2897bcb45d2dc28c1d60c9206ec207f50310b0357174015f1 "$installer" | sha256sum -c -
   bash -n "$installer"
   bash "$installer" "$tag"
 )

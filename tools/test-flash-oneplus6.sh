@@ -85,7 +85,7 @@ with zipfile.ZipFile("u-boot.zip", "w") as z:
     z.writestr("binaries/u-boot-oneplus-enchilada.img", b"test")
 for (
     c
-) in "a b check checkb locked remote zero bad duplicate changed multi wrong cancel skip corrupt corruptboot long failwrite invalid missing mistyped empty illegal none unexpected offline unlockerror absent repeated nonzero blankmodel skiplocked".split():
+) in "a b check checkb locked remote zero bad duplicate changed multi wrong cancel skip corrupt corruptboot long failwrite invalid missing mistyped empty illegal none unexpected offline unlockerror absent repeated nonzero blankmodel skiplocked defaultA defaultB upperN invalidchoice lowercase blankconfirm padded".split():
     t = bytearray(16384)
     t[0] = 1
     n = ("x" * (25 if c == "long" else 24)).encode("utf-16le")
@@ -106,9 +106,10 @@ for (
         hashlib.sha256(x if c != "corrupt" else b"").hexdigest() + "  " + name + "\n"
     )
     Path("log").write_text("")
-    slot = "b" if c in ["b", "checkb"] else "a"
+    slot = "b" if c in ["b", "checkb", "defaultB"] else "a"
     serial = "Test-001" if c in ["b", "checkb", "skip"] else "abcdef12"
-    skip = c in ["skip", "skiplocked"]
+    skip = c in ["skip", "skiplocked", "upperN"]
+    choice = {"defaultA": "", "defaultB": "", "upperN": "N", "invalidchoice": "x"}.get(c, "n" if skip else "y")
     model = {"wrong": "OnePlus 6T", "blankmodel": ""}.get(c, "OnePlus 6")
     r = subprocess.run(
         [
@@ -132,14 +133,16 @@ for (
             SERIAL=serial,
         ),
         input=(
-            ("" if c.startswith("check") else "n\n" if skip else "y\n")
+            ("" if c.startswith("check") else choice + "\n")
             + model + "\n"
             + ("" if skip else {"mistyped": "b", "empty": "", "illegal": "c"}.get(c, slot) + "\n")
-            + ("NO\n" if c == "cancel" else "FLASH\n")
+            + {"cancel": "NO\n", "lowercase": "flash\n", "blankconfirm": "\n", "padded": " FLASH \n"}.get(c, "FLASH\n")
         ),
         capture_output=True,
         text=True,
     )
+    if c in ["a", "skip", "cancel", "lowercase", "blankconfirm", "padded"]:
+        assert r.stdout.index("Nothing has been written to your phone yet.") < r.stdout.index("type FLASH in capital letters and press Enter")
     if c in ["a", "skip"]:
         assert "Downloading part 1 of 1" in r.stdout
         assert ("Downloading U-Boot" in r.stdout) == (c == "a")
@@ -151,10 +154,10 @@ for (
         i for i in log if any(w in i.split() for w in ["erase", "flash", "reboot"])
     ]
     expected = []
-    if c in ["a", "b", "skip", "failwrite"]:
+    if c in ["a", "b", "skip", "failwrite", "defaultA", "defaultB", "upperN"]:
         expected = (
             ["flash boot_" + slot + " u-boot-oneplus-enchilada.img"]
-            if c != "skip"
+            if not skip
             else []
         )
         expected += ["erase dtbo", "-S 100M flash userdata Tuxphone-OnePlus6.img"]
@@ -162,7 +165,7 @@ for (
             expected += ["reboot"]
     assert writes == [f"fastboot -s {serial} " + i for i in expected] and (
         r.returncode == 0
-    ) == (c in ["a", "b", "check", "checkb", "skip"]), (c, log, r)
+    ) == (c in ["a", "b", "check", "checkb", "skip", "defaultA", "defaultB", "upperN"]), (c, log, r)
     if c in ["none", "multi", "unexpected", "offline"]:
         assert log[-1] == "fastboot devices", (c, log)
     assert not any("product" in line for line in log)
@@ -172,11 +175,13 @@ for (
     unlock = f"fastboot -s {serial} getvar unlocked"
     if c.startswith("check") or c == "skiplocked":
         assert queries == [unlock] and not any(i.startswith("download ") for i in log)
-    if c == "skip":
+    if c == "invalidchoice":
+        assert not log
+    if c in ["skip", "upperN"]:
         assert queries == [unlock, unlock]
     if c in ["empty", "illegal", "remote"]:
         assert not any(i.startswith("download ") for i in log)
-    if c in ["a", "b"]:
+    if c in ["a", "b", "defaultA", "defaultB"]:
         read_slot = f"fastboot -s {serial} getvar current-slot"
         assert queries == [unlock, read_slot, unlock, read_slot], log
         assert log.index(read_slot) < log.index("download parts.txt")

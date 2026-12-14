@@ -16,10 +16,13 @@ if [[ $tag == --check ]]; then
   flash_uboot=n
 else
   command -v python3 >/dev/null || { echo 'Install Python 3 so the installer can check the partition table.' >&2; exit 1; }
-  echo 'Tuxphone uses U-Boot to start the phone.'
-  echo 'Type y to install or replace U-Boot. Press Enter to keep the existing version.'
-  read -r -p 'Install U-Boot? [y/N] ' flash_uboot
-  [[ $flash_uboot == [yYnN] || -z $flash_uboot ]] || { echo 'Please enter y or n. Setup cancelled.' >&2; exit 1; }
+  echo 'Tuxphone needs U-Boot to start.'
+  echo 'For a first installation, press Enter to install U-Boot in the active boot slot.'
+  echo 'This replaces the current boot image in that slot.'
+  echo 'Choose n only if that slot already contains a compatible U-Boot.'
+  read -r -p 'Install U-Boot? [Y/n] ' flash_uboot
+  flash_uboot=${flash_uboot:-y}
+  [[ $flash_uboot == [yYnN] ]] || { echo 'Please enter y or n. Setup cancelled.' >&2; exit 1; }
 fi
 
 prepare_images() {
@@ -125,8 +128,7 @@ if ! "${fastboot[@]}" --version; then
   "${fastboot[@]}" --version
 fi
 echo 'Connect your OnePlus 6 by USB. Disconnect any other phones or tablets.'
-echo 'Check that the phone shows the full Fastboot menu with device details.'
-echo 'If you see only the Fastboot logo or a command reports FAILED, press Ctrl+C before starting the installation.'
+echo 'Start the phone in Fastboot mode. If a command reports FAILED, stop before installation.'
 # Keep the interactive read and all writes on the terminal. For the safety
 # checks use regular files, never a pipe, PTY or command substitution.
 "${fastboot[@]}" devices >devices.txt
@@ -183,12 +185,16 @@ if [[ -n $slot ]]; then
   check_value current-slot "$slot"
 fi
 
-printf 'Ready to install Tuxphone on OnePlus 6 (serial %s).\nThis will erase all your apps, photos and other data on the phone.\nThe installer will erase dtbo and overwrite userdata.\n' "$serial"
+printf 'Ready to install Tuxphone on OnePlus 6 (serial %s).\n' "$serial"
+echo 'Nothing has been written to your phone yet.'
+echo 'Flashing will erase all your apps, photos and other data on this phone.'
+echo 'The installer will erase dtbo and overwrite userdata.'
 if [[ -n $slot ]]; then
   printf 'The installer will also write U-Boot to boot_%s.\n' "$slot"
 fi
-echo 'Check the serial number and make sure the full Fastboot menu is still visible.'
-read -r -p 'Type FLASH to erase your data and install Tuxphone, or press Enter to cancel: ' confirm
+echo 'Press Enter without typing anything to cancel.'
+printf 'To flash your phone, type FLASH in capital letters and press Enter: '
+IFS= read -r confirm
 [[ "$confirm" == FLASH ]] || { echo 'Installation cancelled. Nothing was written to the phone.'; exit 1; }
 echo 'Installation started. Keep the USB cable connected until the phone restarts.'
 
