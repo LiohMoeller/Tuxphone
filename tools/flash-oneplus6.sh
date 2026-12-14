@@ -122,7 +122,9 @@ fi
 # checks use regular files, never a pipe, PTY or command substitution.
 "${fastboot[@]}" devices >devices.txt
 cat devices.txt
-mapfile -t devices <devices.txt
+# Ignore blank padding only. Any other extra line makes selection ambiguous.
+sed '/^[[:space:]]*$/d' devices.txt >device-lines.txt
+mapfile -t devices <device-lines.txt
 if (( ${#devices[@]} != 1 )) || [[ ! ${devices[0]} =~ ^([a-zA-Z0-9._-]+)[[:space:]]+fastboot[[:space:]]*$ ]]; then
   echo 'Expected exactly one Fastboot device.' >&2
   exit 1

@@ -21,7 +21,16 @@ if [[ $1 == -s ]]; then
 fi
 case "$*" in
 --version) echo 'fastboot version test';;
-devices) echo '1fdb00b0 fastboot'; if [[ $CASE == multi ]]; then echo 'other fastboot'; fi;;
+devices)
+ case $CASE in
+  none) printf '\n \t\r\n';;
+  check) printf '1fdb00b0\t fastboot\n\n';;
+  checkb) printf '\r\n1fdb00b0\t fastboot\r\n \t\r\n';;
+  multi) printf '1fdb00b0 fastboot\n\nother fastboot\n';;
+  unexpected) printf '1fdb00b0 fastboot\nunexpected output\n';;
+  offline) printf '1fdb00b0 offline\n';;
+  *) echo '1fdb00b0 fastboot';;
+ esac;;
 'getvar current-slot')
  [[ $bound == no && /dev/fd/2 -ef /dev/fd/8 ]] || exit 93
  [[ $CASE != remote ]] || { echo 'FAILED' >&2; exit 1; }
@@ -68,7 +77,7 @@ with zipfile.ZipFile("u-boot.zip", "w") as z:
     z.writestr("binaries/u-boot-oneplus-enchilada.img", b"test")
 for (
     c
-) in "a b check checkb locked remote zero bad duplicate changed multi wrong cancel skip corrupt corruptboot long failwrite invalid missing mistyped empty illegal".split():
+) in "a b check checkb locked remote zero bad duplicate changed multi wrong cancel skip corrupt corruptboot long failwrite invalid missing mistyped empty illegal none unexpected offline".split():
     t = bytearray(16384)
     t[0] = 1
     n = ("x" * (25 if c == "long" else 24)).encode("utf-16le")
@@ -137,6 +146,8 @@ for (
     assert writes == ["fastboot -s 1fdb00b0 " + i for i in expected] and (
         r.returncode == 0
     ) == (c in ["a", "b", "check", "checkb", "skip"]), (c, log, r)
+    if c in ["none", "multi", "unexpected", "offline"]:
+        assert log[-1] == "fastboot devices", (c, log)
     if c.startswith("check"):
         assert log[1] == "fastboot getvar current-slot" and len(log) == 4
     print(c, "PASS")
