@@ -81,11 +81,9 @@ Auf Debian oder Ubuntu installierst du die Werkzeuge mit `sudo apt install fastb
 
 Schalte das Telefon aus, halte **Lauter + Ein/Aus** gedrückt und verbinde es im Fastboot-Modus per USB.
 
-```sh
-sudo "$(command -v fastboot)" getvar unlocked
-```
+Installiere zusätzlich `python3` für die GPT-Prüfung. Schliesse nur das OnePlus 6 an. Das Skript prüft den Entsperrstatus selbst. Für eine reine Diagnose ersetze im folgenden Block `bash "$installer" "$tag"` durch `bash "$installer" --check`. Bei Fehlern oder einem Wechsel des Fastboot-Menüs brich ab. Prüfe Modell und Seriennummer vor `FLASH`. Dieser Schritt löscht alle Nutzerdaten.
 
-Bei `unlocked: yes` kannst du fortfahren. Falls der Bootloader gesperrt ist, aktiviere in Android unter **Entwickleroptionen → OEM-Entsperrung** die Entsperrung. Starte erneut in Fastboot, führe `sudo "$(command -v fastboot)" oem unlock` aus und bestätige am Telefon. **Das Entsperren löscht alle Daten.** Kehre danach in Fastboot zurück.
+Falls der Bootloader gesperrt ist, aktiviere in Android unter **Entwickleroptionen → OEM-Entsperrung** die Entsperrung. Starte erneut in Fastboot, führe `sudo "$(command -v fastboot)" oem unlock` aus und bestätige am Telefon. **Das Entsperren löscht alle Daten.** Kehre danach in Fastboot zurück.
 
 ### 2. Aktuellen Build flashen
 
@@ -96,11 +94,13 @@ Der Block lädt die [aktuelle OnePlus-6-Preview](https://github.com/LiohMoeller/
   set -euo pipefail
   repo=LiohMoeller/Tuxphone
   tag=$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest" |
-    sed -nE 's/^[[:space:]]*"tag_name":[[:space:]]*"(oneplus6-test-[0-9]+-[0-9]+)".*/\1/p')
+    sed -nE 's/^[[:space:]]*"tag_name":[[:space:]]*"(oneplus6-(preview|test)-[0-9]+-[0-9]+)".*/\1/p')
   [[ -n "$tag" ]] || { echo 'No OnePlus 6 release found.' >&2; exit 1; }
   installer=$(mktemp)
   trap 'rm -f -- "$installer"' EXIT
-  curl -fsSL "https://github.com/$repo/releases/download/$tag/flash-oneplus6.sh" -o "$installer"
+  curl -fsSL "https://raw.githubusercontent.com/$repo/main/tools/flash-oneplus6.sh" -o "$installer"
+  printf '%s  %s\n' f17255fe67582f14d7a265e20b69074c99835222bd48cb0d9032623076ebb621 "$installer" | sha256sum -c -
+  bash -n "$installer"
   bash "$installer" "$tag"
 )
 ```
