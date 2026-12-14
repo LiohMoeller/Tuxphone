@@ -14,7 +14,7 @@ test -s /usr/lib/tuxphone/transition-spinner.svg
 test -s /usr/lib/tuxphone/lockscreen.png
 test -s /usr/share/polkit-1/rules.d/10-tuxphone-timezone.rules
 # Keep upstream hardware rules in the immutable /usr tree.
-dpkg-query -L plasma-mobile-tweaks | grep -Eq '/udev/rules\.d/[^/]+\.rules
+dpkg-query -L plasma-mobile-tweaks | grep -Eq '/udev/rules[.]d/[^/]+[.]rules'
 python3 - <<'PYLANG'
 import json, subprocess
 from pathlib import Path
