@@ -3,7 +3,7 @@ set -euo pipefail
 
 repo=https://github.com/LiohMoeller/Tuxphone
 tag=${1:?Pass the OnePlus 6 release tag}
-[[ "$tag" =~ ^oneplus6-test-[0-9]+-[0-9]+$ ]]
+[[ "$tag" =~ ^oneplus6-(preview|test)-[0-9]+-[0-9]+$ ]]
 
 fastboot_bin=$(command -v fastboot) || {
   echo 'Install fastboot or add Android Platform-Tools to PATH.' >&2
