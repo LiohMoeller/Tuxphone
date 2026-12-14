@@ -10,8 +10,8 @@ Tuxphone kombiniert **KDE Plasma Mobile** mit einem unveränderlichen Debian Sid
 | --- | --- | --- |
 | OnePlus 6 (enchilada) | `sdm845` | Preview |
 | Google Pixel 3a (sargo) | `sdm670` | Preview |
-| Fairphone 5 (fp5) | `sc7280` | Preview |
-| SHIFTphone 8 (otter) | `sc7280` | Preview |
+| Fairphone 5 (fp5) | `sc7280` | In Entwicklung |
+| SHIFTphone 8 (otter) | `sc7280` | In Entwicklung |
 
 Alle vier Geräteprofile gehören zur Tuxphone-Preview. Ob du dein Modell schon installieren kannst, hängt von der Installer-Version und den verfügbaren Images ab. Wähle immer dein genaues Modell, auch wenn zwei Geräte dieselbe Plattform verwenden.
 

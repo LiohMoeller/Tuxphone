@@ -10,8 +10,8 @@ Tuxphone is a touchscreen Linux phone operating system. It combines the native *
 | --- | --- | --- |
 | OnePlus 6 (enchilada) | `sdm845` | Preview |
 | Google Pixel 3a (sargo) | `sdm670` | Preview |
-| Fairphone 5 (fp5) | `sc7280` | Preview |
-| SHIFTphone 8 (otter) | `sc7280` | Preview |
+| Fairphone 5 (fp5) | `sc7280` | In development |
+| SHIFTphone 8 (otter) | `sc7280` | In development |
 
 All four device profiles are part of the Tuxphone preview. Installation depends on your installer version and the images available for your device. Always choose your exact model, even when two devices share a platform.
 
