@@ -144,7 +144,7 @@ jobs:
           jq -e '[.jobs[] | select(.conclusion=="success") | .name] |
             contains(["qemu-ota / vm","qemu-preview / vm","release","phone (sdm845, TUXPHONE_PLASMA_OTA_SIGNING_V1)","phone (sdm670, TUXPHONE_SIGNING_V1)","phone (sc7280, TUXPHONE_SIGNING_V1)"])' jobs.json
           jq -e '[.jobs[] | select(.name=="qemu-ota / vm" or .name=="qemu-preview / vm" or (.name|startswith("phone ("))) |
-            select(.conclusion=="success" and any(.steps[]?; .name=="Build, sign and audit phone image" and .conclusion=="success"))] | length==5' jobs.json
+            select(.conclusion=="success" and any(.steps[]?; (.name=="Build, sign and audit phone image" or .name=="Build and audit QEMU image") and .conclusion=="success"))] | length==5' jobs.json
           echo "source=$SOURCE" >> "$GITHUB_OUTPUT"
 
   publish:
