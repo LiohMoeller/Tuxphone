@@ -19,6 +19,7 @@ on:
       - 'channel.sh'
       - 'tools/check-enchilada.sh'
       - 'tools/check-sargo.py'
+      - 'tools/audit-ssh.py'
       - 'devices.tsv'
       - '.github/workflows/preview.yml'
       - '.github/workflows/qemu.yml'
@@ -27,17 +28,17 @@ permissions:
 
 jobs:
   qemu-ota:
-    if: ${{ !inputs.run_id && !(github.event_name == 'push' && github.event.before == '3434ae2b550aec89d8080f819ae618782e723253' && github.event.head_commit.message == 'Promote approved Tuxphone run 49540932266 without rebuilding') }}
+    if: ${{ !inputs.run_id }}
     uses: ./.github/workflows/qemu.yml
     with:
       ota: true
 
   qemu-preview:
-    if: ${{ github.ref == 'refs/heads/main' && !inputs.run_id && !(github.event_name == 'push' && github.event.before == '3434ae2b550aec89d8080f819ae618782e723253' && github.event.head_commit.message == 'Promote approved Tuxphone run 49540932266 without rebuilding') }}
+    if: ${{ github.ref == 'refs/heads/main' && !inputs.run_id }}
     uses: ./.github/workflows/qemu.yml
 
   phone:
-    if: ${{ !inputs.run_id && !(github.event_name == 'push' && github.event.before == '3434ae2b550aec89d8080f819ae618782e723253' && github.event.head_commit.message == 'Promote approved Tuxphone run 49540932266 without rebuilding') }}
+    if: ${{ !inputs.run_id }}
     strategy:
       fail-fast: false
       matrix:
@@ -66,12 +67,12 @@ jobs:
           fi
           umask 077
           printf '%s' "$BUNDLE" > "$RUNNER_TEMP/plasma-keys"
-      - name: Build and sign ${{ matrix.soc }}
+      - name: Audit SSH keys
         run: |
           docker run --rm --privileged -e SOC -v "$RUNNER_TEMP/plasma-keys:/run/signing:ro" -v "$PWD:/src" -w /src debian:forky bash -euc '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update
-            apt-get install -y git curl ca-certificates python3-cairosvg imagemagick gnupg gpgv openssl mkosi make xz-utils
+            apt-get install -y git curl ca-certificates python3-cairosvg imagemagick gnupg gpgv openssl mkosi make xz-utils android-sdk-libsparse-utils
             git clone --depth 1 --branch v27.1 https://github.com/systemd/mkosi /opt/mkosi
             rm -f /opt/mkosi/mkosi/resources/mkosi-tools/mkosi.profiles/package-manager/mkosi.conf.d/debian-kali-ubuntu/mkosi.conf.d/dnf5.conf
             export PATH=/opt/mkosi/bin:$PATH XDG_CACHE_HOME=/src/work-cache
@@ -119,7 +120,7 @@ jobs:
   promotion:
     if: >-
       github.repository == 'LiohMoeller/Tuxphone' && github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_dispatch' && inputs.run_id != '') || (github.event_name == 'push' && github.event.before == '3434ae2b550aec89d8080f819ae618782e723253' && github.event.head_commit.message == 'Promote approved Tuxphone run 49540932266 without rebuilding'))
+      github.event_name == 'workflow_dispatch' && inputs.run_id != ''
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -128,7 +129,7 @@ jobs:
     steps:
       - id: validate
         env:
-          SOURCE: ${{ inputs.run_id || '49540932266' }}
+          SOURCE: ${{ inputs.run_id }}
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
@@ -141,14 +142,8 @@ jobs:
           gh api "$api/jobs?per_page=100" >jobs.json
           jq -e '[.jobs[] | select(.conclusion=="success") | .name] |
             contains(["qemu-ota / vm","qemu-preview / vm","release","phone (sdm845, TUXPHONE_PLASMA_OTA_SIGNING_V1)","phone (sdm670, TUXPHONE_SIGNING_V1)","phone (sc7280, TUXPHONE_SIGNING_V1)"])' jobs.json
-          if [[ "$SOURCE" == 49540932266 ]]; then
-            gh api "$api" | jq -e '.head_sha == "3434ae2b550aec89d8080f819ae618782e723253" and .run_number == 113'
-            gh api "$api/artifacts" | jq -e '
-              [.artifacts[] | select(.expired == false) | .id] | contains([16882360643,16881386343,16880774040])'
-          else
-            jq -e '[.jobs[] | select(.conclusion=="success") |
-              select(any(.steps[]?; .name=="Audit SSH keys" and .conclusion=="success"))] | length==5' jobs.json
-          fi
+          jq -e '[.jobs[] | select(.name=="qemu-ota / vm" or .name=="qemu-preview / vm" or (.name|startswith("phone ("))) |
+            select(.conclusion=="success" and any(.steps[]?; .name=="Audit SSH keys" and .conclusion=="success"))] | length==5' jobs.json
           echo "source=$SOURCE" >> "$GITHUB_OUTPUT"
 
   publish:
@@ -189,12 +184,14 @@ jobs:
           cd ota-feed
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/ota-plasma-$soc"
           while read -r hash file; do
-            curl -fsSL --proto '=https' "$base/$file" | sha256sum -c <(echo "$hash  -")
+            curl -fsSL --retry 4 --retry-all-errors --proto '=https' "$base/$file" -o "$RUNNER_TEMP/payload"
+            echo "$hash  $RUNNER_TEMP/payload" | sha256sum -c -
+            rm "$RUNNER_TEMP/payload"
             echo "Verified $file $hash"
           done < SHA256SUMS
 
   release:
-    needs: [phone, qemu-preview]
+    needs: [phone, qemu-preview, qemu-ota]
     if: github.repository == 'LiohMoeller/Tuxphone' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency: oneplus6-flash-release

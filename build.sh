@@ -49,6 +49,10 @@ for partition in table["partitions"]:
 print("GPT labels are shorter than 25 UTF-16 code units.")
 '
 fi
+python3 ../../../../tools/audit-ssh.py "Tuxphone_$version.raw"
+simg2img "Tuxphone_$version.img" verified.raw
+cmp verified.raw "Tuxphone_$version.raw"
+rm verified.raw
 for suffix in img usr.raw usr-verity.raw usr-verity-sig.raw efi; do
   file=Tuxphone_$version.$suffix
   test -s "$file" || { echo "Missing $file" >&2; ls -lh; exit 1; }

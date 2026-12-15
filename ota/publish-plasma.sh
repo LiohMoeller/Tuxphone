@@ -8,8 +8,12 @@ verify=$(realpath "$(dirname "$0")/verify-platform.sh")
 cd "${1:?Specify the staged release asset directory}"
 bash "$verify" "$soc"
 gpgv --keyring "$PWD/public.gpg" SHA256SUMS.gpg SHA256SUMS
-sha256sum -c SHA256SUMS
 assets=(*.xz)
+[[ ${#assets[@]} == 4 ]]
+[[ "${assets[0]}" =~ ^(Tuxphone_[0-9]{14})\. ]]
+stem=${BASH_REMATCH[1]}
+sha256sum "$stem".{usr.raw,usr-verity.raw,usr-verity-sig.raw,efi}.xz | cmp - SHA256SUMS
+sha256sum -c SHA256SUMS
 for asset in "${assets[@]}"; do
   (( $(stat -c%s "$asset") < 2147483648 )) || { echo "Asset too large: $asset" >&2; exit 1; }
 done
