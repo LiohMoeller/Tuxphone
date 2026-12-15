@@ -198,6 +198,10 @@ def enter_setup(path, pin=None):
 
         first = pin is None
         if first:
+            # First-run now starts on the language and keyboard-layout page.
+            # Accept the defaults before focusing the name field.
+            press(180, 468)
+            time.sleep(2)
             show_keyboard()
             type_keys("tuxcheck")
             press(180, 270)
