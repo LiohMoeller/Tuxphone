@@ -118,7 +118,10 @@ for desktop in source.glob('*.desktop'):
     for line in lines:
         if not line.startswith(('Exec=', 'TryExec=')):
             continue
-        command = line.split('=', 1)[1].strip().split()[0]
+        tokens = line.split('=', 1)[1].strip().split()
+        if not tokens:
+            continue
+        command = tokens[0]
         if Path(command).name in {'systemsettings', 'systemsettings6'}:
             desktop_app = True
             break
