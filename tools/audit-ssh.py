@@ -17,9 +17,14 @@ KEY = re.compile(rb"-----BEGIN (?:OPENSSH |RSA |EC |DSA |ENCRYPTED )?PRIVATE KEY
 BAD = re.compile(r"authorized_keys2?(?:[.~_-].*)?|ssh_host_.*key.*|id_(rsa|dsa|ecdsa|ed25519|xmss)([._-].*)?|dropbear_.*_host_key", re.I)
 
 
-def check(data, path):
-    if any(token in data for token in (b"PRIVATE KEY", b"AAAA", b"PuTTY-User", b"SSH2 PUBLIC")) and KEY.search(data):
-        raise ValueError(f"Key material: {path}")
+def check(data, path, elf=False):
+    if any(token in data for token in (b"PRIVATE KEY", b"AAAA", b"PuTTY-User", b"SSH2 PUBLIC")):
+        for match in KEY.finditer(data):
+            # TLS libraries such as GnuTLS embed generic PEM test vectors.
+            # OpenSSH formats and SSH paths are forbidden even inside ELF.
+            if elf and Path(path).name.startswith("libgnutls.so.") and match[0].startswith(b"-----BEGIN ") and b"OPENSSH" not in match[0]:
+                continue
+            raise ValueError(f"Key material: {path}")
 
 
 def scan(root):
@@ -36,10 +41,12 @@ def scan(root):
             elif stat.S_ISREG(mode):
                 count += 1
                 with path.open("rb") as f:
+                    elf = f.read(4) == b"\x7fELF"
+                    f.seek(0)
                     tail = b""
                     while chunk := f.read(1024 * 1024):
                         data = tail + chunk
-                        check(data, path.relative_to(root))
+                        check(data, path.relative_to(root), elf)
                         tail = data[-512:]
     if not count:
         raise ValueError("Empty filesystem")
