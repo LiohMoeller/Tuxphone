@@ -20,6 +20,7 @@ on:
       - 'tools/check-enchilada.sh'
       - 'tools/check-sargo.py'
       - 'tools/audit-ssh.py'
+      - 'tools/verify-sparse.py'
       - 'devices.tsv'
       - '.github/workflows/preview.yml'
       - '.github/workflows/qemu.yml'
@@ -67,7 +68,7 @@ jobs:
           fi
           umask 077
           printf '%s' "$BUNDLE" > "$RUNNER_TEMP/plasma-keys"
-      - name: Audit SSH keys
+      - name: Build, sign and audit phone image
         run: |
           docker run --rm --privileged -e SOC -v "$RUNNER_TEMP/plasma-keys:/run/signing:ro" -v "$PWD:/src" -w /src debian:forky bash -euc '
             export DEBIAN_FRONTEND=noninteractive
@@ -143,7 +144,7 @@ jobs:
           jq -e '[.jobs[] | select(.conclusion=="success") | .name] |
             contains(["qemu-ota / vm","qemu-preview / vm","release","phone (sdm845, TUXPHONE_PLASMA_OTA_SIGNING_V1)","phone (sdm670, TUXPHONE_SIGNING_V1)","phone (sc7280, TUXPHONE_SIGNING_V1)"])' jobs.json
           jq -e '[.jobs[] | select(.name=="qemu-ota / vm" or .name=="qemu-preview / vm" or (.name|startswith("phone ("))) |
-            select(.conclusion=="success" and any(.steps[]?; .name=="Audit SSH keys" and .conclusion=="success"))] | length==5' jobs.json
+            select(.conclusion=="success" and any(.steps[]?; .name=="Build, sign and audit phone image" and .conclusion=="success"))] | length==5' jobs.json
           echo "source=$SOURCE" >> "$GITHUB_OUTPUT"
 
   publish:
