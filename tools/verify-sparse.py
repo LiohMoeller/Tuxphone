@@ -43,7 +43,7 @@ def read_gpt(file):
         if entry[:16] == bytes(16):
             continue
         first, last = struct.unpack_from("<QQ", entry, 32)
-        if last < first or last * sector >= size:
+        if last < first or (last + 1) * sector > size:
             raise ValueError("Partition outside image")
         partitions.append((entry[:16], first * sector, (last - first + 1) * sector))
     if not partitions:
