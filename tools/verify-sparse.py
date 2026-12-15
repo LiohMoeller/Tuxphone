@@ -45,10 +45,10 @@ def read_gpt(file):
         first, last = struct.unpack_from("<QQ", entry, 32)
         if last < first or (last + 1) * sector > size:
             raise ValueError("Partition outside image")
-        partitions.append((entry[:16], first * sector, (last - first + 1) * sector))
+        partitions.append((entry, first * sector, (last - first + 1) * sector))
     if not partitions:
         raise ValueError("GPT has no partitions")
-    return sector, partitions
+    return sector, header[:header_size], entries, partitions
 
 
 def compare_ranges(source, restored, ranges):
@@ -69,12 +69,12 @@ def compare_ranges(source, restored, ranges):
 
 def main(original_path, restored_path):
     with open(original_path, "rb") as original, open(restored_path, "rb") as restored:
-        original_sector, original_parts = read_gpt(original)
-        restored_sector, restored_parts = read_gpt(restored)
+        original_sector, original_header, original_entries, original_parts = read_gpt(original)
+        restored_sector, restored_header, restored_entries, restored_parts = read_gpt(restored)
         if original_sector != restored_sector:
             raise ValueError("GPT logical sector size changed")
-        if original_parts != restored_parts:
-            raise ValueError("GPT partition layout changed during sparse conversion")
+        if original_header != restored_header or original_entries != restored_entries or original_parts != restored_parts:
+            raise ValueError("GPT metadata or partition layout changed during sparse conversion")
         compare_ranges(original, restored, original_parts)
     print(f"Sparse image verified: {len(original_parts)} GPT partitions match byte-for-byte")
 
