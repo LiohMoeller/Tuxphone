@@ -8,6 +8,7 @@ on:
         required: false
   schedule:
     - cron: '27 3 * * 1'
+    - cron: '47 2 * * *'
   push:
     branches: [main, plasma-mobile]
     paths:
@@ -28,18 +29,51 @@ permissions:
   contents: read
 
 jobs:
-  qemu-ota:
+  upstream:
     if: ${{ !inputs.run_id }}
+    runs-on: ubuntu-latest
+    outputs:
+      pin: ${{ steps.resolve.outputs.pin }}
+      build: ${{ steps.resolve.outputs.build }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: resolve
+        env:
+          DAILY: ${{ github.event_name == 'schedule' && github.event.schedule == '47 2 * * *' }}
+        run: |
+          set -euo pipefail
+          current=$(sed -n 's/^pin=//p' prepare.sh)
+          [[ "$current" =~ ^[0-9a-f]{40}$ ]]
+          pin="$current"
+          build=true
+          if [[ "$DAILY" == true ]]; then
+            pin=$(git ls-remote --exit-code https://github.com/LiohMoeller/bengalos-recipes.git refs/heads/upstream/main | cut -f1)
+            [[ "$pin" =~ ^[0-9a-f]{40}$ ]]
+            if [[ "$pin" == "$current" ]]; then build=false; fi
+          fi
+          echo "pin=$pin" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
+  qemu-ota:
+    needs: upstream
+    if: ${{ needs.upstream.outputs.build == 'true' }}
     uses: ./.github/workflows/qemu.yml
     with:
       ota: true
+      recipe_pin: ${{ needs.upstream.outputs.pin }}
 
   qemu-preview:
-    if: ${{ github.ref == 'refs/heads/main' && !inputs.run_id }}
+    needs: upstream
+    if: ${{ github.ref == 'refs/heads/main' && needs.upstream.outputs.build == 'true' }}
     uses: ./.github/workflows/qemu.yml
+    with:
+      recipe_pin: ${{ needs.upstream.outputs.pin }}
 
   phone:
-    if: ${{ !inputs.run_id }}
+    needs: upstream
+    if: ${{ needs.upstream.outputs.build == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -58,6 +92,12 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Select resolved recipe revision
+        env:
+          PIN: ${{ needs.upstream.outputs.pin }}
+        run: |
+          [[ "$PIN" =~ ^[0-9a-f]{40}$ ]]
+          sed -i "s/^pin=.*/pin=$PIN/" prepare.sh
       - name: Prepare signing input
         env:
           BUNDLE: ${{ secrets[matrix.bundle] }}
@@ -157,7 +197,7 @@ jobs:
       always() && !cancelled() && github.repository == 'LiohMoeller/Tuxphone' &&
       github.ref == 'refs/heads/main' &&
       (needs.promotion.result == 'success' ||
-       (github.event_name == 'schedule' && needs.phone.result == 'success' &&
+       (github.event_name == 'schedule' && github.event.schedule == '27 3 * * 1' && needs.phone.result == 'success' &&
         needs.qemu-ota.result == 'success' && needs.qemu-preview.result == 'success' &&
         needs.release.result == 'success'))
     runs-on: ubuntu-latest
@@ -276,3 +316,32 @@ jobs:
             ../start-qemu.sh ../Tuxphone-qemu-arm64.tar.part-* \
             ../qemu-parts.txt ../qemu-archive.sha256
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+
+  adopt-upstream:
+    needs: [upstream, phone, qemu-preview, qemu-ota, release]
+    if: github.repository == 'LiohMoeller/Tuxphone' && github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '47 2 * * *' && needs.upstream.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Adopt tested revision only if main is unchanged
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PIN: ${{ needs.upstream.outputs.pin }}
+        run: |
+          set -euo pipefail
+          [[ "$PIN" =~ ^[0-9a-f]{40}$ ]]
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "::notice::Main changed during testing; retry on next daily run."
+            exit 0
+          fi
+          sed -i "s/^pin=.*/pin=$PIN/" prepare.sh
+          git config user.name github-actions[bot]
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add prepare.sh
+          git commit -m "Adopt tested BengalOS revision $PIN"
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push origin HEAD:refs/heads/main
