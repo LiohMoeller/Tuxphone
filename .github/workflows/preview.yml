@@ -192,8 +192,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        soc: [sdm845, sdm670, sc7280]
+        soc: [sdm670, sc7280]
     needs: [promotion, phone, qemu-ota, qemu-preview, release]
+    # Hardware quarantine: never schedule or manually publish SDM845 until
+    # an end-to-end boot test is approved and both independent guards removed.
+    # The publish-plasma.sh guard is an additional fail-closed enforcement.
     if: >-
       always() && !cancelled() && github.repository == 'LiohMoeller/Tuxphone' &&
       github.ref == 'refs/heads/main' &&
