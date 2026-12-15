@@ -1,0 +1,73 @@
+name: BengalOS hardware watch
+on:
+  schedule:
+    - cron: '37 2 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/upstream-hardware.yml']
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: upstream-hardware-watch
+  cancel-in-progress: false
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Compare hardware documentation and profiles
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git clone --no-checkout https://github.com/LiohMoeller/bengalos-recipes.git "$RUNNER_TEMP/recipes"
+          cd "$RUNNER_TEMP/recipes"
+          export BASE=98c9f9480a964c3e04e8d311a8a1222966c9ad61
+          export HEAD_SHA=$(git rev-parse origin/upstream/main)
+          export REPO="$GITHUB_REPOSITORY"
+          python3 - <<'PY'
+          import os, re, subprocess, json
+          def git(*args):
+              return subprocess.check_output(['git', *args], text=True)
+          def gh(*args):
+              return subprocess.check_output(['gh', *args], text=True)
+          base, head, repo = (os.environ[k] for k in ('BASE','HEAD_SHA','REPO'))
+          git('merge-base','--is-ancestor',base,head)
+          def inventory(rev):
+              files = git('ls-tree','-r','--name-only',rev).splitlines()
+              result = {}
+              for path in files:
+                  if re.fullmatch(r'docs/devices/(?!MAINTAINERS)[^/]+\.md',path):
+                      soc = path.split('/')[-1][:-3]
+                      for name, ident in re.findall(r'^\s*[-*]\s+(.+?)\s+\(([\w.-]+,[\w.-]+)\)\s*$',git('show',rev+':'+path),re.M):
+                          result['device:'+ident] = (name,soc,path)
+                  m = re.fullmatch(r'mkosi.conf.d/mkosi.profiles/device-([^/]+)/mkosi.conf',path)
+                  if m:
+                      result['profile:'+m[1]] = (m[1],m[1],path)
+              return result
+          old,new = inventory(base),inventory(head)
+          changed = git('diff','--name-only',base,head,'--','docs/devices','mkosi.conf.d/mkosi.profiles').splitlines()
+          issues = json.loads(gh('api','--paginate','--slurp',f'repos/{repo}/issues?state=all&per_page=100'))
+          existing = [i for page in issues for i in page if 'pull_request' not in i]
+          for key in sorted(old.keys() | new.keys()):
+              name,soc,path = new.get(key,old.get(key))
+              prefix = 'mkosi.conf.d/mkosi.profiles/device-'+soc+'/'
+              relevant = [p for p in changed if p == path or p.startswith(prefix) or p == 'docs/devices/'+soc+'.md']
+              if key in old and key in new and old[key] == new[key] and not relevant:
+                  continue
+              status = 'Added' if key not in old else 'Removed' if key not in new else 'Changed'
+              marker = '<!-- bengalos-hardware:'+key+' -->'
+              revision = '<!-- revision:'+head+' -->'
+              body = '\n'.join([marker,revision,f'**{status}: {name}**',f'SoC: {soc}',f'Upstream identifier: {key}',f'[Upstream comparison](https://github.com/LiohMoeller/bengalos-recipes/compare/{base}...{head})','', 'Relevant files:', *['- `'+p+'`' for p in relevant], '', 'Review upstream support status, bootloader, device trees, firmware, Tuxphone build matrix and Plasma Mobile compatibility. Hardware testing is required before declaring support. No device is enabled automatically.'])
+              match = next((i for i in existing if marker in (i.get('body') or '')),None)
+              if match:
+                  if revision in (match.get('body') or ''): continue
+                  gh('issue','edit',str(match['number']),'--repo',repo,'--body',body)
+                  gh('issue','comment',str(match['number']),'--repo',repo,'--body',f'Hardware inventory updated: {status}. Upstream revision: {head}')
+              else:
+                  gh('issue','create','--repo',repo,'--title',f'BengalOS hardware: {name} ({key})','--body',body,'--assignee','LiohMoeller')
+          PY
