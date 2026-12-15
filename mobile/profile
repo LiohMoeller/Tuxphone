@@ -39,6 +39,10 @@ Packages=
         qml6-module-qtqml-workerscript
         fonts-dejavu-core
         locales
+        libc-l10n
+        qt6-translations-l10n
+        libphonon-l10n
+        network-manager-l10n
         whois
         cryptsetup-bin
         libnss-systemd
