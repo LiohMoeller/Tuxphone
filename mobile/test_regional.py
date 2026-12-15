@@ -33,6 +33,15 @@ class Regional(unittest.TestCase):
             for row in messages.values():
                 self.assertTrue(row[code[:2]].strip())
 
+    def test_language_keyboard_defaults(self):
+        expected = {
+            'de_DE': 'de', 'de_CH': 'ch', 'de_AT': 'at',
+            'en_US': 'us', 'en_GB': 'gb', 'fr_FR': 'fr', 'fr_CH': 'ch:fr',
+            'it_IT': 'it', 'it_CH': 'it', 'es_ES': 'es', 'nl_NL': 'nl',
+            'pt_BR': 'br', 'ja_JP': 'jp',
+        }
+        self.assertEqual({code: r.default_keyboard(code) for code in r.LOCALES}, expected)
+
     def test_keymaps(self):
         class Names(c.Structure):
             _fields_ = [(n, c.c_char_p) for n in 'rules model layout variant options'.split()]
