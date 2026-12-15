@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Audit SSH keys
+      - name: Build and audit QEMU image
         run: |
           docker run --rm --privileged -e OTA_TEST="${{ inputs.ota }}" -v "$PWD:/src" -w /src debian:forky bash -euc '
             export DEBIAN_FRONTEND=noninteractive
