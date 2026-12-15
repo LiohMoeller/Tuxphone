@@ -37,10 +37,11 @@ cd mkosi.conf.d
 # Include only the phone device trees selected for Tuxphone.
 sed -i '/^        qcom\/sdm845-/d; /^Devicetrees=$/a\        qcom/sdm845-oneplus-enchilada.dtb' mkosi.profiles/device-sdm845/mkosi.conf
 sed -i "s|^Devicetrees=.*|Devicetrees=qcom/sdm670-google-sargo.dtb|" mkosi.profiles/device-sdm670/mkosi.conf
-# OnePlus 6 only: enable the Qualcomm UART kernel console. postmarketOS
-# carries this for enchilada as a workaround for an early-boot race.
-# This adds serial diagnostics without changing the visible Plasma boot UI.
-device=mkosi.profiles/device-sdm845
+# All supported Tuxphone targets in this build matrix are Qualcomm SoCs
+# (SDM845, SDM670 and SC7280). Enable the Qualcomm UART kernel console
+# consistently across them. It is silent on the normal display; it provides
+# early-boot diagnostics and may work around timing-sensitive startup issues.
+device=mkosi.profiles/device-qcom
 mkdir -p "$device/mkosi.conf.d"
 cat >"$device/mkosi.conf.d/89-tuxphone-uart-console.conf" <<'UART'
 [Content]
