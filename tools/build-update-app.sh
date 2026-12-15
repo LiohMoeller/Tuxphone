@@ -1,25 +1,31 @@
 #!/bin/bash
-# Build the pinned Tuxphone Update Debian package for the image architecture.
+# Download the separately built, immutable Tuxphone Update Debian package.
 set -Eeuo pipefail
 trap 'rc=$?; echo "build-update-app.sh: failed at line ${LINENO}: ${BASH_COMMAND} (exit ${rc})" >&2' ERR
 set -x
 cd "$(dirname "$0")/.."
-repo=https://github.com/LiohMoeller/Tuxphone-Update.git
+repo=$(sed -n 's/^repository=//p' mobile/update-app.lock)
+tag=$(sed -n 's/^release_tag=//p' mobile/update-app.lock)
 pin=$(sed -n 's/^commit=//p' mobile/update-app.lock)
+version=$(sed -n 's/^version=//p' mobile/update-app.lock)
+[[ "$repo" == "https://github.com/LiohMoeller/Tuxphone-Update" ]]
+[[ "$tag" =~ ^v[0-9A-Za-z._-]+$ ]]
 [[ "$pin" =~ ^[0-9a-f]{40}$ ]]
 arch=$(dpkg --print-architecture)
-case "$arch" in arm64|amd64) ;; *) echo "Unsupported update-app build architecture: $arch" >&2; exit 2;; esac
-src="$PWD/work/tuxphone-update-src"
-rm -rf "$src"
-git clone --filter=blob:none "$repo" "$src"
-git -C "$src" checkout --detach "$pin"
-[[ "$(git -C "$src" rev-parse HEAD)" == "$pin" ]]
-(cd "$src" && dpkg-buildpackage -us -uc -b)
-deb="$PWD/work/tuxphone-update_0.1.0~alpha1_${arch}.deb"
-test -s "$deb"
+case "$arch" in arm64|amd64) ;; *) echo "Unsupported update-app architecture: $arch" >&2; exit 2;; esac
+# Verify that the immutable release tag still resolves to the reviewed source commit.
+resolved=$(git ls-remote "$repo.git" "refs/tags/$tag^{}" "refs/tags/$tag" | awk 'NR==1 {print $1}')
+[[ "$resolved" == "$pin" ]] || { echo "Release tag $tag resolves to $resolved, expected $pin" >&2; exit 1; }
+asset="tuxphone-update_${version}_${arch}.deb"
+base="$repo/releases/download/$tag"
+mkdir -p work/update-app-download
+curl -fsSL --retry 3 "$base/SHA256SUMS" -o work/update-app-download/SHA256SUMS
+curl -fsSL --retry 3 "$base/$asset" -o "work/update-app-download/$asset"
+(cd work/update-app-download && grep -F "  $asset" SHA256SUMS | sha256sum -c -)
+deb="$PWD/work/update-app-download/$asset"
 test "$(dpkg-deb -f "$deb" Package)" = tuxphone-update
-test "$(dpkg-deb -f "$deb" Version)" = 0.1.0~alpha1
+test "$(dpkg-deb -f "$deb" Version)" = "$version"
 test "$(dpkg-deb -f "$deb" Architecture)" = "$arch"
 mkdir -p work/base/mkosi.profiles/tuxphone/mkosi.extra/tmp
 install -m644 "$deb" work/base/mkosi.profiles/tuxphone/mkosi.extra/tmp/tuxphone-update.deb
-echo "Pinned Tuxphone Update $pin staged for $arch."
+echo "Verified Tuxphone Update $tag ($pin) staged for $arch."
