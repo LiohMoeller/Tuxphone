@@ -1,6 +1,6 @@
 # Tuxphone
 
-[Deutsch](README.md) · English
+[Deutsch](README.md) · English · [Français](README.fr.md) · [Italiano](README.it.md) · [Español](README.es.md) · [Nederlands](README.nl.md) · [Português](README.pt.md) · [日本語](README.ja.md)
 
 Tuxphone is a touchscreen Linux phone operating system. It combines the native **KDE Plasma Mobile** Wayland session with an immutable Debian Sid system and [BengalOS device profiles](https://salsa.debian.org/BengalOS-team/bengalos-recipes/-/tree/98c9f9480a964c3e04e8d311a8a1222966c9ad61/docs/devices). Use Discover to install additional apps as Flatpaks in your user account. Your home directory is encrypted with LUKS2.
 
@@ -42,6 +42,8 @@ Open the installer, select **English** and connect just one phone using a USB da
 
 - **If Android is running**, enable **USB debugging** in Developer options and authorise the computer on your phone. Click **Detect device**, then **Reboot to Fastboot**.
 - **When the Fastboot menu appears**, click **Detect device**, even if you already did this in Android.
+
+*Example with simulated device, release and progress data.*
 
 ![Welcome screen with the Detect device button](docs/installer/en/1.png)
 

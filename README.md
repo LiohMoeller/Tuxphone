@@ -1,6 +1,6 @@
 # Tuxphone
 
-Deutsch · [English](README.en.md)
+Deutsch · [English](README.en.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Español](README.es.md) · [Nederlands](README.nl.md) · [Português](README.pt.md) · [日本語](README.ja.md)
 
 Tuxphone kombiniert **KDE Plasma Mobile** mit einem unveränderlichen Debian Sid und den [Geräteprofilen von BengalOS](https://salsa.debian.org/BengalOS-team/bengalos-recipes/-/tree/98c9f9480a964c3e04e8d311a8a1222966c9ad61/docs/devices). Die Telefon- und Systempakete aus dem BengalOS-Archiv ergänzen Debian. Die native Plasma-Mobile-Oberfläche läuft unter Wayland und ist für Touchscreens ausgelegt. Zusätzliche Apps installierst du über Discover als Flatpaks in deinem Benutzerkonto. Dein persönliches Verzeichnis ist mit LUKS2 verschlüsselt.
 
@@ -42,6 +42,8 @@ Die Versionen für Windows und macOS sind noch nicht digital signiert. Prüfe vo
 
 - **Android läuft noch** – Aktiviere in den Entwickleroptionen **USB-Debugging** und erlaube dem Computer den Zugriff auf dem Telefon. Klicke auf **Gerät erkennen** und dann auf **In Fastboot starten**.
 - **Das Fastboot-Menü ist sichtbar** – Klicke auf **Gerät erkennen**, auch wenn du das bereits unter Android gemacht hast.
+
+*Beispiel mit simulierten Geräte-, Versions- und Fortschrittsdaten.*
 
 ![Startbildschirm mit der Schaltfläche «Gerät erkennen»](docs/installer/de/1.png)
 
