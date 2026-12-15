@@ -3,6 +3,15 @@ set -euo pipefail
 repo=LiohMoeller/Tuxphone
 soc=${2:-sdm845}
 case "$soc" in sdm845|sdm670|sc7280) ;; *) exit 2 ;; esac
+# Emergency quarantine: OnePlus 6 crashed into Qualcomm CrashDump Mode after
+# applying OTA 20261215123516. No SDM845 publication is permitted until the
+# physical-device recovery and reboot test have been explicitly approved.
+# Keep this check BEFORE release metadata or artifact inspection: neither a
+# new release nor a replacement signed checksum may bypass the quarantine.
+if [[ "$soc" == sdm845 ]]; then
+  echo 'ERROR: SDM845 OTA publication quarantined after hardware boot failure; do not publish.' >&2
+  exit 78
+fi
 tag=ota-plasma-$soc
 verify=$(realpath "$(dirname "$0")/verify-platform.sh")
 cd "${1:?Specify the staged release asset directory}"
