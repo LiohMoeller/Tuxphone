@@ -1,12 +1,9 @@
 function detect(locales, saved, preferred) {
-  if (locales.includes(saved)) return saved;
-  for (const tag of preferred) {
-    const id = tag.replaceAll('_','-').toLowerCase();
-    const exact = locales.find(x => x.toLowerCase() === id);
-    const family = locales.find(x => x.split('-')[0] === id.split('-')[0]);
-    if (exact || family) return exact || family;
+  for (const tag of [saved, ...preferred]) {
+    const language = tag?.toLowerCase().split(/[-_]/)[0];
+    if (locales.includes(language)) return language;
   }
-  return 'en-US';
+  return 'en';
 }
 
 if (typeof document !== 'undefined') {

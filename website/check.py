@@ -19,12 +19,15 @@ with sync_playwright() as pw:
     page.on('pageerror',lambda e: errors.append(str(e)))
     page.on('response',lambda r: errors.append(r.url) if r.status>=400 else None)
     page.goto(url)
-    page.wait_for_url(url+'de-CH/')
+    page.wait_for_url(url+'de/')
     page.click('#language')
-    page.locator('button[lang="fr-CH"]').click()
-    page.wait_for_url(url+'fr-CH/')
+    page.locator('button[lang="fr"]').click()
+    page.wait_for_url(url+'fr/')
     page.goto(url)
-    page.wait_for_url(url+'fr-CH/')
+    page.wait_for_url(url+'fr/')
+    page.goto(url+'de-AT/?test=1#devices')
+    page.wait_for_url(url+'de/?test=1#devices')
+    assert page.locator('#language-menu button').count()==8
     for code in json.loads(Path('website/locales.json').read_text()):
         page.goto(url+code+'/')
         assert page.locator('html').get_attribute('lang')==code

@@ -18,10 +18,10 @@ mobile = json.loads(Path('mobile/languages.json').read_text())
 codes = [row['locale'] for row in mobile]
 codes += re.findall(r"'([a-z]{2}_[A-Z]{2})\.UTF-8'", Path('mobile/install.chroot').read_text())
 for raw in codes:
-    code = raw.split('.')[0].replace('_','-')
+    code = raw.split('_')[0]
     if code not in names:
         print('::warning::New locale '+code+' needs website translation review')
-        if code.split('-')[0] in texts:
+        if code in texts:
             names[code] = code
 repo = 'https://github.com/LiohMoeller/Tuxphone'
 community = 'https://spacefun.ch/community'
@@ -99,6 +99,19 @@ for code,label in names.items():
     folder = out/code
     folder.mkdir(exist_ok=True)
     (folder/'index.html').write_text(page)
-    if code=='en-US':
+    if code=='en':
         (out/'index.html').write_text(page.replace('<body>','<body data-root>').replace('="../','="./'))
 print(len(names),'locales,',len(devices),'devices')
+
+# Preserve previously shared regional URLs, including section anchors.
+legacy = ['de-DE', 'de-CH', 'de-AT', 'en-US', 'en-GB', 'fr-FR', 'fr-CH', 'it-IT', 'it-CH', 'es-ES', 'nl-NL', 'pt-BR', 'ja-JP']
+for tag in legacy:
+    lang = tag.split('-')[0]
+    folder = out/tag
+    folder.mkdir(exist_ok=True)
+    (folder/'index.html').write_text(f"""<!doctype html><html lang="{lang}">
+<meta charset="utf-8"><title>Tuxphone</title>
+<link rel="canonical" href="{base}{lang}/">
+<script>location.replace('../{lang}/' + location.search + location.hash)</script>
+<noscript><meta http-equiv="refresh" content="0;url=../{lang}/"></noscript>
+<a href="../{lang}/">{names[lang]}</a></html>""")
