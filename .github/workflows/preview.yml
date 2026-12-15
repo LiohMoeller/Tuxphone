@@ -322,6 +322,40 @@ jobs:
             ../qemu-parts.txt ../qemu-archive.sha256
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
 
+  publish-sdm845-test:
+    # Automatically publish the OnePlus 6 candidate to its prerelease OTA
+    # test channel only after signed phone artifacts, both QEMU suites and
+    # the preview release have all completed successfully on a main push.
+    if: github.repository == 'LiohMoeller/Tuxphone' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [phone, qemu-ota, qemu-preview, release]
+    runs-on: ubuntu-latest
+    concurrency: ota-plasma-sdm845
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: Tuxphone-Plasma-sdm845-OTA-assets
+          path: ota-feed/
+      - name: Publish verified OnePlus 6 candidate for updatectl testing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          bash ota/publish-plasma.sh ota-feed sdm845
+          cd ota-feed
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/ota-plasma-sdm845"
+          while read -r hash file; do
+            curl -fsSL --retry 4 --retry-all-errors --proto '=https' "$base/$file" -o "$RUNNER_TEMP/payload"
+            echo "$hash  $RUNNER_TEMP/payload" | sha256sum -c -
+            rm "$RUNNER_TEMP/payload"
+            echo "Verified $file $hash"
+          done < SHA256SUMS
+
   adopt-upstream:
     needs: [upstream, phone, qemu-preview, qemu-ota, release]
     if: github.repository == 'LiohMoeller/Tuxphone' && github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '47 2 * * *' && needs.upstream.outputs.build == 'true'
