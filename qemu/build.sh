@@ -4,7 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 test "$(uname -m)" = aarch64
 project=$PWD
-./prepare.sh\n./tools/build-update-app.sh
+./prepare.sh
+./tools/build-update-app.sh
 mkosi_args=(-C preview --hostname tuxphone --profile image-immutable,device-qemu,tuxphone)
 if [[ ${1:-} == --ota ]]; then
   mkdir -p "$project/work-cache"

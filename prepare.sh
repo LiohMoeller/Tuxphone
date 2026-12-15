@@ -155,7 +155,13 @@ test -s "$deb"
 dpkg -i "$deb"
 rm -f "$deb"
 test -x /usr/bin/tuxphone-update
-dpkg-query -W -f='${Status} ${Version} ${Architecture}\n' tuxphone-update | grep -E '^install ok installed 0[.]1[.]0~alpha1 arm64
+dpkg-query -W -f='${Status} ${Version} ${Architecture}' tuxphone-update | grep -Fx 'install ok installed 0.1.0~alpha1 arm64'
+test -s /usr/share/applications/ch.spacefun.tuxphone-update.desktop
+test -s /usr/share/metainfo/ch.spacefun.tuxphone-update.metainfo.xml
+test -L /usr/lib/systemd/user/timers.target.wants/tuxphone-update-check.timer
+systemd-analyze verify /usr/lib/systemd/user/tuxphone-update-check.service /usr/lib/systemd/user/tuxphone-update-check.timer
+UPDATE
+chmod 755 mkosi.postinst.d/096-tuxphone-update.chroot
 share=mkosi.extra/usr/share/tuxphone
 lib=mkosi.extra/usr/lib
 units=$lib/systemd/user

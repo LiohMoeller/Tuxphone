@@ -6,7 +6,10 @@ Packages=
         plasma-mobile-full
         plasma-keyboard
         plasma-discover
-        plasma-discover-backend-flatpak\n        systemd-container\n        qml6-module-org-kde-kirigami\n        qml6-module-qtquick-layouts
+        plasma-discover-backend-flatpak
+systemd-container
+qml6-module-org-kde-kirigami
+qml6-module-qtquick-layouts
         plasma-phonebook
         plasma-camera
         angelfish
