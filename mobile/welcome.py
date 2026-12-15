@@ -25,7 +25,7 @@ def exchange(stream, kind, **fields):
     return json.loads(stream.read(length))
 
 
-def authenticate(stream, user, pin, language):
+def authenticate(stream, user, pin, language, keyboard_layout):
     response = exchange(stream, 'create_session', username=user)
     sent = False
     while response['type'] == 'auth_message':
@@ -40,7 +40,7 @@ def authenticate(stream, user, pin, language):
         response = exchange(stream, 'post_auth_message_response', response=answer)
     if response['type'] == 'success' and sent:
         env = ['XDG_SESSION_TYPE=wayland', 'XDG_CURRENT_DESKTOP=KDE',
-               'XDG_SESSION_DESKTOP=plasma-mobile']
+               'XDG_SESSION_DESKTOP=plasma-mobile',\n               f'TUXPHONE_KEYBOARD_LAYOUT={keyboard_layout}']
         locales = {item['id']: item['locale'] for item in LANGUAGES}
         if language in locales:
             env.extend([f'LANG={locales[language]}', f'LANGUAGE={language}'])
@@ -58,7 +58,7 @@ class Login(QObject):
     def submit(self, user, pin, first, language, real_name):
         threading.Thread(target=self.work, args=(user, pin, first, language, real_name), daemon=True).start()
 
-    def work(self, user, pin, first, language, real_name):
+    def work(self, user, pin, first, language, real_name, keyboard_layout):
         try:
             if first:
                 with socket.socket(socket.AF_UNIX) as client:
@@ -73,7 +73,7 @@ class Login(QObject):
                 client.settimeout(120)
                 client.connect(os.environ['GREETD_SOCK'])
                 with client.makefile('rwb') as stream:
-                    ok = authenticate(stream, user, pin, language if first else None)
+                    ok = authenticate(stream, user, pin, language if first else None, keyboard_layout)
             self.finished.emit('ok' if ok else 'auth', user)
         except Exception:
             self.finished.emit('failed', owner())
