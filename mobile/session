@@ -41,6 +41,21 @@ if not terminal.exists():
 
 PYTHON
 
+# Apply the keyboard layout selected on the first-run language screen.
+# Only seed a new profile; never overwrite a layout the user later changes.
+keyboard_config="$config_dir/kxkbrc"
+if [ ! -e "$keyboard_config" ]; then
+    layout=${TUXPHONE_KEYBOARD_LAYOUT:-ch}
+    case "$layout" in
+        ch|de|at|us|gb|fr|it|es|nl|br) ;;
+        *) layout=ch ;;
+    esac
+    umask 077
+    tmp="$keyboard_config.tuxphone-new"
+    printf '[Layout]\nUse=true\nLayoutList=%s\n\n[Layout-options]\n\n' "$layout" >"$tmp"
+    mv "$tmp" "$keyboard_config"
+fi
+
 locale_config="$config_dir/plasma-localerc"
 locale_state="$HOME/.local/state/tuxphone"
 mkdir -p "$locale_state"
