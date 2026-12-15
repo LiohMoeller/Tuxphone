@@ -10,12 +10,14 @@ Window {
     property real u: Math.min(width/360, height/640)
     property string user: accountName
     property string realName: ""
-    property int step: accountName.length ? 4 : 0
+    property int step: accountName.length ? 4 : -1
     property alias value: entry.text
     property string previous: ""
     property string error: ""
     property bool busy: false
     property string language: "de"
+    property string keyboardLayout: "ch"
+    readonly property bool localeStep: step === -1
     readonly property bool fullNameStep: step === 0
     readonly property bool usernameStep: step === 1
     readonly property bool pinStep: step === 2 || step === 3 || step === 4
@@ -50,7 +52,10 @@ Window {
         error = ""
         Qt.inputMethod.commit()
         if (!valid) return
-        if (step === 0) {
+        if (step === -1) {
+            step = 0
+            value = ""
+        } else if (step === 0) {
             realName = value.trim()
             user = suggestUsername(realName)
             step = 1
@@ -72,13 +77,13 @@ Window {
             busy = true
             Qt.inputMethod.hide()
             previous = ""
-            login.submit(user, value, step === 3, language, realName)
+            login.submit(user, value, step === 3, language, realName, keyboardLayout)
             value = ""
         }
         Qt.callLater(activateField)
     }
     function goBack() {
-        if (busy || step < 1 || step > 3) return
+        if (busy || step < 0 || step > 3) return
         Qt.inputMethod.reset()
         error = ""
         previous = ""
@@ -122,11 +127,11 @@ Window {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 46*u
             width: 200*u; height: 42*u
-            visible: !busy && step < 4
+            visible: !busy && step === -1
             model: supportedLanguages
             textRole: "label"
             valueRole: "id"
-            currentIndex: 0
+            currentIndex: Math.max(0, languagePicker.indexOfValue(language))
             Accessible.name: translated("Sprache", "Language")
             leftPadding: 16*u; rightPadding: 42*u
             background: Rectangle {
@@ -187,14 +192,56 @@ Window {
             onActivated: {
                 win.language = currentValue
                 win.error = ""
-                Qt.callLater(activateField)
+                Qt.callLater(function() {})
             }
+        }
+        ComboBox {
+            id: keyboardPicker
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 100*u
+            width: 200*u; height: 42*u
+            visible: !busy && step === -1
+            model: [
+                {label: "Deutsch (Schweiz)", value: "ch"},
+                {label: "Deutsch (Deutschland)", value: "de"},
+                {label: "Deutsch (Österreich)", value: "at"},
+                {label: "English (US)", value: "us"},
+                {label: "English (UK)", value: "gb"},
+                {label: "Français", value: "fr"},
+                {label: "Italiano", value: "it"},
+                {label: "Español", value: "es"},
+                {label: "Nederlands", value: "nl"},
+                {label: "Português (Brasil)", value: "br"}
+            ]
+            textRole: "label"
+            valueRole: "value"
+            currentIndex: Math.max(0, indexOfValue(win.keyboardLayout))
+            Accessible.name: translated("Tastaturlayout", "Keyboard layout")
+            leftPadding: 16*u; rightPadding: 42*u
+            background: Rectangle { radius: 14*u; color: win.light ? "#ffffff" : "#151e36"; border.color: "#c69a60"; border.width: u }
+            contentItem: Text { text: keyboardPicker.displayText; color: win.light ? "#182435" : "white"; font.pixelSize: 15*u; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+            indicator: Text { x: keyboardPicker.width - 32*u; y: (keyboardPicker.height-height)/2; text: keyboardPicker.popup.visible ? "⌃" : "⌄"; font.pixelSize: 23*u; font.bold: true; color: win.light ? "#80551e" : "#ffca77" }
+            delegate: ItemDelegate {
+                required property int index
+                required property var modelData
+                width: keyboardPicker.width - 12*u; height: 46*u
+                highlighted: keyboardPicker.highlightedIndex === index
+                contentItem: Text { text: modelData.label; font.pixelSize: 15*u; color: index === keyboardPicker.currentIndex ? (win.light ? "#80551e" : "#ffca77") : (win.light ? "#182435" : "white"); verticalAlignment: Text.AlignVCenter }
+                background: Rectangle { radius: 10*u; color: parent.highlighted || parent.down ? (win.light ? "#e3e8ef" : "#303b51") : index === keyboardPicker.currentIndex ? (win.light ? "#fff0d9" : "#292b38") : "transparent" }
+            }
+            popup: Popup {
+                y: keyboardPicker.height + 5*u; width: keyboardPicker.width; padding: 6*u
+                implicitHeight: Math.min(contentItem.implicitHeight + 2*padding, 220*u)
+                contentItem: ListView { clip: true; implicitHeight: contentHeight; model: keyboardPicker.popup.visible ? keyboardPicker.delegateModel : null; currentIndex: keyboardPicker.highlightedIndex; ScrollIndicator.vertical: ScrollIndicator {} }
+                background: Rectangle { radius: 14*u; color: win.light ? "#ffffff" : "#151e36"; border.color: "#c69a60"; border.width: u }
+            }
+            onActivated: win.keyboardLayout = currentValue
         }
         Text {
             id: setupTitle
             objectName: "setupTitle"
             anchors.horizontalCenter: parent.horizontalCenter; y: 94*u; width: 336*u
-            text: busy ? translated("Tuxphone startet …", "Starting Tuxphone …") :
+            text: busy ? translated("Tuxphone startet …", "Starting Tuxphone …") : localeStep ? translated("Sprache und Tastatur", "Language and keyboard") :
                   [translated("Wie heisst du?", "What is your name?"), translated("Benutzername", "Username"), translated("PIN festlegen", "Choose a PIN"), translated("PIN bestätigen", "Confirm your PIN"), user][step]
             horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
             font.pixelSize: 27*u; font.bold: true; color: win.light ? "#182435" : "white"
@@ -202,7 +249,7 @@ Window {
         Text {
             x: 19*u; y: 134*u; width: 322*u; horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap; font.pixelSize: 15*u; color: error ? (win.light ? "#9b2020" : "#ffd0bd") : (win.light ? "#182435" : "#e1eaff")
-            text: error || (busy ? translated("Einen Moment bitte", "Please wait a moment") : [
+            text: error || (busy ? translated("Einen Moment bitte", "Please wait a moment") : localeStep ? translated("Wähle zuerst deine Sprache und dein Tastaturlayout.", "Choose your language and keyboard layout first.") : [
                 translated("Gib deinen vollständigen Namen ein.", "Enter your full name."),
                 translated("Der Loginname wird vorgeschlagen und kann geändert werden.", "A username is suggested and can be changed."),
                 translated("4 bis 16 Ziffern. Wir empfehlen mindestens 8 zufällige Ziffern.", "4 to 16 digits. We recommend at least 8 random digits."),
@@ -226,7 +273,7 @@ Window {
         }
         Rectangle {
             x: 24*u; y: 186*u; width: 312*u; height: 50*u; radius: 14*u
-            color: win.light ? "#faffffff" : "#ec151e36"; visible: !busy
+            color: win.light ? "#faffffff" : "#ec151e36"; visible: !busy && !localeStep
             border.color: entry.activeFocus ? "#98caff" : "#657899"
             border.width: entry.activeFocus ? 2*u : u
             TextInput {
@@ -255,7 +302,7 @@ Window {
         }
         Rectangle {
             x: 24*u; y: 248*u; width: 312*u; height: 44*u; radius: 14*u
-            visible: !busy; enabled: valid && !busy
+            visible: !busy; enabled: (localeStep || valid) && !busy
             opacity: enabled ? 1 : 0.5
             color: nextTap.pressed ? "#76addc" : "#a7d6ff"
             Accessible.role: Accessible.Button
