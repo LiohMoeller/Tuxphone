@@ -1,0 +1,49 @@
+name: Tuxphone website
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: &inputs
+      - 'website/**'
+      - 'README*.md'
+      - 'devices.tsv'
+      - 'docs/installer/**'
+      - 'mobile/languages.json'
+      - 'mobile/install.chroot'
+      - 'mobile/solar-system.jpg'
+      - 'mobile/CREDITS'
+      - '.github/workflows/website.yml'
+  pull_request:
+    paths: *inputs
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y pandoc
+      - run: python3 website/build.py
+      - run: node website/test.cjs
+      - run: pip install playwright && python3 website/check.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    concurrency: pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+      - id: deploy
+        uses: actions/deploy-pages@v4
