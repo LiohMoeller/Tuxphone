@@ -51,7 +51,7 @@ Window {
         if (busy) return
         error = ""
         Qt.inputMethod.commit()
-        if (!valid) return
+        if (step !== -1 && !valid) return
         if (step === -1) {
             step = 0
             value = ""
