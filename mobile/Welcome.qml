@@ -240,14 +240,14 @@ Window {
         Text {
             id: setupTitle
             objectName: "setupTitle"
-            anchors.horizontalCenter: parent.horizontalCenter; y: 94*u; width: 336*u
+            anchors.horizontalCenter: parent.horizontalCenter; y: (localeStep ? 154 : 94)*u; width: 336*u
             text: busy ? translated("Tuxphone startet …", "Starting Tuxphone …") : localeStep ? translated("Sprache und Tastatur", "Language and keyboard") :
                   [translated("Wie heisst du?", "What is your name?"), translated("Benutzername", "Username"), translated("PIN festlegen", "Choose a PIN"), translated("PIN bestätigen", "Confirm your PIN"), user][step]
             horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
             font.pixelSize: 27*u; font.bold: true; color: win.light ? "#182435" : "white"
         }
         Text {
-            x: 19*u; y: 134*u; width: 322*u; horizontalAlignment: Text.AlignHCenter
+            x: 19*u; y: (localeStep ? 194 : 134)*u; width: 322*u; horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap; font.pixelSize: 15*u; color: error ? (win.light ? "#9b2020" : "#ffd0bd") : (win.light ? "#182435" : "#e1eaff")
             text: error || (busy ? translated("Einen Moment bitte", "Please wait a moment") : localeStep ? translated("Wähle zuerst deine Sprache und dein Tastaturlayout.", "Choose your language and keyboard layout first.") : [
                 translated("Gib deinen vollständigen Namen ein.", "Enter your full name."),
