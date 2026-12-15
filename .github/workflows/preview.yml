@@ -25,6 +25,7 @@ on:
       - 'devices.tsv'
       - '.github/workflows/preview.yml'
       - '.github/workflows/qemu.yml'
+      - '.github/workflows/upstream-hardware.yml'
 permissions:
   contents: read
 
