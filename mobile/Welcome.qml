@@ -16,7 +16,8 @@ Window {
     property string error: ""
     property bool busy: false
     property string language: initialLanguage
-    property string keyboardLayout: "ch"
+    property string keyboardLayout: initialKeyboard
+    property bool keyboardManuallySelected: false
     readonly property bool localeStep: step === -1
     readonly property bool fullNameStep: step === 0
     readonly property bool usernameStep: step === 1
@@ -244,8 +245,9 @@ Window {
             }
             onActivated: {
                 win.language = currentValue
+                if (!win.keyboardManuallySelected)
+                    win.keyboardLayout = keyboardForLanguage[currentValue] || win.keyboardLayout
                 win.error = ""
-
             }
         }
         Text {
@@ -287,7 +289,10 @@ Window {
                 contentItem: ListView { clip: true; implicitHeight: contentHeight; model: keyboardPicker.popup.visible ? keyboardPicker.delegateModel : null; currentIndex: keyboardPicker.highlightedIndex; ScrollIndicator.vertical: ScrollIndicator {} }
                 background: Rectangle { radius: 14*u; color: win.light ? "#ffffff" : "#151e36"; border.color: "#c69a60"; border.width: u }
             }
-            onActivated: win.keyboardLayout = currentValue
+            onActivated: {
+                win.keyboardLayout = currentValue
+                win.keyboardManuallySelected = true
+            }
         }
         Text {
             id: setupTitle
@@ -299,7 +304,7 @@ Window {
             font.pixelSize: 25*u; font.bold: true; color: win.light ? "#182435" : "white"
         }
         Text {
-            x: 19*u; y: (localeStep ? 304 : 121)*u; width: 322*u; horizontalAlignment: Text.AlignHCenter
+            x: 40*u; y: (localeStep ? 304 : 121)*u; width: 280*u; horizontalAlignment: Text.AlignHCenter
             height: 61*u; fontSizeMode: Text.Fit; minimumPixelSize: 10*u; wrapMode: Text.Wrap; font.pixelSize: 15*u; color: error ? (win.light ? "#9b2020" : "#ffd0bd") : (win.light ? "#182435" : "#e1eaff")
             text: error || (busy ? trText("wait") : localeStep ? trText("choose") : [
                 trText("enter"),
@@ -354,7 +359,7 @@ Window {
         }
         Rectangle {
             id: proceed
-            x: 24*u; y: (localeStep ? 372 : 248)*u; width: 312*u; height: 48*u; radius: 14*u
+            x: 36*u; y: (localeStep ? 372 : 248)*u; width: 288*u; height: 48*u; radius: 14*u
             visible: !busy; enabled: (localeStep || valid) && !busy
             opacity: enabled ? 1 : 0.5
             color: nextTap.pressed ? "#e2a94f" : "#ffca77"
