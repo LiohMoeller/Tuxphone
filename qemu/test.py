@@ -258,15 +258,15 @@ def enter_setup(path, pin=None):
 
         first = pin is None
         if first:
-            ui = state(step=-1, language="de_DE", keyboardLayout="ch")
+            ui = state(step=-1, language="de_DE", keyboardLayout="de")
             tap(stream, *ui["languages"])
             state(languageOpen=True)
             type_keys(["down"] * 3 + ["ret"])
-            ui = state(languageOpen=False, language="en_US", action="Next")
+            ui = state(languageOpen=False, language="en_US", keyboardLayout="us", action="Next")
             tap(stream, *ui["languages"])
             state(languageOpen=True)
             type_keys(["up", "up", "ret"])
-            ui = state(languageOpen=False, language="de_CH", action="Weiter")
+            ui = state(languageOpen=False, language="de_CH", keyboardLayout="ch", action="Weiter")
             tap(stream, *ui["keyboards"])
             state(keyboardOpen=True)
             type_keys(["down"] * 3 + ["ret"])
