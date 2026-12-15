@@ -52,14 +52,10 @@ fi
 python3 ../../../../tools/audit-ssh.py "Tuxphone_$version.raw"
 simg2img "Tuxphone_$version.img" verified.raw
 raw="Tuxphone_$version.raw"
-size=$(stat -c%s "$raw")
-# Android sparse files round the final sector up to a full 4096-byte block.
-padding=$(( (4096 - size % 4096) % 4096 ))
-[[ $(stat -c%s verified.raw) == $((size + padding)) ]]
-cmp -n "$size" verified.raw "$raw"
-if (( padding )); then
-  cmp -i "$size:0" -n "$padding" verified.raw /dev/zero
-fi
+# Sparse conversion may change the physical file length through block padding.
+# Verify the GPT layout and every actual partition byte-for-byte instead of
+# comparing the differently represented whole-disk files.
+python3 ../../../../tools/verify-sparse.py "$raw" verified.raw
 rm verified.raw
 for suffix in img usr.raw usr-verity.raw usr-verity-sig.raw efi; do
   file=Tuxphone_$version.$suffix
