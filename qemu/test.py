@@ -290,7 +290,9 @@ def enter_setup(path, pin=None):
             if first and attempt == 0:
                 # Compare a known hardware-key sequence with the touch confirmation.
                 type_keys(pin)
-                state(complete=True, valid=True)
+                # Wait until the PIN field has regained focus after the
+                # onPinStepChanged input-method reset before sending Enter.
+                state(complete=True, valid=True, focus=True)
                 type_keys(["ret"])
                 state(step=3, empty=True)
             elif first:
