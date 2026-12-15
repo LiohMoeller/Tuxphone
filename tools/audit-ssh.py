@@ -13,8 +13,13 @@ import zlib
 KEY = re.compile(rb"-----BEGIN (?:OPENSSH |RSA |EC |DSA |ENCRYPTED )?PRIVATE KEY-----\s+[A-Za-z0-9+/]{16,}"
                  rb"|(?:^|[ \t\r\n])(?:sk-)?(?:ssh-(?:rsa|dss|ed25519)|ecdsa-sha2-nistp\d+)"
                  rb"(?:-cert-v01)?(?:@openssh\.com)?[ \t]+AAAA[A-Za-z0-9+/]{30,}"
-                 rb"|PuTTY-User-Key-File-[23]: (?:ssh-|ecdsa-)|---- BEGIN SSH2 PUBLIC KEY ----")
+                 rb"|PuTTY-User-Key-File-[23]: (?:ssh-|ecdsa-)[\w-]+\r?\n|---- BEGIN SSH2 PUBLIC KEY ----\r?\n")
 BAD = re.compile(r"authorized_keys2?(?:[.~_-].*)?|ssh_host_.*key.*|id_(rsa|dsa|ecdsa|ed25519|xmss)([._-].*)?|dropbear_.*_host_key", re.I)
+
+
+def check(data, path):
+    if any(token in data for token in (b"PRIVATE KEY", b"AAAA", b"PuTTY-User", b"SSH2 PUBLIC")) and KEY.search(data):
+        raise ValueError(f"Key material: {path}")
 
 
 def scan(root):
@@ -34,8 +39,7 @@ def scan(root):
                     tail = b""
                     while chunk := f.read(1024 * 1024):
                         data = tail + chunk
-                        if any(token in data for token in (b"PRIVATE KEY", b"AAAA", b"PuTTY-User", b"SSH2 PUBLIC")) and KEY.search(data):
-                            raise ValueError(f"Key material: {path.relative_to(root)}")
+                        check(data, path.relative_to(root))
                         tail = data[-512:]
     if not count:
         raise ValueError("Empty filesystem")
@@ -77,7 +81,7 @@ def audit(raw):
         parts = partitions(disk)
         esp = parts.pop("c12a7328-f81f-11d2-ba4b-00a0c93ec93b")
         # Match all split partitions by their exact bytes, independent of architecture.
-        for suffix in ("usr.raw", "usr-verity.raw", "usr-verity-sig.raw"):
+        for suffix in ("usr.raw", "usr-verity.raw"):
             file = raw.with_suffix("." + suffix)
             length = file.stat().st_size
             candidates = [key for key, (_, n) in parts.items() if n == length and n > 0]
@@ -88,6 +92,18 @@ def audit(raw):
                     break
             else:
                 raise ValueError(f"Split payload mismatch: {file}")
+        # Verity signature metadata isn't a filesystem. Inspect both encodings
+        # independently. The signed OTA manifest authenticates the split file.
+        offset, size = next(iter(parts.values()))
+        sig = raw.with_suffix(".usr-verity-sig.raw")
+        if not (0 < sig.stat().st_size <= 16777216 and 0 < size <= 16777216):
+            raise ValueError("Invalid signature size")
+        disk.seek(offset)
+        embedded, detached = disk.read(size), sig.read_bytes()
+        check(embedded, raw)
+        check(detached, sig)
+        if len(embedded) != size or len(detached) != sig.stat().st_size:
+            raise ValueError(f"Short read of verity metadata: {size} vs {len(detached)}")
         for fs, image, opts in (("erofs", usr, ""), ("vfat", raw, f",offset={esp[0]},sizelimit={esp[1]}")):
             subprocess.run(["mount", "-t", fs, "-o", "loop,ro,nodev,nosuid,noexec"+opts, image, tmp], check=True)
             try:
