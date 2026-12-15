@@ -662,6 +662,15 @@ def check_owner(path, pin):
                 raise SystemExit("SSH checks failed: " + ", ".join(failed))
 
 
+OWNER_SCHEME = r'''
+set -eu
+pid=$(pgrep -u tuxcheck -x plasmashell | head -1)
+test -n "$pid"
+dirs=$(tr '\000' '\n' <"/proc/$pid/environ" | sed -n 's/^XDG_CONFIG_DIRS=//p')
+setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups env HOME=/home/tuxcheck XDG_CONFIG_HOME=/home/tuxcheck/.config XDG_CONFIG_DIRS="$dirs" XDG_RUNTIME_DIR=/run/user/$(id -u tuxcheck) kreadconfig6 --file kdeglobals --group General --key ColorScheme
+'''
+
+
 def ota_update(path, pin, vm):
     old_version = Path("version.txt").read_text().strip()
     new_version = Path("ota-version.txt").read_text().strip()
@@ -682,12 +691,13 @@ def ota_update(path, pin, vm):
                 flatpak --version
                 setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups env HOME=/home/tuxcheck \
                     XDG_RUNTIME_DIR=/run/user/$(id -u tuxcheck) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u tuxcheck)/bus \
-                    kwriteconfig6 --file kdeglobals --group General --key ColorScheme BreezeLight
+                    plasma-apply-colorscheme BreezeLight
                 for i in $(seq 1 30); do
                     if grep -qx BreezeLight /var/lib/tuxphone/palette; then break; fi
                     sleep 1
                 done
                 grep -qx BreezeLight /var/lib/tuxphone/palette
+                test "$(''' + OWNER_SCHEME + r''')" = BreezeLight
                 mkdir -p /run/tuxphone-feed /etc/sysupdate.d
                 mount -o ro /dev/vdb /run/tuxphone-feed
                 for config in /usr/lib/sysupdate.d/*.transfer; do
@@ -770,7 +780,7 @@ else:
             checks = (
                 ("encrypted-home test marker", f'test "$(cat /home/tuxcheck/ota-test-marker)" = {old_version}'),
                 ("persistent SSH host-key integrity", "sha256sum -c /var/lib/tuxphone/hostkey.sha256"),
-                ("persisted user color scheme", "test \"$(kreadconfig6 --file kdeglobals --group General --key ColorScheme)\" = BreezeLight"),
+                ("persisted user color scheme", 'test "$(' + OWNER_SCHEME + ')" = BreezeLight'),
                 ("persisted terminal color scheme", "grep -qx colorScheme=BreezeModified /home/tuxcheck/.config/qmlkonsolerc"),
                 ("sudoers syntax", "visudo -c"),
                 ("previous boot entry", f"bootctl list --no-pager | grep -Fq Tuxphone_{old_version}"),
@@ -793,7 +803,7 @@ else:
                     findmnt --nofsroot -n -M /usr -o SOURCE,FSTYPE,OPTIONS
                     echo '--- persisted settings ---'
                     echo '--- KDE effective color scheme ---'
-                    kreadconfig6 --file kdeglobals --group General --key ColorScheme
+                    """ + OWNER_SCHEME + """
                     echo '--- raw KDE config ---'
                     grep -HnE 'ColorScheme|colorScheme' /home/tuxcheck/.config/kdeglobals /home/tuxcheck/.config/qmlkonsolerc || true
                     echo '--- mirrored pre-login palette ---'
