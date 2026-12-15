@@ -54,9 +54,9 @@ def authenticate(stream, user, pin, language, keyboard_layout):
 class Login(QObject):
     finished = Signal(str, str)
 
-    @Slot(str, str, bool, str, str)
-    def submit(self, user, pin, first, language, real_name):
-        threading.Thread(target=self.work, args=(user, pin, first, language, real_name), daemon=True).start()
+    @Slot(str, str, bool, str, str, str)
+    def submit(self, user, pin, first, language, real_name, keyboard_layout):
+        threading.Thread(target=self.work, args=(user, pin, first, language, real_name, keyboard_layout), daemon=True).start()
 
     def work(self, user, pin, first, language, real_name, keyboard_layout):
         try:
