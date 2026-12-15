@@ -51,7 +51,15 @@ print("GPT labels are shorter than 25 UTF-16 code units.")
 fi
 python3 ../../../../tools/audit-ssh.py "Tuxphone_$version.raw"
 simg2img "Tuxphone_$version.img" verified.raw
-cmp verified.raw "Tuxphone_$version.raw"
+raw="Tuxphone_$version.raw"
+size=$(stat -c%s "$raw")
+# Android sparse files round the final sector up to a full 4096-byte block.
+padding=$(( (4096 - size % 4096) % 4096 ))
+[[ $(stat -c%s verified.raw) == $((size + padding)) ]]
+cmp -n "$size" verified.raw "$raw"
+if (( padding )); then
+  cmp -i "$size:0" -n "$padding" verified.raw /dev/zero
+fi
 rm verified.raw
 for suffix in img usr.raw usr-verity.raw usr-verity-sig.raw efi; do
   file=Tuxphone_$version.$suffix
