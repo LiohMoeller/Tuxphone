@@ -693,7 +693,7 @@ def ota_update(path, pin, vm):
                 test -n "$plasma_pid"
                 plasma_env="/proc/$plasma_pid/environ"
                 session_env() {
-                    tr '\\000' '\\n' <"$plasma_env" | sed -n "s/^$1=//p" | head -1
+                    tr '\000' '\n' <"$plasma_env" | sed -n "s/^$1=//p" | head -1
                 }
                 runtime=$(session_env XDG_RUNTIME_DIR)
                 wayland=$(session_env WAYLAND_DISPLAY)
