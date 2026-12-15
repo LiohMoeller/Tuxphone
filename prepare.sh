@@ -1,5 +1,7 @@
 #!/bin/bash
-set -euo pipefail
+set -Eeuo pipefail
+trap 'rc=$?; echo "prepare.sh: failed at line ${LINENO}: ${BASH_COMMAND} (exit ${rc})" >&2' ERR
+set -x
 cd "$(dirname "$0")"
 project=$PWD
 pin=98c9f9480a964c3e04e8d311a8a1222966c9ad61
