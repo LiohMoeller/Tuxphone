@@ -2,7 +2,6 @@
 # Download the separately built, immutable Tuxphone Update Debian package.
 set -Eeuo pipefail
 trap 'rc=$?; echo "build-update-app.sh: failed at line ${LINENO}: ${BASH_COMMAND} (exit ${rc})" >&2' ERR
-set -x
 cd "$(dirname "$0")/.."
 repo=$(sed -n 's/^repository=//p' mobile/update-app.lock)
 tag=$(sed -n 's/^release_tag=//p' mobile/update-app.lock)
@@ -16,7 +15,8 @@ case "$arch" in arm64|amd64) ;; *) echo "Unsupported update-app architecture: $a
 # Verify that the immutable release tag still resolves to the reviewed source commit.
 resolved=$(git ls-remote "$repo.git" "refs/tags/$tag^{}" "refs/tags/$tag" | awk 'NR==1 {print $1}')
 [[ "$resolved" == "$pin" ]] || { echo "Release tag $tag resolves to $resolved, expected $pin" >&2; exit 1; }
-asset="tuxphone-update_${version}_${arch}.deb"
+asset_version="${version//\~/.}"
+asset="tuxphone-update_${asset_version}_${arch}.deb"
 base="$repo/releases/download/$tag"
 mkdir -p work/update-app-download
 curl -fsSL --retry 3 "$base/SHA256SUMS" -o work/update-app-download/SHA256SUMS
