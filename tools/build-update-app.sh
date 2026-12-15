@@ -13,7 +13,7 @@ git clone --filter=blob:none "$repo" "$src"
 git -C "$src" checkout --detach "$pin"
 [[ "$(git -C "$src" rev-parse HEAD)" == "$pin" ]]
 (cd "$src" && dpkg-buildpackage -us -uc -b)
-deb="$PWD/work/tuxphone-update_0.1.0~alpha1_\${arch}.deb"
+deb="$PWD/work/tuxphone-update_0.1.0~alpha1_${arch}.deb"
 test -s "$deb"
 test "$(dpkg-deb -f "$deb" Package)" = tuxphone-update
 test "$(dpkg-deb -f "$deb" Version)" = 0.1.0~alpha1
