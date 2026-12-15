@@ -1,1 +1,4 @@
-repository=https://github.com/LiohMoeller/Tuxphone-Update\ncommit=9b0646b26e77e05e8feff3b1a696152e7b354af1\nversion=0.1.0~alpha1\n
+repository=https://github.com/LiohMoeller/Tuxphone-Update
+release_tag=v0.1.0-alpha1
+commit=e26728736140b31da676023527a94e747f66f2c7
+version=0.1.0~alpha1
