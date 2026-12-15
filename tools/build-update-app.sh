@@ -1,6 +1,8 @@
 #!/bin/bash
 # Build the pinned Tuxphone Update Debian package for the image architecture.
-set -euo pipefail
+set -Eeuo pipefail
+trap 'rc=$?; echo "build-update-app.sh: failed at line ${LINENO}: ${BASH_COMMAND} (exit ${rc})" >&2' ERR
+set -x
 cd "$(dirname "$0")/.."
 repo=https://github.com/LiohMoeller/Tuxphone-Update.git
 pin=$(sed -n 's/^commit=//p' mobile/update-app.lock)
