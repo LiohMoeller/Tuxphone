@@ -52,7 +52,6 @@ systemctl enable greetd.service systemd-homed.service tuxphone-account.socket
 mkdir -p /usr/lib/systemd/system/{graphical,sockets}.target.wants /usr/lib/systemd/user/graphical-session.target.wants
 ln -sfn ../greetd.service /usr/lib/systemd/system/graphical.target.wants/greetd.service
 ln -sfn ../tuxphone-account.socket /usr/lib/systemd/system/sockets.target.wants/tuxphone-account.socket
-ln -sfn ../tuxphone-flathub.service /usr/lib/systemd/user/graphical-session.target.wants/tuxphone-flathub.service
 ln -sfn /dev/null /usr/lib/systemd/system/packagekit.service
 # Debian Discover depends on PackageKit. Drop native and third-party backends
 # from this image and keep only Discover's Flatpak plugin and its notifier.
