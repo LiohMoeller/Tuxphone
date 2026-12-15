@@ -7,7 +7,7 @@ fi
 soc=${1:?Specify a profile from devices.tsv}
 case "$soc" in sdm670|sdm845|sc7280) ;; *) exit 2;; esac
 test "$(uname -m)" = aarch64
-./prepare.sh
+./prepare.sh\n./tools/build-update-app.sh
 if [[ -n ${TUXPHONE_RELEASE_KEYS:-} ]]; then
   ./channel.sh
   mkdir work/base/preview
