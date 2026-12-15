@@ -275,9 +275,13 @@ Type=oneshot
 ExecStart=/usr/bin/python3 -I /usr/lib/tuxphone/palette.py
 UNIT
 ln -sfn ../tuxphone-locale.socket /usr/lib/systemd/system/sockets.target.wants/tuxphone-locale.socket
-for unit in tuxphone-palette.path tuxphone-palette.service tuxphone-sync.path tuxphone-sync.service tuxphone-logout.service; do
+for unit in tuxphone-flathub.service tuxphone-palette.path tuxphone-palette.service tuxphone-sync.path tuxphone-sync.service tuxphone-logout.service; do
     ln -sfn "../$unit" "/usr/lib/systemd/user/graphical-session.target.wants/$unit"
 done
+
+link=/usr/lib/systemd/user/graphical-session.target.wants/tuxphone-flathub.service
+test -L "$link" && test -s "$link" || exit 1
+test -s /usr/lib/tuxphone/flathub.py
 
 test -f /usr/lib/systemd/system/iio-sensor-proxy.service
 # Sensor proxy is D-Bus activated; do not force tablet mode on sensorless VMs.

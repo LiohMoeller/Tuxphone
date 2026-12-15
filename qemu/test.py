@@ -771,7 +771,7 @@ def check_flathub(path, phase):
         sock.connect(path)
         with sock.makefile("rwb") as agent:
             def owner(script):
-                return guest_check(agent, "systemd-run --quiet --wait --pipe --user "
+                return guest_check(agent, "systemd-run --quiet --wait --pipe --user --expand-environment=no "
                                    "--machine=tuxcheck@.host /bin/sh -ec " +
                                    shlex.quote(r"""
                     test "$(id -un)" = tuxcheck
@@ -792,7 +792,7 @@ def check_flathub(path, phase):
                 try:
                     wait_for(lambda: owner(script), label, duration or 1)
                 except SystemExit:
-                    report(agent, "journalctl -b --no-pager --user-unit=tuxphone-flathub.service -n 50")
+                    report(agent, "journalctl -b --no-pager -n 50 _SYSTEMD_USER_UNIT=tuxphone-flathub.service; ls -l /home/tuxcheck/.local/state/tuxphone; systemctl --user --machine=tuxcheck@.host status tuxphone-flathub.service")
                     raise
 
             if not guest_check(agent, r"""

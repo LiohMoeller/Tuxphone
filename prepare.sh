@@ -175,7 +175,6 @@ curl -fsSL --retry 3 https://dl.flathub.org/repo/flathub.flatpakrepo -o "$share/
 echo "3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a  $share/flathub.flatpakrepo" | sha256sum -c -
 install -m644 "$mobile/flathub.py" "$lib/tuxphone/"
 install -m644 "$mobile/tuxphone-flathub.service" "$units/"
-ln -sfn ../tuxphone-flathub.service "$units/graphical-session.target.wants/tuxphone-flathub.service"
 install -m644 "$mobile"/{test_regional.py,regional.py,keyboards.json,messages.json,account.py,palette.py,welcome.py,Welcome.qml,languages.json,patch_lockscreen.py,solar-system.jpg,transition-spinner.svg,CREDITS} "$lib/tuxphone/"
 install -m755 "$mobile/greeter" "$mobile/run-welcome" "$mobile/wizard" "$mobile/session" "$lib/tuxphone/"
 convert "$mobile/solar-system.jpg" "$lib/tuxphone/space.png"
