@@ -154,21 +154,5 @@ PreviewImage=file:///usr/lib/tuxphone/lockscreen.png
 LOCK
 mkdir -p "$lib/systemd/system-preset"
 printf 'enable greetd.service\nenable systemd-homed.service\ndisable ssh.service\ndisable ssh.socket\n' > "$lib/systemd/system-preset/01-tuxphone.preset"
-curl -fsSL --retry 3 https://dl.flathub.org/repo/flathub.flatpakrepo -o "$share/flathub.flatpakrepo"
-echo "3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a  $share/flathub.flatpakrepo" | sha256sum -c -
-cat >"$units/tuxphone-flathub.service" <<'UNIT'
-[Unit]
-Description=Set up Flathub for this user
-StartLimitIntervalSec=0
-ConditionUser=!@system
-ConditionPathExists=!%h/.local/state/tuxphone/flathub-ready
-
-[Service]
-Type=oneshot
-TimeoutStartSec=30s
-Restart=on-failure
-RestartSec=60s
-ExecStart=/usr/bin/flatpak remote-add --user --if-not-exists --from flathub /usr/share/tuxphone/flathub.flatpakrepo
-ExecStart=/usr/bin/mkdir -p %h/.local/state/tuxphone
-ExecStart=/usr/bin/touch %h/.local/state/tuxphone/flathub-ready
-UNIT
+# Flathub is registered directly in the user session; remote-add stores
+# the URL locally and does not download repository metadata.
