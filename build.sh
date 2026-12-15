@@ -1,5 +1,7 @@
 #!/bin/bash
-set -euo pipefail
+set -Eeuo pipefail
+trap 'rc=$?; echo "build.sh: failed at line ${LINENO}: ${BASH_COMMAND} (exit ${rc})" >&2' ERR
+set -x
 cd "$(dirname "$0")"
 if [[ -n ${TUXPHONE_RELEASE_KEYS:-} ]]; then
   export TUXPHONE_KEYRING=$(realpath "${TUXPHONE_KEYRING:?}")
