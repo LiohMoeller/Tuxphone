@@ -62,6 +62,11 @@ for name in required:
 print('Verified locales:', ', '.join(required))
 PYLANG
 test -s /usr/share/locale/de/LC_MESSAGES/plasma_org.kde.plasma.mobileinitialstart.mo
+# Verify the runtime translation data is present in the immutable image.
+for pkg in libc-l10n qt6-translations-l10n libphonon-l10n network-manager-l10n; do
+  test "$(dpkg-query -W -f='${Status}' "$pkg")" = 'install ok installed'
+done
+test -d /usr/share/qt6/translations
 for app in plasma-mobile-phone plasma-mobile-full plasma-dialer plasma-phonebook spacebar angelfish kasts koko dolphin; do
   test "$(dpkg-query -W -f='${Status}' "$app")" = 'install ok installed'
   dpkg-query -W "$app"
