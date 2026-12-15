@@ -616,11 +616,12 @@ def check_owner(path, pin):
                 ("SSH effective configuration", r"""
                     set -eu
                     mkdir -p /run/sshd
-                    /usr/sbin/sshd -T >/run/ssh-policy
+                    /usr/sbin/sshd -T -f /etc/ssh/sshd_config \
+                        -C user=root,host=localhost,addr=127.0.0.1 >/run/ssh-policy
                 """),
-                ("SSH root login policy", "grep -qx 'permitrootlogin no' /run/ssh-policy"),
-                ("SSH password policy", "grep -qx 'passwordauthentication no' /run/ssh-policy"),
-                ("SSH public-key policy", "grep -qx 'authenticationmethods publickey' /run/ssh-policy"),
+                ("SSH root login policy", "grep -Eiq '^[[:space:]]*permitrootlogin[[:space:]]+no([[:space:]]|$)' /run/ssh-policy"),
+                ("SSH password policy", "grep -Eiq '^[[:space:]]*passwordauthentication[[:space:]]+no([[:space:]]|$)' /run/ssh-policy"),
+                ("SSH public-key policy", "grep -Eiq '^[[:space:]]*authenticationmethods[[:space:]]+publickey([[:space:]]|$)' /run/ssh-policy"),
                 ("SSH persistent Ed25519 public host key", "test -s /etc/ssh/ssh_host_ed25519_key.pub"),
             )
             failed = []
@@ -639,8 +640,11 @@ def check_owner(path, pin):
                     for file in /etc/ssh/sshd_config.d/*.conf; do
                         test -f "$file" && { echo "--- $file ---"; cat "$file"; }
                     done
-                    echo '--- effective sshd policy ---'
-                    /usr/sbin/sshd -T 2>&1 | grep -E '^(permitrootlogin|passwordauthentication|kbdinteractiveauthentication|pubkeyauthentication|authenticationmethods|hostkey) ' || true
+                    echo '--- effective sshd policy (root context) ---'
+                    wc -c /run/ssh-policy
+                    cat /run/ssh-policy
+                    echo '--- explicit sshd evaluation ---'
+                    /usr/sbin/sshd -T -f /etc/ssh/sshd_config -C user=root,host=localhost,addr=127.0.0.1 2>&1
                     echo '--- sshd config validation ---'
                     /usr/sbin/sshd -t 2>&1
                     echo '--- host keys ---'
