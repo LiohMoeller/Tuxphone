@@ -761,6 +761,113 @@ setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups env HOME=/home/tuxcheck 
 '''
 
 
+def check_flathub(path, phase):
+    # start.sh --test uses -nic none. Run through the actual owner manager
+    # so HOME, the session bus and XDG directories match Plasma's.
+    import shlex
+
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(45)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            def owner(script):
+                return guest_check(agent, "systemd-run --quiet --wait --pipe --user "
+                                   "--machine=tuxcheck@.host /bin/sh -ec " +
+                                   shlex.quote(r"""
+                    test "$(id -un)" = tuxcheck
+                    test "$HOME" = /home/tuxcheck
+                    marker="${XDG_STATE_HOME:-$HOME/.local/state}/tuxphone/flathub-initialized"
+                    unit=tuxphone-flathub.service
+                    present() {
+                        names=$(flatpak remotes --user --show-disabled --columns=name) || return 1
+                        test "$(printf '%s\n' "$names" | grep -cx flathub)" = 1
+                    }
+                    done_ok() {
+                        test -O "$marker" && test -f "$marker" &&
+                        test "$(systemctl --user show "$unit" -p ActiveState --value)" = inactive
+                    }
+                """ + script))
+
+            def require(script, label, duration=0):
+                try:
+                    wait_for(lambda: owner(script), label, duration or 1)
+                except SystemExit:
+                    report(agent, "journalctl -b --no-pager --user-unit=tuxphone-flathub.service -n 50")
+                    raise
+
+            if not guest_check(agent, r"""
+                set -e
+                names=$(flatpak remotes --system --show-disabled --columns=name)
+                ! echo "$names" | grep -qx flathub
+            """):
+                raise SystemExit("Unexpected system Flathub remote or unreadable installation")
+
+            if phase == "removed":
+                require(r"""
+                    done_ok
+                    names=$(flatpak remotes --user --show-disabled --columns=name)
+                    ! echo "$names" | grep -qx flathub
+                """, "Removed source returned after OTA")
+                # Exercise migration of an uninitialised profile on the updated /usr.
+                require('rm "$marker" && systemctl --user start "$unit"', "Cannot simulate old profile")
+                require("done_ok && present", "OTA profile migration failed", 90)
+                return
+
+            require("done_ok && present", "Missing offline user Flathub or marker: " + phase, 90)
+            if phase == "login":
+                require(r"""
+                    test -s "$HOME/.local/share/flatpak/repo/flathub.trustedkeys.gpg"
+                    grep -qx 'gpg-verify=true' "$HOME/.local/share/flatpak/repo/config"
+                    QT_QPA_PLATFORM=offscreen python3 - <<'PY'
+from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QPluginLoader
+app = QApplication([])
+plugin = QPluginLoader("/usr/lib/aarch64-linux-gnu/qt6/plugins/discover/flatpak-backend.so")
+if not plugin.instance():
+    raise SystemExit(plugin.errorString())
+PY
+                """, "Discover Flatpak plugin or signing key unavailable")
+                # Keep the existing remote disabled and compare its configuration.
+                require(r"""
+                    flatpak remote-modify --user --disable flathub
+                    sha256sum "$HOME/.local/share/flatpak/repo/config" > "$HOME/config.sha256"
+                    rm "$marker"
+                    systemctl --user start "$unit"
+                """, "Cannot prepare existing remote test")
+                require('done_ok && sha256sum -c "$HOME/config.sha256"', "Existing source changed", 45)
+                return
+
+            require(r"""
+                sha256sum -c "$HOME/config.sha256"
+                flatpak remote-delete --user flathub
+                systemctl --user start "$unit"
+            """, "Login changed existing Flathub")
+            require('done_ok && ! present', "Deleted source was restored", 30)
+            if os.environ.get("TUXPHONE_OTA_DISK"):
+                # Carry an intentional deletion across the actual reboot.
+                return
+
+            # Simulate an old profile without a marker. Force a real failure
+            # before registration by blocking the state directory temporarily.
+            require(r"""
+                rm "$marker"
+                dir=$(dirname "$marker")
+                mv "$dir" "$dir.saved"
+                touch "$dir"
+                systemctl --user start "$unit"
+            """, "Cannot inject a temporary state error")
+            require(r"""
+                test "$(systemctl --user show "$unit" -p SubState --value)" = auto-restart &&
+                test ! -e "$marker" && ! present
+            """, "Failure did not schedule a retry", 20)
+            require(r"""
+                dir=$(dirname "$marker")
+                rm "$dir"
+                mv "$dir.saved" "$dir"
+            """, "Cannot restore state directory")
+            require("done_ok && present", "Automatic retry failed", 90)
+
+
 def change_language(path, pin):
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(45)
@@ -918,6 +1025,7 @@ else:
     enter_setup(path, pin)
     check_plasma(path)
     verify_language(path)
+    check_flathub(path, "removed")
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(40)
         sock.connect(path)
@@ -991,7 +1099,9 @@ def main():
             check_wizard(path)
             check_keyboard(path)
             check_owner(path, pin)
+            check_flathub(path, "login")
             change_language(path, pin)
+            check_flathub(path, "relogin")
             if os.environ.get("TUXPHONE_OTA_DISK"):
                 ota_update(path, pin, vm)
         finally:

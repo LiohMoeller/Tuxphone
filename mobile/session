@@ -59,12 +59,6 @@ if [ -r "$locale_config" ]; then
     python3 -I "$regional" sync || echo "Cannot sync greeter language"
     dbus-update-activation-environment --systemd LANG LANGUAGE LC_MESSAGES || true
 fi
-# Register Flathub in this user's installation. remote-add stores the URL
-# locally; repository metadata and applications are fetched only when needed.
-# Keep login available offline and preserve any existing user remote.
-if command -v flatpak >/dev/null 2>&1; then
-    flatpak remote-add --user --if-not-exists --from flathub /usr/share/tuxphone/flathub.flatpakrepo || echo "Tuxphone: could not register Flathub (will retry next login)" >&2
-fi
 
 # startplasmamobile runs the mobile envmanager before KWin starts.
 exec /usr/lib/aarch64-linux-gnu/libexec/plasma-dbus-run-session-if-needed /usr/bin/startplasmamobile
