@@ -204,15 +204,18 @@ def enter_setup(path, pin=None):
             time.sleep(2)
             show_keyboard()
             type_keys("tuxcheck")
-            press(180, 270)
-            press(180, 270)
+            type_keys(["ret"])
+            time.sleep(2)
+            type_keys(["ret"])
+            time.sleep(2)
             pin = [int(secrets.choice("0123456789")) for _ in range(4)]
         for attempt in range(2 if first else 1):
             show_keyboard()
             if first and attempt == 0:
                 # Compare a known hardware-key sequence with the touch confirmation.
                 type_keys(pin)
-                press(180, 270)
+                type_keys(["ret"])
+                time.sleep(2)
             elif first:
                 time.sleep(3)
                 w, h, frame = screenshot(stream, path)
@@ -232,7 +235,7 @@ def enter_setup(path, pin=None):
                     row, col = divmod((digit or 11) - 1, 3)
                     tap(stream, 0.5 + (col - 1.5) * size / (4*w),
                         1 - (3.5 - row) * size / (4*h))
-                press(180, 270)
+                type_keys(["ret"])
             else:
                 # Touch input is tested independently. Use deterministic QMP key
                 # events for the post-OTA re-authentication to avoid coordinate
