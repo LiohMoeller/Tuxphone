@@ -143,7 +143,7 @@ mkdir -p "$share" "$units/graphical-session.target.wants" "$lib/tuxphone" "$lib/
 # Ship the verified remote descriptor so first-run registration is offline.
 curl -fsSL --retry 3 https://dl.flathub.org/repo/flathub.flatpakrepo -o "$share/flathub.flatpakrepo"
 echo "3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a  $share/flathub.flatpakrepo" | sha256sum -c -
-install -m644 "$mobile"/{account.py,palette.py,welcome.py,Welcome.qml,languages.json,solar-system.jpg,transition-spinner.svg,CREDITS} "$lib/tuxphone/"
+install -m644 "$mobile"/{test_regional.py,regional.py,keyboards.json,messages.json,account.py,palette.py,welcome.py,Welcome.qml,languages.json,solar-system.jpg,transition-spinner.svg,CREDITS} "$lib/tuxphone/"
 install -m755 "$mobile/greeter" "$mobile/run-welcome" "$mobile/wizard" "$mobile/session" "$lib/tuxphone/"
 convert "$mobile/solar-system.jpg" "$lib/tuxphone/space.png"
 # Rasterise the branded screen with its photo embedded. Qt SVG cannot
@@ -158,7 +158,8 @@ source = b"file:///usr/lib/tuxphone/solar-system.jpg"
 assert svg.count(source) == 1
 cairosvg.svg2png(bytestring=svg.replace(source, photo), write_to=sys.argv[2])
 PYTHON
-install -m644 "$mobile"/tuxphone-account* "$lib/systemd/system/"
+install -m644 "$mobile"/tuxphone-account* "$mobile"/tuxphone-locale* "$lib/systemd/system/"
+install -Dm644 -t "$lib/systemd/user" "$mobile"/tuxphone-sync.* "$mobile"/tuxphone-logout.service
 install -Dm644 "$mobile/greetd.toml" "$lib/tuxphone/greetd.toml"
 install -Dm644 "$mobile/10-tuxphone.conf" "$lib/systemd/system/greetd.service.d/10-tuxphone.conf"
 install -Dm644 "$mobile/kwinrc" mkosi.extra/etc/xdg/kwinrc

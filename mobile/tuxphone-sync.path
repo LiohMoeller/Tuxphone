@@ -1,0 +1,6 @@
+[Unit]
+PartOf=graphical-session.target
+ConditionUser=!@system
+
+[Path]
+PathChanged=%h/.config/plasma-localerc

@@ -67,6 +67,29 @@ for pkg in libc-l10n qt6-translations-l10n libphonon-l10n network-manager-l10n; 
   test "$(dpkg-query -W -f='${Status}' "$pkg")" = 'install ok installed'
 done
 test -d /usr/share/qt6/translations
+test -x /usr/bin/kwriteconfig6
+test -s /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
+python3 -B /usr/lib/tuxphone/test_regional.py
+rm /usr/lib/tuxphone/test_regional.py
+for lang in de fr it es nl pt_BR ja; do
+  test -n "$(find "/usr/share/locale/$lang/LC_MESSAGES" -name '*plasma*.mo' -print -quit)"
+  test -n "$(find /usr/share/qt6/translations -name "qt*_${lang%_BR}*.qm" -print -quit)"
+done
+
+# Plasma Keyboard 6.7 uses Qt locale directories. The Swiss French
+# keyboard is QWERTZ with accented keys, unlike French AZERTY.
+layouts=/usr/share/plasma/keyboard/layouts
+for region in de_AT de_CH fr_CH; do
+    if [ ! -d "$layouts/$region" ]; then
+        cp -a "$layouts/de_DE" "$layouts/$region"
+        if [ "$region" = fr_CH ]; then
+            sed -i 's/text: "ü"/text: "è"/g;s/text: "ö"/text: "é"/g;s/text: "ä"/text: "à"/g' "$layouts/$region/main.qml"
+        fi
+    fi
+done
+for region in de_DE de_AT de_CH fr_CH fr_FR it_IT es_ES nl_NL pt_BR en_US en_GB ja_JP; do
+    test -d "$layouts/$region"
+done
 for app in plasma-mobile-phone plasma-mobile-full plasma-dialer plasma-phonebook spacebar angelfish kasts koko dolphin; do
   test "$(dpkg-query -W -f='${Status}' "$app")" = 'install ok installed'
   dpkg-query -W "$app"
@@ -248,7 +271,8 @@ ConditionUser=!@system
 Type=oneshot
 ExecStart=/usr/bin/python3 -I /usr/lib/tuxphone/palette.py
 UNIT
-for unit in tuxphone-palette.path tuxphone-palette.service; do
+ln -sfn ../tuxphone-locale.socket /usr/lib/systemd/system/sockets.target.wants/tuxphone-locale.socket
+for unit in tuxphone-palette.path tuxphone-palette.service tuxphone-sync.path tuxphone-sync.service tuxphone-logout.service; do
     ln -sfn "../$unit" "/usr/lib/systemd/user/graphical-session.target.wants/$unit"
 done
 

@@ -1,0 +1,9 @@
+[Unit]
+Description=Tuxphone local language requests
+
+[Socket]
+ListenSequentialPacket=/run/tuxphone-locale
+SocketMode=0666
+Accept=yes
+MaxConnections=16
+MaxConnectionsPerSource=4

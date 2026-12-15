@@ -41,47 +41,10 @@ if not terminal.exists():
 
 PYTHON
 
-# Apply the keyboard layout selected on the first-run language screen.
-# Only seed a new profile; never overwrite a layout the user later changes.
-keyboard_config="$config_dir/kxkbrc"
-if [ ! -e "$keyboard_config" ]; then
-    layout=${TUXPHONE_KEYBOARD_LAYOUT:-ch}
-    case "$layout" in
-        ch|de|at|us|gb|fr|it|es|nl|br) ;;
-        *) layout=ch ;;
-    esac
-    umask 077
-    tmp="$keyboard_config.tuxphone-new"
-    printf '[Layout]\nUse=true\nLayoutList=%s\n\n[Layout-options]\n\n' "$layout" >"$tmp"
-    mv "$tmp" "$keyboard_config"
-fi
-
+# One-time profile creation. Subsequent logins only read the user's files.
+regional=/usr/lib/tuxphone/regional.py
+python3 -I "$regional" seed || echo "Cannot seed regional settings"
 locale_config="$config_dir/plasma-localerc"
-locale_state="$HOME/.local/state/tuxphone"
-mkdir -p "$locale_state"
-if [ ! -e "$locale_state/locale-initialized" ] && [ ! -e "$locale_config" ] &&
-    preferred_locale=$(homectl --json=short inspect "$(id -un)" |
-        python3 -c 'import json, sys; print(json.load(sys.stdin).get("preferredLanguage", ""))'); then
-    preferred_locale=$(printf '%s' "$preferred_locale" | sed -e 's/^de_CH.UTF-8$/de_DE.UTF-8/' -e 's/^en_GB.UTF-8$/en_US.UTF-8/')
-    translation=$(python3 -c 'import json,sys; print(next((x["id"] for x in json.load(open("/usr/lib/tuxphone/languages.json")) if x["locale"] == sys.argv[1]), ""))' "$preferred_locale")
-    if [ -n "$translation" ]; then
-        if mkdir -p "$config_dir" && (
-            set -C
-            printf '[Formats]\nLANG=%s\n\n[Translations]\nLANGUAGE=%s\n' \
-                "$preferred_locale" "$translation" >"$locale_config"
-        ); then
-            unset LC_ALL
-            export LANG="$preferred_locale" LANGUAGE="$translation" LC_MESSAGES="$preferred_locale"
-            dbus-update-activation-environment --systemd LANG LANGUAGE LC_MESSAGES || true
-        fi
-    fi
-fi
-
-# Migrate old defaults once, then leave Plasma configuration untouched.
-if [ ! -e "$locale_state/locale-initialized" ] && [ -r "$locale_config" ]; then
-    sed -i -e 's/^LANG=de_CH.UTF-8$/LANG=de_DE.UTF-8/' -e 's/^LANG=en_GB.UTF-8$/LANG=en_US.UTF-8/' -e 's/^LANGUAGE=en_GB$/LANGUAGE=en/' "$locale_config"
-    touch "$locale_state/locale-initialized"
-fi
 # Load the current Plasma choice without rewriting it.
 if [ -r "$locale_config" ]; then
     selected=$(kreadconfig6 --file "$locale_config" --group Formats --key LANG)
@@ -91,6 +54,9 @@ if [ -r "$locale_config" ]; then
         export LANG="$selected" LC_MESSAGES="$selected"
     fi
     if [ -n "$translations" ]; then export LANGUAGE="$translations"; fi
+    messages=$(python3 -I "$regional" messages) || messages=
+    if [ -n "$messages" ]; then export LC_MESSAGES="$messages"; fi
+    python3 -I "$regional" sync || echo "Cannot sync greeter language"
     dbus-update-activation-environment --systemd LANG LANGUAGE LC_MESSAGES || true
 fi
 # Register Flathub in this user's installation. remote-add stores the URL

@@ -170,14 +170,36 @@ def enter_setup(path, pin=None):
     # Send real guest touch events. The PIN is generated for this snapshot only.
     with qmp_connection(path) as stream:
         width, height, initial = screenshot(stream, path)
-        scale = min(width / 360, height / 640)
+        def state(**expected):
+            last = {}
+            with socket.socket(socket.AF_UNIX) as sock:
+                sock.settimeout(40)
+                sock.connect(path)
+                with sock.makefile("rwb") as agent:
+                    def matches():
+                        pid = call(agent, "guest-exec", path="/bin/sh",
+                                   arg=["-c", "cat /run/user/$(id -u _greetd)/tuxphone-ui"],
+                                   **{"capture-output": True})["pid"]
+                        while True:
+                            result = call(agent, "guest-exec-status", pid=pid)
+                            if result["exited"]:
+                                break
+                            time.sleep(0.2)
+                        if result.get("out-data"):
+                            last.update(json.loads(base64.b64decode(result["out-data"])))
+                        return all(last.get(k) == v for k, v in expected.items())
+                    try:
+                        wait_for(matches, f"Greeter did not reach {expected}", duration=120)
+                    except SystemExit:
+                        print("Last greeter state:", last, flush=True)
+                        report(agent, "tail -30 /var/lib/greetd/greeter.log")
+                        raise
+            print("Greeter confirmed", expected, flush=True)
+            return last
 
-        def press(x, y):
-            tap(stream, ((width - 360 * scale) / 2 + x * scale) / width,
-                ((height - 640 * scale) / 2 + y * scale) / height)
-
-        def show_keyboard():
-            press(180, 211)
+        def show_keyboard(step):
+            tap(stream, *state(step=step)["input"])
+            state(step=step, focus=True)
             with socket.socket(socket.AF_UNIX) as sock:
                 sock.settimeout(30)
                 sock.connect(path)
@@ -191,31 +213,48 @@ def enter_setup(path, pin=None):
                     wait_for(lambda: guest_check(agent, query), "Plasma Keyboard did not open in setup")
 
         def type_keys(keys):
-            # QMP key codes avoid depending on the installed keyboard layout.
+            # Physical key positions. Verify the resulting character in Qt.
             for key in keys:
                 call(stream, "send-key", keys=[{"type": "qcode", "data": str(key)}], **{"hold-time": 70})
                 time.sleep(0.24)
 
         first = pin is None
         if first:
-            # First-run now starts on the language and keyboard-layout page.
-            # Accept the defaults before focusing the name field.
-            press(180, 468)
-            time.sleep(2)
-            show_keyboard()
+            ui = state(step=-1, language="de_DE", keyboardLayout="ch")
+            tap(stream, *ui["languages"])
+            state(languageOpen=True)
+            type_keys(["down"] * 3 + ["ret"])
+            ui = state(languageOpen=False, language="en_US", action="Next")
+            tap(stream, *ui["languages"])
+            state(languageOpen=True)
+            type_keys(["up", "up", "ret"])
+            ui = state(languageOpen=False, language="de_CH", action="Weiter")
+            tap(stream, *ui["keyboards"])
+            state(keyboardOpen=True)
+            type_keys(["down"] * 3 + ["ret"])
+            ui = state(keyboardOpen=False, keyboardLayout="us", language="de_CH")
+            tap(stream, *ui["next"])
+            show_keyboard(0)
+            type_keys("y")
+            state(mapped=True)  # Swiss QWERTZ would produce Z
+            type_keys(["backspace"])
+            state(empty=True)
             type_keys("tuxcheck")
+            state(named=True, valid=True)
             type_keys(["ret"])
-            time.sleep(2)
+            state(step=1, suggested=True, focus=True)
             type_keys(["ret"])
-            time.sleep(2)
             pin = [int(secrets.choice("0123456789")) for _ in range(4)]
         for attempt in range(2 if first else 1):
-            show_keyboard()
+            if not first:
+                state(step=4, language="fr_CH", action="Connexion")
+            show_keyboard(2 + attempt if first else 4)
             if first and attempt == 0:
                 # Compare a known hardware-key sequence with the touch confirmation.
                 type_keys(pin)
+                state(complete=True, valid=True)
                 type_keys(["ret"])
-                time.sleep(2)
+                state(step=3, empty=True)
             elif first:
                 time.sleep(3)
                 w, h, frame = screenshot(stream, path)
@@ -235,12 +274,14 @@ def enter_setup(path, pin=None):
                     row, col = divmod((digit or 11) - 1, 3)
                     tap(stream, 0.5 + (col - 1.5) * size / (4*w),
                         1 - (3.5 - row) * size / (4*h))
+                state(step=3, complete=True, valid=True)
                 type_keys(["ret"])
             else:
                 # Touch input is tested independently. Use deterministic QMP key
                 # events for the post-OTA re-authentication to avoid coordinate
                 # drift when the virtual keypad changes its occupied screen area.
                 type_keys(pin)
+                state(complete=True, valid=True)
                 call(stream, "send-key", keys=[{"type": "qcode", "data": "ret"}],
                      **{"hold-time": 70})
     return pin
@@ -253,8 +294,8 @@ def check_wizard(path):
         pid=$(pgrep -u tuxcheck -f '^/usr/lib/tuxphone/plasma-mobile-initial-start( |$)' | head -1)
         test -n "$pid"
         envfile="/proc/$pid/environ"
-        tr '\000' '\n' <"$envfile" | grep -qx 'LANGUAGE=de'
-        tr '\000' '\n' <"$envfile" | grep -qx 'LC_MESSAGES=de_DE.UTF-8'
+        tr '\000' '\n' <"$envfile" | grep -qx 'LANGUAGE=de_CH'
+        tr '\000' '\n' <"$envfile" | grep -qx 'LC_MESSAGES=de_CH.UTF-8'
         tr '\000' '\n' <"$envfile" | grep -q '^XDG_DATA_DIRS=/usr/lib/tuxphone/wizard-data:'
     """
     with socket.socket(socket.AF_UNIX) as sock:
@@ -268,6 +309,9 @@ def check_wizard(path):
 def check_plasma(path):
     script = """
     set -eu
+    grep -qx LayoutList=us /home/tuxcheck/.config/kxkbrc || exit 31
+    grep -qx enabledLocales=en_US /home/tuxcheck/.config/plasmakeyboardrc || exit 32
+    grep -qx LANG=de_CH.UTF-8 /home/tuxcheck/.config/plasma-localerc || exit 33
     test "$(cat /var/lib/tuxphone/owner)" = tuxcheck || exit 20
     source=$(findmnt --nofsroot -n -M /home/tuxcheck -o SOURCE) || exit 21
     device=$(readlink -f "$source") || exit 26
@@ -289,7 +333,7 @@ def check_plasma(path):
     test -n "$pid" || exit 23
     tr '\\000' '\\n' <"/proc/$pid/environ" | grep -qx 'PLASMA_PLATFORM=phone:handset' || exit 24
     tr '\\000' '\\n' <"/proc/$pid/environ" | grep -qx 'PLASMA_DEFAULT_SHELL=org.kde.plasma.mobileshell' || exit 24
-    tr '\\000' '\\n' <"/proc/$pid/environ" | grep -Eq '^LANG=de_DE[.](UTF-8|utf8)$' || exit 30
+    tr '\\000' '\\n' <"/proc/$pid/environ" | grep -Eq '^LANG=de_CH[.](UTF-8|utf8)$' || exit 30
     pgrep -u tuxcheck -fx '(/usr/bin/)?plasma-keyboard( .*)?' >/dev/null || exit 25
     """
     last = None
@@ -678,6 +722,48 @@ setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups env HOME=/home/tuxcheck 
 '''
 
 
+def change_language(path, pin):
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(45)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            if not guest_check(agent, """
+                set -eu
+                grep -qx de_CH /var/lib/tuxphone/locale
+                test "$(stat -c %u:%a /var/lib/tuxphone/locale)" = 0:644
+                systemd-run --quiet --wait --pipe --user --machine=tuxcheck@.host \
+                    kwriteconfig6 --notify --file plasma-localerc --group Translations --key LANGUAGE fr_CH
+            """):
+                raise SystemExit("Cannot change Plasma language")
+            wait_for(lambda: guest_check(agent, "grep -qx fr_CH /var/lib/tuxphone/locale"),
+                     "Plasma language did not reach greeter")
+            if not guest_check(agent, """
+                sid=$(loginctl show-seat seat0 -p ActiveSession --value)
+                test "$(loginctl show-session "$sid" -p Name --value)" = tuxcheck &&
+                    loginctl terminate-session "$sid"
+            """):
+                raise SystemExit("Cannot log out of Plasma")
+    wait_for(lambda: ready(path), "No greeter after logout", duration=300)
+    enter_setup(path, pin)
+    check_plasma(path)
+    verify_language(path)
+
+
+def verify_language(path):
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(45)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            if not guest_check(agent, r"""
+                set -eu
+                pid=$(pgrep -u tuxcheck -x plasmashell | head -1)
+                tr '\000' '\n' <"/proc/$pid/environ" | grep -qx 'LANGUAGE=fr_CH'
+                tr '\000' '\n' <"/proc/$pid/environ" | grep -qx 'LC_MESSAGES=fr_CH.UTF-8'
+                grep -qx LANGUAGE=fr_CH /home/tuxcheck/.config/plasma-localerc
+            """):
+                raise SystemExit("Changed translation language lost after login")
+
+
 def ota_update(path, pin, vm):
     old_version = Path("version.txt").read_text().strip()
     new_version = Path("ota-version.txt").read_text().strip()
@@ -792,6 +878,7 @@ else:
                 raise SystemExit("Greeter lost Light Mode on OTA")
     enter_setup(path, pin)
     check_plasma(path)
+    verify_language(path)
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(40)
         sock.connect(path)
@@ -864,6 +951,7 @@ def main():
             check_wizard(path)
             check_keyboard(path)
             check_owner(path, pin)
+            change_language(path, pin)
             if os.environ.get("TUXPHONE_OTA_DISK"):
                 ota_update(path, pin, vm)
         finally:

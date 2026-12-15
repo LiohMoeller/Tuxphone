@@ -8,6 +8,9 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import regional
+
 OWNER = Path('/var/lib/tuxphone/owner')
 LOCALES = {item['id']: item['locale'] for item in json.loads(Path(__file__).with_name('languages.json').read_text())}
 
@@ -60,13 +63,14 @@ def create(user, pin, language=None, real_name=None):
     tmp.write_text(user + '\n')
     tmp.chmod(0o644)
     tmp.replace(OWNER)
+    regional.save(language or 'de_DE')
     return 'ok'
 
 
 if __name__ == '__main__':
     try:
         # PID 1 restricts the socket to the greeter and serialises requests.
-        data = json.loads(sys.stdin.buffer.readline(256))
+        data = json.loads(sys.stdin.buffer.readline(2048))
         result = create(data['user'], data['pin'], data.get('language'), data.get('realName'))
     except Exception as exc:
         print('Provisioning failed:', type(exc).__name__, file=sys.stderr)

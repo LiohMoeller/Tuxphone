@@ -1,0 +1,7 @@
+[Unit]
+PartOf=graphical-session.target
+ConditionUser=!@system
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/lib/tuxphone/regional.py sync

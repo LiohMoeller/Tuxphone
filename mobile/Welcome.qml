@@ -15,24 +15,41 @@ Window {
     property string previous: ""
     property string error: ""
     property bool busy: false
-    property string language: "de"
+    property string language: initialLanguage
     property string keyboardLayout: "ch"
     readonly property bool localeStep: step === -1
     readonly property bool fullNameStep: step === 0
     readonly property bool usernameStep: step === 1
     readonly property bool pinStep: step === 2 || step === 3 || step === 4
     readonly property bool valid: fullNameStep ? value.trim().length >= 2 && value.trim().length <= 80 : usernameStep ? /^[a-z][a-z0-9]{1,23}$/.test(value) : /^[0-9]{4,16}$/.test(value)
+    // A read-only QEMU probe. Never expose typed text or PIN digits.
+    function center(item) {
+        const p = item.mapToItem(contentItem, item.width / 2, item.height / 2)
+        return [p.x / width, p.y / height]
+    }
+    readonly property string probe: testing ? JSON.stringify({
+        step, language, keyboardLayout, busy, valid, error,
+        languageOpen: languagePicker.popup.visible, keyboardOpen: keyboardPicker.popup.visible,
+        action: nextLabel.text,
+        focus: entry.activeFocus, input: center(entry), next: center(proceed),
+        languages: center(languagePicker), keyboards: center(keyboardPicker),
+        title: setupTitle.text, suggested: usernameStep && value === "tuxcheck",
+        mapped: fullNameStep && value.toLowerCase() === "y",
+        empty: value.length === 0, complete: pinStep && value.length === 4,
+        named: fullNameStep && value.toLowerCase() === "tuxcheck"
+    }) : ""
     function suggestUsername(name) {
         let result = name.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "")
         if (!result || !/^[a-z]/.test(result)) result = "user" + result
         return result.slice(0, 24)
     }
-    function translated(german, english) {
-        return language === "de" ? german : english
+    function trText(key) {
+        const text = messages[key][win.language.slice(0, 2)]
+        return win.language === "de_CH" ? text.replace(/ß/g, "ss") : text
     }
     // TextInput provides the platform caret, selection, Shift and composition.
     function activateField() {
-        if (busy) return
+        if (busy || localeStep) return
         entry.forceActiveFocus()
         Qt.inputMethod.update(Qt.ImHints | Qt.ImEnabled)
 
@@ -53,6 +70,10 @@ Window {
         Qt.inputMethod.commit()
         if (step !== -1 && !valid) return
         if (step === -1) {
+            if (!login.applyLayout(keyboardLayout)) {
+                error = trText("layoutError")
+                return
+            }
             step = 0
             value = ""
         } else if (step === 0) {
@@ -69,7 +90,7 @@ Window {
             step = 3
             value = ""
         } else if (step === 3 && value !== previous) {
-            error = translated("Die PINs stimmen nicht überein.", "The PINs do not match.")
+            error = trText("mismatch")
             previous = ""
             step = 2
             value = ""
@@ -99,9 +120,9 @@ Window {
             Qt.callLater(activateField)
             if (name.length) { user = name; step = 4 }
             else step = 0
-            error = result === "auth" ? translated("Anmeldung fehlgeschlagen.", "Sign-in failed.") :
-                    result === "name" ? translated("Wähle einen anderen Namen.", "Choose a different username.") :
-                    translated("Einrichtung fehlgeschlagen. Bitte erneut versuchen.", "Setup failed. Try again.")
+            error = result === "auth" ? trText("auth") :
+                    result === "name" ? trText("name") :
+                    trText("failed")
         }
     }
     Image { anchors.fill: parent; source: "solar-system.jpg"; fillMode: Image.PreserveAspectCrop }
@@ -118,15 +139,16 @@ Window {
             text: "T U X P H O N E"; color: win.light ? "#182435" : "white"; font.pixelSize: 13*u; font.bold: true
         }
         Text {
+            Accessible.name: trText("back")
             x: 20*u; y: 10*u; text: "‹"; font.pixelSize: 32*u; color: win.light ? "#182435" : "white"
-            visible: !busy && (step > 0 && step < 4)
-            MouseArea { anchors.fill: parent; anchors.margins: -14*u; onClicked: goBack() }
+            visible: !busy && (step >= 0 && step < 4)
+            MouseArea { anchors.fill: parent; anchors.margins: -14*u; onClicked: { Qt.inputMethod.hide(); goBack() } }
         }
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 38*u
             width: 312*u
-            height: localeStep ? 300*u : 0
+            height: localeStep ? 390*u : 0
             radius: 22*u
             visible: localeStep
             color: win.light ? "#eaffffff" : "#c9141d32"
@@ -137,7 +159,7 @@ Window {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 50*u
             visible: localeStep
-            text: translated("PERSÖNLICHE EINRICHTUNG", "PERSONAL SETUP")
+            text: trText("setup")
             color: win.light ? "#80551e" : "#ffca77"
             font.pixelSize: 10*u
             font.bold: true
@@ -145,10 +167,10 @@ Window {
         }
         Text {
             x: 44*u
-            y: 91*u
+            y: 126*u
             width: 272*u
             visible: localeStep
-            text: translated("Sprache", "Language")
+            text: trText("language")
             color: win.light ? "#34445a" : "#d8e3f2"
             font.pixelSize: 13*u
             font.bold: true
@@ -156,14 +178,14 @@ Window {
         ComboBox {
             id: languagePicker
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 113*u
+            y: 149*u
             width: 272*u; height: 48*u
             visible: !busy && localeStep
             model: supportedLanguages
             textRole: "label"
             valueRole: "id"
             currentIndex: Math.max(0, languagePicker.indexOfValue(language))
-            Accessible.name: translated("Sprache", "Language")
+            Accessible.name: trText("language")
             leftPadding: 16*u; rightPadding: 42*u
             background: Rectangle {
                 radius: 14*u
@@ -223,15 +245,15 @@ Window {
             onActivated: {
                 win.language = currentValue
                 win.error = ""
-                Qt.callLater(function() {})
+
             }
         }
         Text {
             x: 44*u
-            y: 187*u
+            y: 211*u
             width: 272*u
             visible: localeStep
-            text: translated("Tastaturlayout", "Keyboard layout")
+            text: trText("keyboard")
             color: win.light ? "#34445a" : "#d8e3f2"
             font.pixelSize: 13*u
             font.bold: true
@@ -239,25 +261,14 @@ Window {
         ComboBox {
             id: keyboardPicker
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 211*u
+            y: 234*u
             width: 272*u; height: 48*u
             visible: !busy && localeStep
-            model: [
-                {label: "Deutsch (Schweiz)", value: "ch"},
-                {label: "Deutsch (Deutschland)", value: "de"},
-                {label: "Deutsch (Österreich)", value: "at"},
-                {label: "English (US)", value: "us"},
-                {label: "English (UK)", value: "gb"},
-                {label: "Français", value: "fr"},
-                {label: "Italiano", value: "it"},
-                {label: "Español", value: "es"},
-                {label: "Nederlands", value: "nl"},
-                {label: "Português (Brasil)", value: "br"}
-            ]
+            model: supportedKeyboards
             textRole: "label"
             valueRole: "value"
             currentIndex: Math.max(0, indexOfValue(win.keyboardLayout))
-            Accessible.name: translated("Tastaturlayout", "Keyboard layout")
+            Accessible.name: trText("keyboard")
             leftPadding: 16*u; rightPadding: 42*u
             background: Rectangle { radius: 14*u; color: win.light ? "#ffffff" : "#151e36"; border.color: "#c69a60"; border.width: u }
             contentItem: Text { text: keyboardPicker.displayText; color: win.light ? "#182435" : "white"; font.pixelSize: 15*u; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
@@ -281,21 +292,21 @@ Window {
         Text {
             id: setupTitle
             objectName: "setupTitle"
-            anchors.horizontalCenter: parent.horizontalCenter; y: (localeStep ? 154 : 94)*u; width: 336*u
-            text: busy ? translated("Tuxphone startet …", "Starting Tuxphone …") : localeStep ? translated("Sprache und Tastatur", "Language and keyboard") :
-                  [translated("Wie heisst du?", "What is your name?"), translated("Benutzername", "Username"), translated("PIN festlegen", "Choose a PIN"), translated("PIN bestätigen", "Confirm your PIN"), user][step]
-            horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
-            font.pixelSize: 27*u; font.bold: true; color: win.light ? "#182435" : "white"
+            anchors.horizontalCenter: parent.horizontalCenter; y: (localeStep ? 75 : 82)*u; width: 336*u
+            text: busy ? trText("starting") : localeStep ? trText("title") :
+                  [trText("full"), trText("username"), trText("pin"), trText("confirm"), user][step]
+            horizontalAlignment: Text.AlignHCenter; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 12*u
+            font.pixelSize: 25*u; font.bold: true; color: win.light ? "#182435" : "white"
         }
         Text {
-            x: 19*u; y: (localeStep ? 390 : 134)*u; width: 322*u; horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap; font.pixelSize: 15*u; color: error ? (win.light ? "#9b2020" : "#ffd0bd") : (win.light ? "#182435" : "#e1eaff")
-            text: error || (busy ? translated("Einen Moment bitte", "Please wait a moment") : localeStep ? translated("Wähle zuerst deine Sprache und dein Tastaturlayout.", "Choose your language and keyboard layout first.") : [
-                translated("Gib deinen vollständigen Namen ein.", "Enter your full name."),
-                translated("Der Loginname wird vorgeschlagen und kann geändert werden.", "A username is suggested and can be changed."),
-                translated("4 bis 16 Ziffern. Wir empfehlen mindestens 8 zufällige Ziffern.", "4 to 16 digits. We recommend at least 8 random digits."),
-                translated("Gib dieselbe PIN noch einmal ein.", "Enter the same PIN again."),
-                translated("Gib deine PIN ein.", "Enter your PIN.")][step])
+            x: 19*u; y: (localeStep ? 304 : 121)*u; width: 322*u; horizontalAlignment: Text.AlignHCenter
+            height: 61*u; fontSizeMode: Text.Fit; minimumPixelSize: 10*u; wrapMode: Text.Wrap; font.pixelSize: 15*u; color: error ? (win.light ? "#9b2020" : "#ffd0bd") : (win.light ? "#182435" : "#e1eaff")
+            text: error || (busy ? trText("wait") : localeStep ? trText("choose") : [
+                trText("enter"),
+                trText("suggestion"),
+                trText("digits"),
+                trText("repeat"),
+                trText("unlock")][step])
         }
         Image {
             id: transitionSpinner
@@ -342,7 +353,8 @@ Window {
             }
         }
         Rectangle {
-            x: 24*u; y: (localeStep ? 444 : 248)*u; width: 312*u; height: 48*u; radius: 14*u
+            id: proceed
+            x: 24*u; y: (localeStep ? 372 : 248)*u; width: 312*u; height: 48*u; radius: 14*u
             visible: !busy; enabled: (localeStep || valid) && !busy
             opacity: enabled ? 1 : 0.5
             color: nextTap.pressed ? "#e2a94f" : "#ffca77"
@@ -353,7 +365,7 @@ Window {
                 id: nextLabel
                 anchors.centerIn: parent
                 color: "#281b0b"; font.pixelSize: 17*u; font.bold: true
-                text: step === 4 ? translated("Anmelden", "Sign in") : translated("Weiter", "Next")
+                text: step === 4 ? trText("login") : trText("next")
             }
             MouseArea { id: nextTap; anchors.fill: parent; onClicked: win.advance() }
         }

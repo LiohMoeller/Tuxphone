@@ -1,0 +1,242 @@
+{
+  "mismatch": {
+    "de": "Die PINs stimmen nicht überein.",
+    "en": "The PINs do not match.",
+    "fr": "Les codes PIN diffèrent.",
+    "it": "I PIN non coincidono.",
+    "es": "Los PIN no coinciden.",
+    "nl": "De pincodes verschillen.",
+    "pt": "Os PINs não coincidem.",
+    "ja": "PIN が一致しません。"
+  },
+  "auth": {
+    "de": "Anmeldung fehlgeschlagen.",
+    "en": "Sign-in failed.",
+    "fr": "Échec de la connexion.",
+    "it": "Accesso non riuscito.",
+    "es": "Error al iniciar sesión.",
+    "nl": "Aanmelden mislukt.",
+    "pt": "Falha ao entrar.",
+    "ja": "ログインできませんでした。"
+  },
+  "name": {
+    "de": "Wähle einen anderen Namen.",
+    "en": "Choose a different username.",
+    "fr": "Choisis un autre identifiant.",
+    "it": "Scegli un altro nome utente.",
+    "es": "Elige otro usuario.",
+    "nl": "Kies een andere gebruikersnaam.",
+    "pt": "Escolha outro nome de usuário.",
+    "ja": "別のユーザー名を選んでください。"
+  },
+  "failed": {
+    "de": "Einrichtung fehlgeschlagen. Bitte erneut versuchen.",
+    "en": "Setup failed. Try again.",
+    "fr": "Échec de la configuration. Réessaie.",
+    "it": "Configurazione non riuscita. Riprova.",
+    "es": "Error de configuración. Inténtalo de nuevo.",
+    "nl": "Instellen mislukt. Probeer opnieuw.",
+    "pt": "Falha na configuração. Tente de novo.",
+    "ja": "設定に失敗しました。もう一度お試しください。"
+  },
+  "setup": {
+    "de": "PERSÖNLICHE EINRICHTUNG",
+    "en": "PERSONAL SETUP",
+    "fr": "CONFIGURATION",
+    "it": "CONFIGURAZIONE",
+    "es": "CONFIGURACIÓN",
+    "nl": "INSTELLEN",
+    "pt": "CONFIGURAÇÃO",
+    "ja": "初期設定"
+  },
+  "language": {
+    "de": "Sprache",
+    "en": "Language",
+    "fr": "Langue",
+    "it": "Lingua",
+    "es": "Idioma",
+    "nl": "Taal",
+    "pt": "Idioma",
+    "ja": "言語"
+  },
+  "keyboard": {
+    "de": "Tastaturlayout",
+    "en": "Keyboard layout",
+    "fr": "Disposition du clavier",
+    "it": "Layout tastiera",
+    "es": "Distribución del teclado",
+    "nl": "Toetsenbordindeling",
+    "pt": "Layout do teclado",
+    "ja": "キーボード配列"
+  },
+  "starting": {
+    "de": "Tuxphone startet …",
+    "en": "Starting Tuxphone …",
+    "fr": "Démarrage de Tuxphone…",
+    "it": "Avvio di Tuxphone…",
+    "es": "Iniciando Tuxphone…",
+    "nl": "Tuxphone start…",
+    "pt": "Iniciando o Tuxphone…",
+    "ja": "Tuxphone を起動中…"
+  },
+  "title": {
+    "de": "Sprache und Tastatur",
+    "en": "Language and keyboard",
+    "fr": "Langue et clavier",
+    "it": "Lingua e tastiera",
+    "es": "Idioma y teclado",
+    "nl": "Taal en toetsenbord",
+    "pt": "Idioma e teclado",
+    "ja": "言語とキーボード"
+  },
+  "full": {
+    "de": "Wie heißt du?",
+    "en": "What is your name?",
+    "fr": "Comment t’appelles-tu ?",
+    "it": "Come ti chiami?",
+    "es": "¿Cómo te llamas?",
+    "nl": "Hoe heet je?",
+    "pt": "Qual é seu nome?",
+    "ja": "お名前は？"
+  },
+  "username": {
+    "de": "Benutzername",
+    "en": "Username",
+    "fr": "Identifiant",
+    "it": "Nome utente",
+    "es": "Usuario",
+    "nl": "Gebruikersnaam",
+    "pt": "Nome de usuário",
+    "ja": "ユーザー名"
+  },
+  "pin": {
+    "de": "PIN festlegen",
+    "en": "Choose a PIN",
+    "fr": "Choisis un code PIN",
+    "it": "Imposta il PIN",
+    "es": "Elige un PIN",
+    "nl": "Kies een pincode",
+    "pt": "Defina um PIN",
+    "ja": "PIN の設定"
+  },
+  "confirm": {
+    "de": "PIN bestätigen",
+    "en": "Confirm your PIN",
+    "fr": "Confirme ton code PIN",
+    "it": "Conferma il PIN",
+    "es": "Confirma el PIN",
+    "nl": "Bevestig je pincode",
+    "pt": "Confirme o PIN",
+    "ja": "PIN の確認"
+  },
+  "wait": {
+    "de": "Einen Moment bitte",
+    "en": "Please wait a moment",
+    "fr": "Un instant…",
+    "it": "Attendi un momento",
+    "es": "Espera un momento",
+    "nl": "Even geduld",
+    "pt": "Aguarde um momento",
+    "ja": "しばらくお待ちください"
+  },
+  "choose": {
+    "de": "Wähle zuerst deine Sprache und dein Tastaturlayout.",
+    "en": "Choose your language and keyboard layout first.",
+    "fr": "Choisis ta langue et ton clavier.",
+    "it": "Scegli lingua e tastiera.",
+    "es": "Elige el idioma y el teclado.",
+    "nl": "Kies je taal en toetsenbordindeling.",
+    "pt": "Escolha o idioma e o teclado.",
+    "ja": "言語とキーボード配列を選んでください。"
+  },
+  "enter": {
+    "de": "Gib deinen vollständigen Namen ein.",
+    "en": "Enter your full name.",
+    "fr": "Saisis ton nom complet.",
+    "it": "Inserisci il tuo nome completo.",
+    "es": "Escribe tu nombre completo.",
+    "nl": "Voer je volledige naam in.",
+    "pt": "Digite seu nome completo.",
+    "ja": "氏名を入力してください。"
+  },
+  "suggestion": {
+    "de": "Der Loginname wird vorgeschlagen und kann geändert werden.",
+    "en": "A username is suggested and can be changed.",
+    "fr": "Tu peux modifier l’identifiant proposé.",
+    "it": "Puoi cambiare il nome utente suggerito.",
+    "es": "Puedes cambiar el usuario sugerido.",
+    "nl": "Je kunt de voorgestelde naam wijzigen.",
+    "pt": "Você pode alterar o nome sugerido.",
+    "ja": "候補のユーザー名は変更できます。"
+  },
+  "digits": {
+    "de": "4 bis 16 Ziffern. Wir empfehlen mindestens 8 zufällige Ziffern.",
+    "en": "4 to 16 digits. We recommend at least 8 random digits.",
+    "fr": "4 à 16 chiffres. Au moins 8 chiffres aléatoires conseillés.",
+    "it": "Da 4 a 16 cifre. Consigliamo almeno 8 cifre casuali.",
+    "es": "De 4 a 16 dígitos. Recomendamos al menos 8 al azar.",
+    "nl": "4 tot 16 cijfers. Kies bij voorkeur minstens 8 willekeurige cijfers.",
+    "pt": "De 4 a 16 dígitos. Recomendamos pelo menos 8 aleatórios.",
+    "ja": "4～16 桁の数字。ランダムな 8 桁以上を推奨します。"
+  },
+  "repeat": {
+    "de": "Gib dieselbe PIN noch einmal ein.",
+    "en": "Enter the same PIN again.",
+    "fr": "Répète le même code PIN.",
+    "it": "Ripeti lo stesso PIN.",
+    "es": "Repite el mismo PIN.",
+    "nl": "Herhaal dezelfde pincode.",
+    "pt": "Repita o mesmo PIN.",
+    "ja": "同じ PIN をもう一度入力してください。"
+  },
+  "unlock": {
+    "de": "Gib deine PIN ein.",
+    "en": "Enter your PIN.",
+    "fr": "Saisis ton code PIN.",
+    "it": "Inserisci il PIN.",
+    "es": "Introduce tu PIN.",
+    "nl": "Voer je pincode in.",
+    "pt": "Digite seu PIN.",
+    "ja": "PIN を入力してください。"
+  },
+  "login": {
+    "de": "Anmelden",
+    "en": "Sign in",
+    "fr": "Connexion",
+    "it": "Accedi",
+    "es": "Iniciar sesión",
+    "nl": "Aanmelden",
+    "pt": "Entrar",
+    "ja": "ログイン"
+  },
+  "next": {
+    "de": "Weiter",
+    "en": "Next",
+    "fr": "Suivant",
+    "it": "Avanti",
+    "es": "Siguiente",
+    "nl": "Volgende",
+    "pt": "Avançar",
+    "ja": "次へ"
+  },
+  "back": {
+    "de": "Zurück",
+    "en": "Back",
+    "fr": "Retour",
+    "it": "Indietro",
+    "es": "Atrás",
+    "nl": "Terug",
+    "pt": "Voltar",
+    "ja": "戻る"
+  },
+  "layoutError": {
+    "de": "Tastatur konnte nicht aktiviert werden.",
+    "en": "Could not activate keyboard.",
+    "fr": "Impossible d’activer le clavier.",
+    "it": "Impossibile attivare la tastiera.",
+    "es": "No se pudo activar el teclado.",
+    "nl": "Kan toetsenbord niet activeren.",
+    "pt": "Não foi possível ativar o teclado.",
+    "ja": "キーボードを有効にできません。"
+  }
+}

@@ -5,7 +5,9 @@ config="${XDG_CONFIG_HOME:-$HOME/.config}/plasma-localerc"
 if [ -r "$config" ]; then
     selected=$(kreadconfig6 --file "$config" --group Formats --key LANG)
     language=$(kreadconfig6 --file "$config" --group Translations --key LANGUAGE)
-    if [ -n "$selected" ]; then unset LC_ALL; export LANG="$selected" LC_MESSAGES="$selected"; fi
+    if [ -n "$selected" ]; then unset LC_ALL; export LANG="$selected"; fi
     if [ -n "$language" ]; then export LANGUAGE="$language"; fi
+    messages=$(python3 -I /usr/lib/tuxphone/regional.py messages) || messages=
+    if [ -n "$messages" ]; then export LC_MESSAGES="$messages"; fi
 fi
 exec /usr/lib/tuxphone/plasma-mobile-initial-start "$@"

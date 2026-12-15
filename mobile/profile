@@ -38,6 +38,9 @@ Packages=
         qml6-module-qtquick-window
         qml6-module-qtqml-workerscript
         fonts-dejavu-core
+        fonts-noto-cjk
+        xkb-data
+        libkf6config-bin
         locales
         libc-l10n
         qt6-translations-l10n

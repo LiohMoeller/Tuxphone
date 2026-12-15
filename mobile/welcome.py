@@ -6,6 +6,9 @@ import resource
 import socket
 import struct
 import threading
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import regional
 from PySide6.QtCore import QObject, Signal, Slot, QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
@@ -44,7 +47,7 @@ def authenticate(stream, user, pin, language, keyboard_layout):
                f'TUXPHONE_KEYBOARD_LAYOUT={keyboard_layout}']
         locales = {item['id']: item['locale'] for item in LANGUAGES}
         if language in locales:
-            env.extend([f'LANG={locales[language]}', f'LANGUAGE={language}'])
+            env.extend([f'LANG={locales[language]}', f'LANGUAGE={language}', f'LC_MESSAGES={locales[language]}'])
         response = exchange(stream, 'start_session', cmd=['/usr/lib/tuxphone/session'], env=env)
         if response['type'] == 'success':
             return True
@@ -54,6 +57,10 @@ def authenticate(stream, user, pin, language, keyboard_layout):
 
 class Login(QObject):
     finished = Signal(str, str)
+
+    @Slot(str, result=bool)
+    def applyLayout(self, key):
+        return regional.activate(key)
 
     @Slot(str, str, bool, str, str, str)
     def submit(self, user, pin, first, language, real_name, keyboard_layout):
@@ -93,6 +100,12 @@ if __name__ == '__main__':
     engine.rootContext().setContextProperty('supportedLanguages', LANGUAGES)
     engine.rootContext().setContextProperty('accountName', owner())
     engine.rootContext().setContextProperty('lightMode', os.environ.get('TUXPHONE_PALETTE') == 'light')
+    context = engine.rootContext()
+    context.setContextProperty('supportedKeyboards', regional.KEYBOARDS)
+    context.setContextProperty('initialLanguage', regional.stored())
+    context.setContextProperty('messages', json.loads(Path(__file__).with_name('messages.json').read_text()))
+    testing = 'VARIANT_ID=qemu' in Path('/usr/lib/os-release').read_text().splitlines()
+    context.setContextProperty('testing', testing)
     engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name('Welcome.qml'))))
     if not engine.rootObjects():
         raise SystemExit(1)
@@ -105,5 +118,15 @@ if __name__ == '__main__':
     window = engine.rootObjects()[0]
     if not isinstance(window, QQuickWindow):
         raise SystemExit(1)
+    if testing:
+        from PySide6.QtCore import QTimer
+        state = Path(os.environ['XDG_RUNTIME_DIR']) / 'tuxphone-ui'
+        def snapshot():
+            tmp = state.with_suffix('.new')
+            tmp.write_text(window.property('probe'))
+            tmp.replace(state)
+        timer = QTimer()
+        timer.timeout.connect(snapshot)
+        timer.start(200)
     window.frameSwapped.connect(ready)
     raise SystemExit(app.exec())

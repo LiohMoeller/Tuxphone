@@ -16,7 +16,7 @@ for ((i=0; i<60; i++)); do
     sleep 1
 done
 echo "Starting compositor at $SECONDS"
-rm -f "$XDG_RUNTIME_DIR/tuxphone-visible"
+rm -f "$XDG_RUNTIME_DIR/tuxphone-visible" "$XDG_RUNTIME_DIR/tuxphone-ui"
 export XDG_SESSION_TYPE=wayland
 export QT_QUICK_BACKEND=software
 if grep -q '^VARIANT_ID=qemu$' /usr/lib/os-release; then

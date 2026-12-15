@@ -1,0 +1,62 @@
+[
+  {
+    "value": "ch",
+    "label": "Deutsch (Schweiz)",
+    "virtual": "de_CH"
+  },
+  {
+    "value": "de",
+    "label": "Deutsch (Deutschland)",
+    "virtual": "de_DE"
+  },
+  {
+    "value": "at",
+    "label": "Deutsch (Österreich)",
+    "virtual": "de_AT"
+  },
+  {
+    "value": "us",
+    "label": "English (US)",
+    "virtual": "en_US"
+  },
+  {
+    "value": "gb",
+    "label": "English (UK)",
+    "virtual": "en_GB"
+  },
+  {
+    "value": "fr",
+    "label": "Français (France)",
+    "virtual": "fr_FR"
+  },
+  {
+    "value": "ch:fr",
+    "label": "Français (Suisse)",
+    "virtual": "fr_CH"
+  },
+  {
+    "value": "it",
+    "label": "Italiano (Italia)",
+    "virtual": "it_IT"
+  },
+  {
+    "value": "es",
+    "label": "Español",
+    "virtual": "es_ES"
+  },
+  {
+    "value": "nl",
+    "label": "Nederlands",
+    "virtual": "nl_NL"
+  },
+  {
+    "value": "br",
+    "label": "Português (Brasil)",
+    "virtual": "pt_BR"
+  },
+  {
+    "value": "jp",
+    "label": "日本語",
+    "virtual": "ja_JP"
+  }
+]

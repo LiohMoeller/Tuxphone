@@ -1,0 +1,18 @@
+[Unit]
+Description=Validate Tuxphone language request
+RequiresMountsFor=/var/lib/tuxphone
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/lib/tuxphone/regional.py receive
+StandardInput=socket
+StandardOutput=null
+RuntimeMaxSec=8
+UMask=0077
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/tuxphone
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+PrivateDevices=yes
+PrivateTmp=yes
