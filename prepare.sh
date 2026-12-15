@@ -4,9 +4,9 @@ cd "$(dirname "$0")"
 project=$PWD
 pin=98c9f9480a964c3e04e8d311a8a1222966c9ad61
 mkdir -p work
-recipes=${RECIPES:-https://salsa.debian.org/BengalOS-team/bengalos-recipes.git}
-# Salsa can intermittently return HTTP 5xx while serving the pinned recipe
-# repository. Retry transient clone failures; never continue with a partial
+recipes=${RECIPES:-https://github.com/LiohMoeller/bengalos-recipes.git}
+# Use our GitHub mirror so builds do not depend on Salsa availability.
+# Retry clone failures; never continue with a partial
 # checkout or a different revision.
 for attempt in 1 2 3 4 5; do
   rm -rf work/base
