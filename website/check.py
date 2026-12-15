@@ -3,7 +3,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from threading import Thread
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-import json
+import json, re
 
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self,*args):
@@ -32,14 +32,29 @@ with sync_playwright() as pw:
         page.goto(url+code+'/')
         assert page.locator('html').get_attribute('lang')==code
         assert page.locator('a[href="https://spacefun.ch/community"]').count()==2
+        readme = Path('README.md' if code == 'de' else f'README.{code}.md')
+        expected = re.findall(r'!\[.*?\]\((docs/installer/[^)]+)\)', readme.read_text())
+        images = page.locator('#install .manual img')
+        assert len(expected) >= 5 and images.count() == len(expected), code
+        assert page.locator('#install .warning').inner_text().strip()
+        assert page.locator('#explore details').count() > 0
+        assert not page.locator(f'#explore details:not([lang="{code}"])').count()
+        for idx, path in enumerate(expected):
+            image = images.nth(idx)
+            assert path.startswith(f'docs/installer/{code}/')
+            assert image.get_attribute('src') == '../' + path
+            assert image.is_visible() and image.get_attribute('alt')
+            image.evaluate('async img => { img.loading="eager"; await img.decode() }')
+            assert image.evaluate('img => img.naturalWidth > 0')
         for width in [375,1280]:
             page.set_viewport_size(dict(width=width,height=850))
             page.click('#language')
             assert page.locator('#language-menu').is_visible()
             page.keyboard.press('Escape')
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (code,width)
-        page.locator('#install summary').first.click()
-        assert page.locator('#install details').first.evaluate('e=>e.open')
+            assert images.evaluate_all("imgs => imgs.every(i => i.getBoundingClientRect().right <= innerWidth)")
+        page.locator('#explore summary').first.click()
+        assert page.locator('#explore details').first.evaluate('e=>e.open')
     assert not errors,errors
     browser.close()
 server.shutdown()

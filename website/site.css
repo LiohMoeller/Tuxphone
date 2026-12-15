@@ -73,3 +73,10 @@ small{font-size:10px;letter-spacing:1.2px}details{padding:15px}
 }
 @media(max-width:365px){.brand{letter-spacing:0}.brand img{width:26px}#language{font-size:11px;padding:6px}}
 article .orbit{position:relative}
+
+.manual{overflow-wrap:anywhere}
+.manual h3{font-size:1.4rem;margin-top:2em}
+.manual img{display:block;width:100%;max-width:840px;height:auto;border-radius:14px;margin:24px 0 44px;border:1px solid #34405a}
+.manual p:has(img){max-width:840px}
+.manual details{max-width:840px}
+.warning p{max-width:75ch}

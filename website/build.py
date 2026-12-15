@@ -12,7 +12,7 @@ names = json.loads((src/'locales.json').read_text())
 texts = {}
 for line in (src/'text.tsv').read_text().splitlines():
     key,*values = line.split('|')
-    assert len(values)==17 and all(values)
+    assert len(values)==15 and all(values)
     texts[key] = list(map(esc,values))
 mobile = json.loads(Path('mobile/languages.json').read_text())
 codes = [row['locale'] for row in mobile]
@@ -27,8 +27,23 @@ repo = 'https://github.com/LiohMoeller/Tuxphone'
 community = 'https://spacefun.ch/community'
 docs = {}
 devices = {}
-for language, filename in [('de','README.md'),('en','README.en.md')]:
+warnings = {}
+sources = []
+
+def render(markdown):
+    return subprocess.check_output(
+        ['pandoc','-f','gfm-raw_html','-t','html5','--wrap=none','--no-highlight'],
+        input=markdown, text=True).strip()
+
+for language in names:
+    filename = 'README.md' if language == 'de' else f'README.{language}.md'
     source = Path(filename).read_text()
+    sources.append(source.encode())
+    # The alert can precede the device table or sit in the installation guide.
+    alert = re.search(r'^> \[!WARNING\]\n((?:> [^\n]+(?:\n|$))+)', source, re.M)
+    assert alert, f'{filename}: missing installation warning'
+    warnings[language] = render(re.sub(r'^> ', '', alert[1], flags=re.M))
+    source = source[:alert.start()] + source[alert.end():]
     sections = re.split(r'^## ',source,flags=re.M)[1:]
     table,*guide = sections
     if language == 'de':
@@ -36,30 +51,37 @@ for language, filename in [('de','README.md'),('en','README.en.md')]:
             model,profile,status = [v.strip() for v in row.split('|')]
             devices[model] = status
         assert devices
-    assert 'Installer' in guide[0] or 'installer' in guide[0]
-    assert '[!WARNING]' in guide[0] and 'releases/latest' in guide[0]
+    assert 'releases/latest' in guide[0], filename
     docs[language] = []
-    for section in guide:
+    for index, section in enumerate(guide):
         title, body = section.split('\n',1)
-        body = body.replace('> [!WARNING]\n','').replace('](mobile/CREDITS)','](../CREDITS)')
-        for image in re.findall(r'!\[.*?\]\((docs/installer/[^)]+)\)',body):
-            assert Path(image).is_file(), image
+        # Some translations use a linked download heading.
+        title = re.sub(r'\[([^]]+)\]\([^)]+\)', r'\1', title)
+        body = body.replace('](mobile/CREDITS)','](../CREDITS)')
+        images = re.findall(r'!\[.*?\]\((docs/installer/[^)]+)\)',body)
+        if index == 0:
+            assert images, f'{filename}: no installer screenshots'
+        for image in images:
+            assert image.startswith(f'docs/installer/{language}/') and Path(image).is_file(), image
         body = body.replace('](docs/installer/','](../docs/installer/')
-        html = subprocess.check_output(['pandoc','-f','gfm-raw_html','-t','html5','--wrap=none','--no-highlight'],input=body,text=True)
-        docs[language].append(f'<details lang="{language}"><summary>{esc(title)}</summary>{html.replace("<img ","<img loading=lazy ")}</details>')
+        html = render(body).replace('<img ', '<img loading="lazy" ')
+        if index == 0:
+            docs[language].append(f'<div class="manual"><h3>{esc(title)}</h3>{html}</div>')
+        else:
+            docs[language].append(f'<details lang="{language}"><summary>{esc(title)}</summary>{html}</details>')
 for row in Path('devices.tsv').read_text().splitlines():
     if not row or row.startswith('#'): continue
     profile,identifier,model = row.split('\t')
     key = f"{model} ({identifier.split(',')[-1]})"
     devices.setdefault(key,'In Entwicklung')
-digest = hashlib.sha256(Path('README.md').read_bytes()+Path('README.en.md').read_bytes()).hexdigest()
+digest = hashlib.sha256(b''.join(sources)).hexdigest()
 if digest != (src/'reviewed.sha256').read_text().strip():
-    print('::warning::README changed. Review translated summaries and warnings in website/text.tsv, then update website/reviewed.sha256 to '+digest)
+    print('::warning::README changed. Review landing page summaries in website/text.tsv, then update website/reviewed.sha256 to '+digest)
 base = 'https://liohmoeller.github.io/Tuxphone/'
 links = ''.join(f'<link rel="alternate" hreflang="{c}" href="{base}{c}/">' for c in names)
 for code,label in names.items():
     language = code[:2]
-    a,b,intro,models,check,install,explore,t1,p1,t2,p2,t3,p3,dev,warning,guide,download = texts[language]
+    a,b,intro,models,check,install,explore,t1,p1,t2,p2,t3,p3,dev,download = texts[language]
     options = ''.join(f'<button lang="{c}" role="menuitemradio" aria-checked="{str(c==code).lower()}">{esc(n)}</button>' for c,n in names.items())
     features = ''.join(f'<div><b>{t}</b>{p}</div>' for t,p in [(t1,p1),(t2,p2),(t3,p3)])
     rows = ''
@@ -67,7 +89,7 @@ for code,label in names.items():
         state = dev if status=='In Entwicklung' else esc(status)
         style = 'preview' if status=='Preview' else 'pending'
         rows += f'<li>{esc(model)}<span class="{style}">{state}</span></li>'
-    manual,*more = docs['de' if language=='de' else 'en']
+    manual,*more = docs[language]
     page = f"""<!doctype html>
 <html lang="{code}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -88,9 +110,9 @@ for code,label in names.items():
 <div class="features">{features}</div>
 <section id="devices"><h2>{models}</h2><ul class="models">{rows}</ul></section>
 <section id="install"><small>INSTALLER · ALPHA</small><h2>{install}</h2>
-<p class="warning">{warning}</p><p>{guide}</p>{manual}
-<p><a href="{repo}-Installer/releases/latest">{download} ↗</a></p></section>
-<section id="explore"><h2>{explore}</h2><p>{guide}</p>{''.join(more)}</section>
+<div class="warning">{warnings[language]}</div>
+<p><a href="{repo}-Installer/releases/latest">{download} ↗</a></p>{manual}</section>
+<section id="explore"><h2>{explore}</h2>{''.join(more)}</section>
 <footer><a href="{community}">Spacefun Community ↗</a><a href="{repo}">GitHub ↗</a><a href="../CREDITS">NASA · pulpoff</a></footer>
 </main></body></html>"""
     if code=="de-CH":
