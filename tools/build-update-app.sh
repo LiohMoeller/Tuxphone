@@ -30,6 +30,7 @@ deb="$PWD/work/update-app-download/$asset"
 test "$(dpkg-deb -f "$deb" Package)" = tuxphone-update
 test "$(dpkg-deb -f "$deb" Version)" = "$version"
 test "$(dpkg-deb -f "$deb" Architecture)" = "$arch"
-mkdir -p work/base/mkosi.profiles/tuxphone/mkosi.extra/tmp
-install -m644 "$deb" work/base/mkosi.profiles/tuxphone/mkosi.extra/tmp/tuxphone-update.deb
+mkdir -p work/base/mkosi.conf.d/mkosi.profiles/tuxphone/mkosi.extra/usr/lib/tuxphone
+install -m644 "$deb" work/base/mkosi.conf.d/mkosi.profiles/tuxphone/mkosi.extra/usr/lib/tuxphone/tuxphone-update.deb
+install -m644 mobile/update-app.lock work/base/mkosi.conf.d/mkosi.profiles/tuxphone/mkosi.extra/usr/lib/tuxphone/update-app.lock
 echo "Verified Tuxphone Update $tag ($pin) staged for $arch."

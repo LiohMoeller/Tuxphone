@@ -152,12 +152,14 @@ install -Dm755 "$mobile/install.chroot" mkosi.postinst.d/095-session.chroot
 cat >mkosi.postinst.d/096-tuxphone-update.chroot <<'UPDATE'
 #!/bin/sh
 set -eu
-deb=/tmp/tuxphone-update.deb
-test -s "$deb"
+deb=/usr/lib/tuxphone/tuxphone-update.deb
+version=$(sed -n 's/^version=//p' /usr/lib/tuxphone/update-app.lock)
+arch=$(dpkg --print-architecture)
+test -s "$deb" || { echo "Missing staged update package: $deb" >&2; exit 1; }
 dpkg -i "$deb"
 rm -f "$deb"
 test -x /usr/bin/tuxphone-update
-dpkg-query -W -f='${Status} ${Version} ${Architecture}' tuxphone-update | grep -Fx 'install ok installed 0.1.0~alpha1 arm64'
+dpkg-query -W -f='${Status} ${Version} ${Architecture}' tuxphone-update | grep -Fx "install ok installed $version $arch"
 test -s /usr/share/applications/ch.spacefun.tuxphone-update.desktop
 test -s /usr/share/metainfo/ch.spacefun.tuxphone-update.metainfo.xml
 test -L /usr/lib/systemd/user/timers.target.wants/tuxphone-update-check.timer
