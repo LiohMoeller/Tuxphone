@@ -208,7 +208,8 @@ def enter_setup(path, pin=None):
             if first and attempt == 0:
                 # Compare a known hardware-key sequence with the touch confirmation.
                 type_keys(pin)
-            else:
+                press(180, 270)
+            elif first:
                 time.sleep(3)
                 w, h, frame = screenshot(stream, path)
                 assert (w, h) == (width, height)
@@ -227,7 +228,14 @@ def enter_setup(path, pin=None):
                     row, col = divmod((digit or 11) - 1, 3)
                     tap(stream, 0.5 + (col - 1.5) * size / (4*w),
                         1 - (3.5 - row) * size / (4*h))
-            press(180, 270)
+                press(180, 270)
+            else:
+                # Touch input is tested independently. Use deterministic QMP key
+                # events for the post-OTA re-authentication to avoid coordinate
+                # drift when the virtual keypad changes its occupied screen area.
+                type_keys(pin)
+                call(stream, "send-key", keys=[{"type": "qcode", "data": "ret"}],
+                     **{"hold-time": 70})
     return pin
 
 
