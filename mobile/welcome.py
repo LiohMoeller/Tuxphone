@@ -102,6 +102,8 @@ if __name__ == '__main__':
     engine.rootContext().setContextProperty('lightMode', os.environ.get('TUXPHONE_PALETTE') == 'light')
     context = engine.rootContext()
     context.setContextProperty('supportedKeyboards', regional.KEYBOARDS)
+    context.setContextProperty('initialKeyboard', regional.default_keyboard(regional.stored()))
+    context.setContextProperty('keyboardForLanguage', regional.KEYBOARD_DEFAULTS)
     context.setContextProperty('initialLanguage', regional.stored())
     context.setContextProperty('messages', json.loads(Path(__file__).with_name('messages.json').read_text()))
     testing = 'VARIANT_ID=qemu' in Path('/usr/lib/os-release').read_text().splitlines()
