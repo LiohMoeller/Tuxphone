@@ -689,8 +689,20 @@ def ota_update(path, pin, vm):
                 ' marker "$1"
                 sha256sum /etc/ssh/ssh_host_ed25519_key.pub >/var/lib/tuxphone/hostkey.sha256
                 flatpak --version
-                setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups env HOME=/home/tuxcheck \
-                    XDG_RUNTIME_DIR=/run/user/$(id -u tuxcheck) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u tuxcheck)/bus \
+                plasma_pid=$(pgrep -u tuxcheck -x plasmashell | head -1)
+                test -n "$plasma_pid"
+                plasma_env="/proc/$plasma_pid/environ"
+                session_env() {
+                    tr '\\000' '\\n' <"$plasma_env" | sed -n "s/^$1=//p" | head -1
+                }
+                runtime=$(session_env XDG_RUNTIME_DIR)
+                wayland=$(session_env WAYLAND_DISPLAY)
+                bus=$(session_env DBUS_SESSION_BUS_ADDRESS)
+                test -n "$runtime" && test -n "$wayland" && test -n "$bus"
+                setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups env \
+                    HOME=/home/tuxcheck XDG_CONFIG_HOME=/home/tuxcheck/.config \
+                    XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$wayland" \
+                    DBUS_SESSION_BUS_ADDRESS="$bus" QT_QPA_PLATFORM=wayland \
                     plasma-apply-colorscheme BreezeLight
                 for i in $(seq 1 30); do
                     if grep -qx BreezeLight /var/lib/tuxphone/palette; then break; fi
