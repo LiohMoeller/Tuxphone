@@ -3,8 +3,25 @@ set -euo pipefail
 cd "$(dirname "$0")"
 project=$PWD
 pin=98c9f9480a964c3e04e8d311a8a1222966c9ad61
-mkdir work
-git clone --no-checkout "${RECIPES:-https://salsa.debian.org/BengalOS-team/bengalos-recipes.git}" work/base
+mkdir -p work
+recipes=${RECIPES:-https://salsa.debian.org/BengalOS-team/bengalos-recipes.git}
+# Salsa can intermittently return HTTP 5xx while serving the pinned recipe
+# repository. Retry transient clone failures; never continue with a partial
+# checkout or a different revision.
+for attempt in 1 2 3 4 5; do
+  rm -rf work/base
+  if git -c http.version=HTTP/1.1 clone --no-checkout "$recipes" work/base; then
+    break
+  fi
+  rm -rf work/base
+  if (( attempt == 5 )); then
+    echo "Unable to clone BengalOS recipes after $attempt attempts: $recipes" >&2
+    exit 1
+  fi
+  delay=$((attempt * 10))
+  echo "Recipe server clone failed; retrying in ${delay}s (attempt $((attempt + 1))/5)." >&2
+  sleep "$delay"
+done
 cd work/base
 git checkout --detach "$pin"
 while IFS=$'\t' read -r soc id name; do
