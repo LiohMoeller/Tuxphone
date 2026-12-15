@@ -237,7 +237,8 @@ jobs:
 
   release:
     needs: [phone, qemu-preview, qemu-ota]
-    if: github.repository == 'LiohMoeller/Tuxphone' && github.ref == 'refs/heads/main'
+    # A test-image-only commit must not create or publish a public preview release.
+    if: github.repository == 'LiohMoeller/Tuxphone' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[test-image-only]')
     runs-on: ubuntu-latest
     concurrency: oneplus6-flash-release
     permissions:
