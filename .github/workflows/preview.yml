@@ -19,6 +19,7 @@ on:
       - 'build.sh'
       - 'channel.sh'
       - 'tools/check-enchilada.sh'
+      - 'tools/build-update-app.sh'
       - 'tools/check-sargo.py'
       - 'tools/audit-ssh.py'
       - 'tools/verify-sparse.py'
