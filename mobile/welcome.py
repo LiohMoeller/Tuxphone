@@ -40,7 +40,8 @@ def authenticate(stream, user, pin, language, keyboard_layout):
         response = exchange(stream, 'post_auth_message_response', response=answer)
     if response['type'] == 'success' and sent:
         env = ['XDG_SESSION_TYPE=wayland', 'XDG_CURRENT_DESKTOP=KDE',
-               'XDG_SESSION_DESKTOP=plasma-mobile',\n               f'TUXPHONE_KEYBOARD_LAYOUT={keyboard_layout}']
+               'XDG_SESSION_DESKTOP=plasma-mobile',
+               f'TUXPHONE_KEYBOARD_LAYOUT={keyboard_layout}']
         locales = {item['id']: item['locale'] for item in LANGUAGES}
         if language in locales:
             env.extend([f'LANG={locales[language]}', f'LANGUAGE={language}'])
