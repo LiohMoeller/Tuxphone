@@ -17,6 +17,14 @@ LANGUAGES = json.loads((ROOT / 'languages.json').read_text())
 LOCALES = {row['id']: row['locale'] for row in LANGUAGES}
 KEYBOARDS = json.loads((ROOT / 'keyboards.json').read_text())
 VIRTUAL = {row['value']: row['virtual'] for row in KEYBOARDS}
+KEYBOARD_DEFAULTS = {row['virtual']: row['value'] for row in KEYBOARDS}
+# Swiss Italian uses the available Italian layout; all other language variants
+# have an exact keyboard mapping in the supported keyboard catalog.
+KEYBOARD_DEFAULTS['it_CH'] = KEYBOARD_DEFAULTS['it_IT']
+
+
+def default_keyboard(language):
+    return KEYBOARD_DEFAULTS.get(language, KEYBOARD_DEFAULTS.get('de_DE', 'ch'))
 
 
 def language_id(language, region=''):
