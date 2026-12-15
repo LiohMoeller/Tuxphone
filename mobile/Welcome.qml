@@ -122,12 +122,43 @@ Window {
             visible: !busy && (step > 0 && step < 4)
             MouseArea { anchors.fill: parent; anchors.margins: -14*u; onClicked: goBack() }
         }
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 38*u
+            width: 312*u
+            height: localeStep ? 300*u : 0
+            radius: 22*u
+            visible: localeStep
+            color: win.light ? "#eaffffff" : "#c9141d32"
+            border.color: win.light ? "#d8b77e" : "#5c7595"
+            border.width: 1*u
+        }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 50*u
+            visible: localeStep
+            text: translated("PERSÖNLICHE EINRICHTUNG", "PERSONAL SETUP")
+            color: win.light ? "#80551e" : "#ffca77"
+            font.pixelSize: 10*u
+            font.bold: true
+            font.letterSpacing: 2*u
+        }
+        Text {
+            x: 44*u
+            y: 91*u
+            width: 272*u
+            visible: localeStep
+            text: translated("Sprache", "Language")
+            color: win.light ? "#34445a" : "#d8e3f2"
+            font.pixelSize: 13*u
+            font.bold: true
+        }
         ComboBox {
             id: languagePicker
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 46*u
-            width: 200*u; height: 42*u
-            visible: !busy && step === -1
+            y: 113*u
+            width: 272*u; height: 48*u
+            visible: !busy && localeStep
             model: supportedLanguages
             textRole: "label"
             valueRole: "id"
@@ -195,12 +226,22 @@ Window {
                 Qt.callLater(function() {})
             }
         }
+        Text {
+            x: 44*u
+            y: 187*u
+            width: 272*u
+            visible: localeStep
+            text: translated("Tastaturlayout", "Keyboard layout")
+            color: win.light ? "#34445a" : "#d8e3f2"
+            font.pixelSize: 13*u
+            font.bold: true
+        }
         ComboBox {
             id: keyboardPicker
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 100*u
-            width: 200*u; height: 42*u
-            visible: !busy && step === -1
+            y: 211*u
+            width: 272*u; height: 48*u
+            visible: !busy && localeStep
             model: [
                 {label: "Deutsch (Schweiz)", value: "ch"},
                 {label: "Deutsch (Deutschland)", value: "de"},
@@ -247,7 +288,7 @@ Window {
             font.pixelSize: 27*u; font.bold: true; color: win.light ? "#182435" : "white"
         }
         Text {
-            x: 19*u; y: (localeStep ? 194 : 134)*u; width: 322*u; horizontalAlignment: Text.AlignHCenter
+            x: 19*u; y: (localeStep ? 390 : 134)*u; width: 322*u; horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap; font.pixelSize: 15*u; color: error ? (win.light ? "#9b2020" : "#ffd0bd") : (win.light ? "#182435" : "#e1eaff")
             text: error || (busy ? translated("Einen Moment bitte", "Please wait a moment") : localeStep ? translated("Wähle zuerst deine Sprache und dein Tastaturlayout.", "Choose your language and keyboard layout first.") : [
                 translated("Gib deinen vollständigen Namen ein.", "Enter your full name."),
@@ -301,17 +342,17 @@ Window {
             }
         }
         Rectangle {
-            x: 24*u; y: 248*u; width: 312*u; height: 44*u; radius: 14*u
+            x: 24*u; y: (localeStep ? 444 : 248)*u; width: 312*u; height: 48*u; radius: 14*u
             visible: !busy; enabled: (localeStep || valid) && !busy
             opacity: enabled ? 1 : 0.5
-            color: nextTap.pressed ? "#76addc" : "#a7d6ff"
+            color: nextTap.pressed ? "#e2a94f" : "#ffca77"
             Accessible.role: Accessible.Button
             Accessible.name: nextLabel.text
             Accessible.onPressAction: win.advance()
             Text {
                 id: nextLabel
                 anchors.centerIn: parent
-                color: "#0c1c30"; font.pixelSize: 17*u; font.bold: true
+                color: "#281b0b"; font.pixelSize: 17*u; font.bold: true
                 text: step === 4 ? translated("Anmelden", "Sign in") : translated("Weiter", "Next")
             }
             MouseArea { id: nextTap; anchors.fill: parent; onClicked: win.advance() }
