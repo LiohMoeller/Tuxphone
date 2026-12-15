@@ -16,19 +16,51 @@ test -s /usr/share/polkit-1/rules.d/10-tuxphone-timezone.rules
 # Keep upstream hardware rules in the immutable /usr tree.
 dpkg-query -L plasma-mobile-tweaks | grep -Eq '/udev/rules[.]d/[^/]+[.]rules'
 python3 - <<'PYLANG'
-import json, subprocess
+import json, os, subprocess
 from pathlib import Path
-for item in json.loads(Path('/usr/lib/tuxphone/languages.json').read_text()):
-    name = item['locale']
-    subprocess.run(['localedef', '--no-archive', '-i', name.split('.')[0], '-f', 'UTF-8', name], check=True)
-    subprocess.run(['locale', 'charmap'], env={**__import__('os').environ, 'LC_ALL': name}, check=True, stderr=subprocess.PIPE, stdout=subprocess.PIPE)
-    assert subprocess.check_output(['locale', '-a'], text=True).lower().replace('-', '').find(name.lower().replace('-', '')) >= 0, name
+
+# Build every UI locale plus regional compatibility locales used by shells
+# and applications. Keep this list independent of the currently offered UI.
+ui_locales = {
+    item['locale'] for item in
+    json.loads(Path('/usr/lib/tuxphone/languages.json').read_text())
+}
+regional_locales = {
+    'de_CH.UTF-8',
+    'de_AT.UTF-8',
+    'en_GB.UTF-8',
+    'fr_FR.UTF-8',
+    'fr_CH.UTF-8',
+    'it_IT.UTF-8',
+    'it_CH.UTF-8',
+    'es_ES.UTF-8',
+    'nl_NL.UTF-8',
+    'pt_BR.UTF-8',
+    'ja_JP.UTF-8',
+}
+required = sorted(ui_locales | regional_locales)
+for name in required:
+    language, encoding = name.split('.', 1)
+    subprocess.run(
+        ['localedef', '--no-archive', '-i', language, '-f', encoding, name],
+        check=True,
+    )
+    subprocess.run(
+        ['locale', 'charmap'],
+        env={**os.environ, 'LC_ALL': name},
+        check=True, stderr=subprocess.PIPE, stdout=subprocess.PIPE,
+    )
+
+# Verify all generated locales by their canonical names, not substring matches.
+available = {
+    item.strip().lower().replace('-', '')
+    for item in subprocess.check_output(['locale', '-a'], text=True).splitlines()
+}
+for name in required:
+    canonical = name.lower().replace('-', '')
+    assert canonical in available, f'Locale missing after generation: {name}'
+print('Verified locales:', ', '.join(required))
 PYLANG
-# Also provide the Swiss German locale used by inherited shell environments.
-# The setup UI keeps its existing de_DE choice; this is a compatibility locale.
-localedef --no-archive -i de_CH -f UTF-8 de_CH.UTF-8
-LC_ALL=de_CH.UTF-8 locale charmap | grep -qx UTF-8
-locale -a | tr '[:upper:]' '[:lower:]' | tr -d '-' | grep -qx 'de_ch.utf8'
 test -s /usr/share/locale/de/LC_MESSAGES/plasma_org.kde.plasma.mobileinitialstart.mo
 for app in plasma-mobile-phone plasma-mobile-full plasma-dialer plasma-phonebook spacebar angelfish kasts koko dolphin; do
   test "$(dpkg-query -W -f='${Status}' "$app")" = 'install ok installed'
