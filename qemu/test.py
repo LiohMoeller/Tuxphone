@@ -239,7 +239,7 @@ def check_wizard(path):
         test -n "$pid"
         envfile="/proc/$pid/environ"
         tr '\000' '\n' <"$envfile" | grep -qx 'LANGUAGE=de'
-        tr '\000' '\n' <"$envfile" | grep -qx 'LC_MESSAGES=de_CH.UTF-8'
+        tr '\000' '\n' <"$envfile" | grep -qx 'LC_MESSAGES=de_DE.UTF-8'
         tr '\000' '\n' <"$envfile" | grep -q '^XDG_DATA_DIRS=/usr/lib/tuxphone/wizard-data:'
     """
     with socket.socket(socket.AF_UNIX) as sock:
@@ -274,7 +274,7 @@ def check_plasma(path):
     test -n "$pid" || exit 23
     tr '\\000' '\\n' <"/proc/$pid/environ" | grep -qx 'PLASMA_PLATFORM=phone:handset' || exit 24
     tr '\\000' '\\n' <"/proc/$pid/environ" | grep -qx 'PLASMA_DEFAULT_SHELL=org.kde.plasma.mobileshell' || exit 24
-    tr '\\000' '\\n' <"/proc/$pid/environ" | grep -Eq '^LANG=de_CH[.](UTF-8|utf8)$' || exit 30
+    tr '\\000' '\\n' <"/proc/$pid/environ" | grep -Eq '^LANG=de_DE[.](UTF-8|utf8)$' || exit 30
     pgrep -u tuxcheck -fx '(/usr/bin/)?plasma-keyboard( .*)?' >/dev/null || exit 25
     """
     last = None
