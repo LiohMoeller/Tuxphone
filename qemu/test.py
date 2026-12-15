@@ -729,7 +729,8 @@ else:
                 raise
             call(agent, "guest-exec", path="/usr/bin/systemctl", arg=["reboot", "--no-block"])
 
-    time.sleep(30)
+    # Start polling immediately; booted_update already tolerates the reboot gap
+    # and waits for both the guest agent and the updated system version.
     def booted_update():
         if vm.poll() is not None:
             raise SystemExit("QEMU exited while rebooting into the OTA update")
@@ -758,18 +759,36 @@ else:
         sock.settimeout(40)
         sock.connect(path)
         with sock.makefile("rwb") as agent:
-            script = f'''
-                set -e
-                test "$(cat /home/tuxcheck/ota-test-marker)" = {old_version}
-                sha256sum -c /var/lib/tuxphone/hostkey.sha256
-                grep -qx ColorScheme=BreezeLight /home/tuxcheck/.config/kdeglobals
-                grep -qx colorScheme=BreezeModified /home/tuxcheck/.config/qmlkonsolerc
-                visudo -c
-                bootctl list --no-pager | grep -Fq Tuxphone_{old_version}
-                findmnt --nofsroot -n -M /usr -o SOURCE
-            '''
-            if not guest_check(agent, script):
-                raise SystemExit("Updated system did not preserve the encrypted home or prior boot entry")
+            checks = (
+                ("encrypted-home test marker", f'test "$(cat /home/tuxcheck/ota-test-marker)" = {old_version}'),
+                ("persistent SSH host-key integrity", "sha256sum -c /var/lib/tuxphone/hostkey.sha256"),
+                ("persisted user color scheme", "grep -qx ColorScheme=BreezeLight /home/tuxcheck/.config/kdeglobals"),
+                ("persisted terminal color scheme", "grep -qx colorScheme=BreezeModified /home/tuxcheck/.config/qmlkonsolerc"),
+                ("sudoers syntax", "visudo -c"),
+                ("previous boot entry", f"bootctl list --no-pager | grep -Fq Tuxphone_{old_version}"),
+                ("updated /usr mount", "findmnt --nofsroot -n -M /usr -o SOURCE"),
+            )
+            failed = []
+            for label, command in checks:
+                passed = guest_check(agent, command)
+                print(f"OTA post-update check — {label}: {'PASS' if passed else 'FAIL'}", flush=True)
+                if not passed:
+                    failed.append(label)
+            if failed:
+                report(agent, """
+                    echo '--- home mount and marker ---'
+                    findmnt -M /home
+                    ls -l /home/tuxcheck/ota-test-marker
+                    echo '--- boot entries ---'
+                    bootctl list --no-pager
+                    echo '--- usr mount ---'
+                    findmnt --nofsroot -n -M /usr -o SOURCE,FSTYPE,OPTIONS
+                    echo '--- persisted settings ---'
+                    grep -HnE 'ColorScheme|colorScheme' /home/tuxcheck/.config/kdeglobals /home/tuxcheck/.config/qmlkonsolerc
+                    echo '--- encrypted volume state ---'
+                    lsblk -o NAME,TYPE,FSTYPE,PARTLABEL,MOUNTPOINTS
+                """)
+                raise SystemExit("OTA post-update checks failed: " + ", ".join(failed))
     print(f"Verified signed OTA {old_version} -> {new_version}, existing PIN login and home data.", flush=True)
 
 
