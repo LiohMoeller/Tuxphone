@@ -762,7 +762,7 @@ else:
             checks = (
                 ("encrypted-home test marker", f'test "$(cat /home/tuxcheck/ota-test-marker)" = {old_version}'),
                 ("persistent SSH host-key integrity", "sha256sum -c /var/lib/tuxphone/hostkey.sha256"),
-                ("persisted user color scheme", "grep -qx ColorScheme=BreezeLight /home/tuxcheck/.config/kdeglobals"),
+                ("persisted user color scheme", "test \"$(kreadconfig6 --file kdeglobals --group General --key ColorScheme)\" = BreezeLight"),
                 ("persisted terminal color scheme", "grep -qx colorScheme=BreezeModified /home/tuxcheck/.config/qmlkonsolerc"),
                 ("sudoers syntax", "visudo -c"),
                 ("previous boot entry", f"bootctl list --no-pager | grep -Fq Tuxphone_{old_version}"),
@@ -784,7 +784,12 @@ else:
                     echo '--- usr mount ---'
                     findmnt --nofsroot -n -M /usr -o SOURCE,FSTYPE,OPTIONS
                     echo '--- persisted settings ---'
-                    grep -HnE 'ColorScheme|colorScheme' /home/tuxcheck/.config/kdeglobals /home/tuxcheck/.config/qmlkonsolerc
+                    echo '--- KDE effective color scheme ---'
+                    kreadconfig6 --file kdeglobals --group General --key ColorScheme
+                    echo '--- raw KDE config ---'
+                    grep -HnE 'ColorScheme|colorScheme' /home/tuxcheck/.config/kdeglobals /home/tuxcheck/.config/qmlkonsolerc || true
+                    echo '--- mirrored pre-login palette ---'
+                    cat /var/lib/tuxphone/palette
                     echo '--- encrypted volume state ---'
                     lsblk -o NAME,TYPE,FSTYPE,PARTLABEL,MOUNTPOINTS
                 """)
