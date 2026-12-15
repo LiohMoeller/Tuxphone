@@ -612,16 +612,32 @@ def check_owner(path, pin):
                 return status["exited"]
 
             wait_for(done, "SSH lifecycle timed out", duration=180)
-            if not guest_check(agent, r"""
-                set -eu
-                mkdir -p /run/sshd
-                /usr/sbin/sshd -T >/run/ssh-policy
-                for rule in "permitrootlogin no" "passwordauthentication no" "authenticationmethods publickey"; do
-                    grep -qx "$rule" /run/ssh-policy
-                done
-                test -s /etc/ssh/ssh_host_ed25519_key.pub
-            """):
-                raise SystemExit("SSH policy or host keys invalid")
+            checks = (
+                ("SSH effective configuration", r"""
+                    set -eu
+                    mkdir -p /run/sshd
+                    /usr/sbin/sshd -T >/run/ssh-policy
+                """),
+                ("SSH root login policy", "grep -qx 'permitrootlogin no' /run/ssh-policy"),
+                ("SSH password policy", "grep -qx 'passwordauthentication no' /run/ssh-policy"),
+                ("SSH public-key policy", "grep -qx 'authenticationmethods publickey' /run/ssh-policy"),
+                ("SSH persistent Ed25519 public host key", "test -s /etc/ssh/ssh_host_ed25519_key.pub"),
+            )
+            failed = []
+            for name, script in checks:
+                ok = guest_check(agent, script)
+                print(f"{name}: {'PASS' if ok else 'FAIL'}", flush=True)
+                if not ok:
+                    failed.append(name)
+            if failed:
+                report(agent, r"""
+                    mkdir -p /run/sshd
+                    /usr/sbin/sshd -T | grep -E '^(permitrootlogin|passwordauthentication|kbdinteractiveauthentication|pubkeyauthentication|authenticationmethods|hostkey) '
+                    ls -ld /etc/ssh /run/sshd
+                    ls -l /etc/ssh/ssh_host_*_key.pub
+                    systemctl cat ssh.service
+                """)
+                raise SystemExit("SSH checks failed: " + ", ".join(failed))
 
 
 def ota_update(path, pin, vm):
