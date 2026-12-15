@@ -21,7 +21,11 @@ base="$repo/releases/download/$tag"
 mkdir -p work/update-app-download
 curl -fsSL --retry 3 "$base/SHA256SUMS" -o work/update-app-download/SHA256SUMS
 curl -fsSL --retry 3 "$base/$asset" -o "work/update-app-download/$asset"
-(cd work/update-app-download && grep -F "  $asset" SHA256SUMS | sha256sum -c -)
+# GitHub normalizes tilde in uploaded asset names, but the manifest retains the original name.
+original_asset="tuxphone-update_${version}_${arch}.deb"
+checksum=$(awk -v original="$original_asset" -v published="$asset" '$2 == original || $2 == published {print $1; count++} END {if (count != 1) exit 1}' work/update-app-download/SHA256SUMS)
+[[ "$checksum" =~ ^[0-9a-f]{64}$ ]]
+(cd work/update-app-download && printf '%s  %s\n' "$checksum" "$asset" | sha256sum -c -)
 deb="$PWD/work/update-app-download/$asset"
 test "$(dpkg-deb -f "$deb" Package)" = tuxphone-update
 test "$(dpkg-deb -f "$deb" Version)" = "$version"
