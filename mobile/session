@@ -82,8 +82,7 @@ fi
 # locally; repository metadata and applications are fetched only when needed.
 # Keep login available offline and preserve any existing user remote.
 if command -v flatpak >/dev/null 2>&1; then
-    flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/ \\
-        || echo "Tuxphone: could not register Flathub (will retry next login)" >&2
+    flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/ || echo "Tuxphone: could not register Flathub (will retry next login)" >&2
 fi
 
 # startplasmamobile runs the mobile envmanager before KWin starts.
