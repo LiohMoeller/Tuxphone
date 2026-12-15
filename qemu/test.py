@@ -166,6 +166,44 @@ def tap(stream, x, y):
     time.sleep(0.4)
 
 
+def dialpad_height(w, h, initial, frame):
+    # Only the outer 5% on each side is wallpaper on BOTH setup pages.
+    # The old full-row comparison mistook the vanished locale card for
+    # the panel. Trace the contiguous full-width panel from the bottom.
+    margin = max(1, w // 20)
+    edges = list(range(0, margin, 2)) + list(range(w-margin, w, 2))
+    gap = 0
+    bottom = None
+    top = h
+    for y in reversed(range(h)):
+        offsets = ((w*y+x)*3 for x in edges)
+        changed = sum(initial[i:i+3] != frame[i:i+3] for i in offsets)
+        if changed > len(edges) * 0.75:
+            if bottom is None:
+                bottom = y
+            top = y
+            gap = 0
+        else:
+            gap += 1
+            if gap > max(4, h // 100):
+                break
+    if bottom is None or h-top < h//8 or h-top > h*2//3:
+        return None
+    return h-top
+
+
+def check_dialpad_detection():
+    for w, h, panel in ((360, 640, 172), (720, 1600, 480), (640, 900, 342)):
+        first = bytearray(w*h*3)
+        for y in range(h//2, h*2//3):
+            offset = (y*w+w//10)*3
+            first[offset:offset+w*2] = bytes([128])*(w*2)
+        bg = bytes(w*h*3)
+        assert dialpad_height(w, h, first, bg) is None
+        frame = bg[:(h-panel)*w*3] + bytes([64])*(panel*w*3)
+        assert dialpad_height(w, h, first, frame) == panel
+
+
 def enter_setup(path, pin=None):
     # Send real guest touch events. The PIN is generated for this snapshot only.
     with qmp_connection(path) as stream:
@@ -256,24 +294,25 @@ def enter_setup(path, pin=None):
                 type_keys(["ret"])
                 state(step=3, empty=True)
             elif first:
-                time.sleep(3)
-                w, h, frame = screenshot(stream, path)
-                assert (w, h) == (width, height)
-                # The Qt dialpad is a centred square with four rows and columns.
-                # Find the full-width panel against the unchanged wallpaper.
-                rows = []
-                for y in range(h // 2, h):
-                    start = y * w * 3
-                    if sum(initial[i:i+3] != frame[i:i+3]
-                           for i in range(start, start + w * 3, 12)) > w * 0.20:
-                        rows.append(y)
-                if not rows or rows[-1] < h - 10:
-                    raise SystemExit("No PIN keyboard panel at bottom of frame")
-                size = min(w, h - rows[0])
+                w, h = width, height
+                previous = None
+
+                def stable_panel():
+                    nonlocal previous
+                    sw, sh, frame = screenshot(stream, path)
+                    assert (sw, sh) == (w, h)
+                    measured = dialpad_height(w, h, initial, frame)
+                    stable = measured is not None and measured == previous
+                    previous = measured
+                    return stable
+
+                wait_for(stable_panel, "No stable PIN panel at bottom of frame")
+                print(f"Dialpad panel {w}x{previous} in {w}x{h}", flush=True)
+                size = min(w, previous)
                 for digit in pin:
                     row, col = divmod((digit or 11) - 1, 3)
                     tap(stream, 0.5 + (col - 1.5) * size / (4*w),
-                        1 - (3.5 - row) * size / (4*h))
+                        1 - (3.5 - row) * previous / (4*h))
                 state(step=3, complete=True, valid=True)
                 type_keys(["ret"])
             else:
@@ -922,6 +961,7 @@ else:
 
 
 def main():
+    check_dialpad_detection()
     with tempfile.TemporaryDirectory() as d:
         path = str(Path(d) / "guest.sock")
         vm = subprocess.Popen(["bash", "start.sh", "--test"],
