@@ -1,15 +1,11 @@
 #!/usr/bin/env python3
-"""Apply the Tuxphone PAM prompt-race fix to the installed Plasma lock screen.
-
-The patch is deliberately fail-closed: an unknown upstream QML layout aborts the
-image build instead of silently shipping an unpatched lock screen.
-"""
+"""Backport KDE Plasma Mobile's PAM prompt-state fix to Debian plasma-mobile 6.7.4."""
 from __future__ import annotations
-
 import argparse
 from pathlib import Path
 import sys
 
+MARKER = "tuxphonePamPromptStateFix"
 
 def replace_once(source: str, old: str, new: str, label: str) -> str:
     count = source.count(old)
@@ -17,246 +13,273 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
         raise RuntimeError(f"{label}: expected one upstream anchor, found {count}")
     return source.replace(old, new, 1)
 
-
-def patch_lockscreen(source: str) -> str:
-    if "tuxphonePendingPromptFix" in source:
+def patch_state(source: str) -> str:
+    if MARKER in source:
         return source
     source = replace_once(
         source,
-        "    property string pendingPassword\n",
-        "    // tuxphonePendingPromptFix: keep a single response until PAM has emitted its secret prompt.\n"
-        "    property string pendingPassword\n"
-        "    property bool pendingPasswordReady: false\n"
-        "    function deliverPendingPassword() {\n"
-        "        if (!pendingPasswordReady || pendingPassword.length === 0) return;\n"
-        "        const response = pendingPassword;\n"
-        "        pendingPassword = \"\";\n"
-        "        pendingPasswordReady = false;\n"
-        "        authenticator.respond(response);\n"
-        "    }\n",
-        "lockscreen pending-password state",
-    )
+        '    // whether waiting for authentication after trying password\n    property bool waitingForAuth: false\n',
+        '    // whether waiting for authentication after trying password\n'
+        '    property bool waitingForAuth: false\n\n'
+        '    // tuxphonePamPromptStateFix: do not answer PAM before its prompt is ready.\n'
+        '    property bool promptReady: false\n'
+        '    property bool responsePending: false\n',
+        "state properties")
     source = replace_once(
         source,
-        "    SessionManagement {\n",
-        "    // PAM emits promptForSecretChanged before its D-Bus prompt reply is stored.\n"
-        "    // Deferring to the next event-loop turn ensures respond() sees that pending reply.\n"
-        "    Connections {\n"
-        "        target: authenticator\n"
-        "        function onPromptForSecretChanged() {\n"
-        "            Qt.callLater(() => {\n"
-        "                if (authenticator.promptForSecret.length > 0) {\n"
-        "                    lockScreenUi.pendingPasswordReady = true;\n"
-        "                    lockScreenUi.deliverPendingPassword();\n"
-        "                }\n"
-        "            });\n"
-        "        }\n"
-        "    }\n\n"
-        "    SessionManagement {\n",
-        "lockscreen prompt-ready connection",
-    )
+        '    Component.onCompleted: authenticator.startAuthenticating();\n',
+        '    Component.onCompleted: {\n'
+        '        promptReady = authenticator.prompt !== "" || authenticator.promptForSecret !== "";\n'
+        '        if (!promptReady) {\n'
+        '            authenticator.startAuthenticating();\n'
+        '        }\n'
+        '    }\n',
+        "initial PAM prompt state")
     source = replace_once(
         source,
-        "                onPasswordResult: password => {\n"
-        "                    if (authenticator.pamTimeout) {\n"
-        "                        lockScreenUi.pendingPassword = password\n"
-        "                        mainBlock.enabled = false\n"
-        "                    } else {\n"
-        "                        authenticator.respond(password)\n"
-        "                    }\n"
-        "                }\n",
-        "                onPasswordResult: password => {\n"
-        "                    // Empty Enter presses (often used to wake the display) are not PAM attempts.\n"
-        "                    if (!password || password.length === 0) return;\n"
-        "                    // Never replace or submit a response already waiting for the PAM prompt.\n"
-        "                    if (lockScreenUi.pendingPassword.length > 0) return;\n"
-        "                    lockScreenUi.pendingPassword = password;\n"
-        "                    Qt.callLater(() => lockScreenUi.deliverPendingPassword());\n"
-        "                }\n",
-        "lockscreen password submission",
-    )
+        '    function tryPassword() {\n'
+        '        // ensure it\'s in authenticating state (it might get unset after suspend)\n'
+        '        authenticator.startAuthenticating();\n\n'
+        '        // prevent typing lock when password is empty\n'
+        '        if (root.password !== \'\') {\n'
+        '            root.waitingForAuth = true;\n'
+        '        }\n'
+        '        console.log(\'attempt password\');\n'
+        '        authenticator.respond(root.password);\n'
+        '    }\n',
+        '    function tryPassword() {\n'
+        '        if (waitingForAuth || password === "") {\n'
+        '            return;\n'
+        '        }\n\n'
+        '        waitingForAuth = true;\n'
+        '        responsePending = true;\n'
+        '        if (promptReady) {\n'
+        '            Qt.callLater(root.respondToPrompt);\n'
+        '        } else {\n'
+        '            retryAuthentication();\n'
+        '        }\n'
+        '    }\n\n'
+        '    function respondToPrompt() {\n'
+        '        if (!responsePending || !promptReady) {\n'
+        '            return;\n'
+        '        }\n'
+        '        responsePending = false;\n'
+        '        promptReady = false;\n'
+        '        authenticator.respond(password);\n'
+        '    }\n\n'
+        '    function handlePrompt(message: string): void {\n'
+        '        if (message === "") {\n'
+        '            return;\n'
+        '        }\n\n'
+        '        promptReady = true;\n'
+        '        if (responsePending) {\n'
+        '            Qt.callLater(root.respondToPrompt);\n'
+        '        } else if (waitingForAuth) {\n'
+        '            waitingForAuth = false;\n'
+        '            resetPassword();\n'
+        '            pinLabel = message;\n'
+        '        }\n'
+        '    }\n',
+        "single queued PAM response")
     source = replace_once(
         source,
-        "            root.clearPassword();\n            authenticator.startAuthenticating();\n",
-        "            lockScreenUi.pendingPassword = \"\";\n"
-        "            lockScreenUi.pendingPasswordReady = false;\n"
-        "            mainBlock.showRejectedDots();\n"
-        "            root.clearPassword();\n"
-        "            authenticator.startAuthenticating();\n",
-        "lockscreen failed-authentication reset",
-    )
+        '    function resetPassword() {\n'
+        '        password = "";\n'
+        '        root.reset();\n'
+        '    }\n',
+        '    function resetPassword() {\n'
+        '        if (responsePending) {\n'
+        '            responsePending = false;\n'
+        '            waitingForAuth = false;\n'
+        '        }\n'
+        '        password = "";\n'
+        '        root.reset();\n'
+        '    }\n',
+        "reset queued response")
     source = replace_once(
         source,
-        "        function onSucceeded() {\n",
-        "        function onSucceeded() {\n"
-        "            lockScreenUi.pendingPassword = \"\";\n"
-        "            lockScreenUi.pendingPasswordReady = false;\n",
-        "lockscreen successful-authentication reset",
-    )
+        '    property var graceLockTimer: Timer {\n'
+        '        interval: 3000\n'
+        '        onTriggered: {\n'
+        '            root.waitingForAuth = false;\n'
+        '            root.password = "";\n'
+        '            authenticator.startAuthenticating();\n'
+        '        }\n'
+        '    }\n',
+        '    function retryAuthentication(): void {\n'
+        '        if (!canBeUnlocked && !promptReady && (!waitingForAuth || responsePending)) {\n'
+        '            authenticator.startAuthenticating();\n'
+        '        }\n'
+        '    }\n\n'
+        '    // Retry until PAM publishes its next prompt; never guess a timeout.\n'
+        '    property var authenticationRetryTimer: Timer {\n'
+        '        interval: 1000\n'
+        '        repeat: true\n'
+        '        running: !root.canBeUnlocked && !root.promptReady\n'
+        '            && (!root.waitingForAuth || root.responsePending)\n'
+        '        onTriggered: root.retryAuthentication()\n'
+        '    }\n',
+        "replace fixed grace timeout with prompt retry")
     source = replace_once(
         source,
-        "        function onAboutToSuspend() {\n            root.clearPassword();\n        }\n",
-        "        function onAboutToSuspend() {\n"
-        "            // Never carry a queued credential across a power-state transition.\n"
-        "            lockScreenUi.pendingPassword = \"\";\n"
-        "            lockScreenUi.pendingPasswordReady = false;\n"
-        "            mainBlock.rejectedDots = 0;\n"
-        "            root.clearPassword();\n"
-        "        }\n",
-        "lockscreen suspend reset",
-    )
-    if "authenticator.pamTimeout" in source:
-        raise RuntimeError("obsolete pamTimeout reference remains after patch")
+        '        function onSucceeded() {\n'
+        '            if (authenticator.hadPrompt) {\n'
+        '                console.log(\'login succeeded\');\n'
+        '                root.waitingForAuth = false;\n'
+        '                root.unlockSucceeded();\n'
+        '                Qt.quit();\n'
+        '            }\n'
+        '        }\n',
+        '        function onSucceeded() {\n'
+        '            root.responsePending = false;\n'
+        '            root.promptReady = false;\n'
+        '            if (authenticator.hadPrompt) {\n'
+        '                console.log(\'login succeeded\');\n'
+        '                root.waitingForAuth = false;\n'
+        '                root.unlockSucceeded();\n'
+        '                Qt.quit();\n'
+        '            }\n'
+        '        }\n',
+        "success state reset")
+    source = replace_once(
+        source,
+        '            console.log(\'login failed\');\n'
+        '            graceLockTimer.restart();\n'
+        '            root.pinLabel = root.wrongPinLabel;\n'
+        '            root.unlockFailed();\n',
+        '            console.log(\'login failed\');\n'
+        '            root.responsePending = false;\n'
+        '            root.promptReady = false;\n'
+        '            root.waitingForAuth = false;\n'
+        '            root.resetPassword();\n'
+        '            root.pinLabel = root.wrongPinLabel;\n'
+        '            root.unlockFailed();\n'
+        '            // Let the authenticator finish its failure handling before retrying.\n'
+        '            Qt.callLater(root.retryAuthentication);\n',
+        "failure reset and retry")
+    source = replace_once(
+        source,
+        '        function onPromptChanged() {\n'
+        '            console.log(\'prompt: \' + authenticator.prompt);\n'
+        '        }\n',
+        '        function onPromptChanged() {\n'
+        '            root.handlePrompt(authenticator.prompt);\n'
+        '        }\n',
+        "normal PAM prompt handling")
+    source = replace_once(
+        source,
+        '        function onPromptForSecretChanged() {\n'
+        '            console.log(\'prompt secret: \' + authenticator.promptForSecret);\n'
+        '        }\n',
+        '        function onPromptForSecretChanged() {\n'
+        '            root.handlePrompt(authenticator.promptForSecret);\n'
+        '        }\n',
+        "secret PAM prompt handling")
     return source
 
-
-def patch_main_block(source: str) -> str:
-    if "tuxphoneRejectedDots" in source:
+def patch_password_bar(source: str) -> str:
+    marker = "tuxphonePAMReadOnlyWhileAuthenticating"
+    if marker in source:
         return source
-    source = replace_once(
+    return replace_once(
         source,
-        "    property bool lockScreenUiVisible: false\n",
-        "    property bool lockScreenUiVisible: false\n"
-        "    // Store only the number of rejected characters, never the credential itself.\n"
-        "    property int lastAttemptLength: 0\n"
-        "    property int rejectedDots: 0\n"
-        "    function showRejectedDots() {\n"
-        "        rejectedDots = lastAttemptLength;\n"
-        "        rejectedDotsTimer.restart();\n"
-        "    }\n",
-        "main block rejected-dot state",
-    )
-    source = replace_once(
-        source,
-        "    function startLogin() {\n"
-        "        const password = passwordBox.text\n",
-        "    function startLogin() {\n"
-        "        const password = passwordBox.text\n"
-        "        // Do not turn empty Enter presses into PAM authentication attempts.\n"
-        "        if (!password || password.length === 0) return;\n"
-        "        lastAttemptLength = password.length;\n"
-        "        rejectedDots = 0;\n"
-        "        passwordBox.text = \"\";\n",
-        "main block single-submit and immediate clear",
-    )
-    source = replace_once(
-        source,
-        '            placeholderText: i18ndc("plasma_shell_org.kde.plasma.desktop", "@info:placeholder in text field", "Password")\n',
-        '            placeholderText: sessionManager.rejectedDots > 0 ? "" : i18ndc("plasma_shell_org.kde.plasma.desktop", "@info:placeholder in text field", "Password")\n'
-        "            onTextEdited: sessionManager.rejectedDots = 0\n",
-        "main block password placeholder",
-    )
-    source = replace_once(
-        source,
-        "        Binding {\n            target: PasswordSync\n",
-        "        // Visual feedback uses only a character count; the password field is already empty.\n"
-        "        Text {\n"
-        "            objectName: \"tuxphoneRejectedDots\"\n"
-        "            anchors.centerIn: passwordBox\n"
-        "            z: 2\n"
-        "            visible: sessionManager.rejectedDots > 0\n"
-        "            text: \"•\".repeat(sessionManager.rejectedDots)\n"
-        "            color: Kirigami.Theme.negativeTextColor\n"
-        "            font.pointSize: passwordBox.font.pointSize\n"
-        "            Accessible.ignored: true\n"
-        "        }\n"
-        "        Timer {\n"
-        "            id: rejectedDotsTimer\n"
-        "            interval: 900\n"
-        "            onTriggered: sessionManager.rejectedDots = 0\n"
-        "        }\n\n"
-        "        Binding {\n            target: PasswordSync\n",
-        "main block rejected-dot overlay",
-    )
-    return source
+        '        inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData\n',
+        '        inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData\n'
+        '        // tuxphonePAMReadOnlyWhileAuthenticating: block virtual-keyboard edits during PAM.\n'
+        '        readOnly: root.lockScreenState.waitingForAuth\n',
+        "disable virtual keyboard edits during authentication")
 
-
-def apply(root: Path) -> tuple[Path, Path]:
+def locate(root: Path):
     candidates = []
-    for path in root.rglob("LockScreenUi.qml"):
-        sibling = path.with_name("MainBlock.qml")
-        if sibling.is_file():
-            candidates.append((path, sibling))
+    for state in root.rglob("LockScreenState.qml"):
+        if state.parent.name == "lockscreen" and (state.parent / "PasswordBar.qml").is_file():
+            candidates.append((state, state.parent / "PasswordBar.qml"))
     if len(candidates) != 1:
-        raise RuntimeError(
-            f"expected one Plasma lockscreen QML pair below {root}, found {len(candidates)}"
-        )
-    lock_path, main_path = candidates[0]
-    lock_source = lock_path.read_text()
-    main_source = main_path.read_text()
-    new_lock = patch_lockscreen(lock_source)
-    new_main = patch_main_block(main_source)
-    # Write only after both source files have passed all structural checks.
-    lock_path.write_text(new_lock)
-    main_path.write_text(new_main)
-    return lock_path, main_path
+        raise RuntimeError(f"expected one Plasma Mobile lockscreen QML pair below {root}, found {len(candidates)}")
+    return candidates[0]
 
+def apply(root: Path):
+    state_path, bar_path = locate(root)
+    state = patch_state(state_path.read_text())
+    bar = patch_password_bar(bar_path.read_text())
+    state_path.write_text(state)
+    bar_path.write_text(bar)
+    print(f"Patched {state_path} and {bar_path}")
 
-def self_test() -> None:
-    lock = """    property string pendingPassword
+def self_test():
+    state = """    // whether waiting for authentication after trying password
+    property bool waitingForAuth: false
+    Component.onCompleted: authenticator.startAuthenticating();
+    function tryPassword() {
+        // ensure it's in authenticating state (it might get unset after suspend)
+        authenticator.startAuthenticating();
 
-    SessionManagement {
+        // prevent typing lock when password is empty
+        if (root.password !== '') {
+            root.waitingForAuth = true;
+        }
+        console.log('attempt password');
+        authenticator.respond(root.password);
     }
-        function onFailed(kind) {
-            root.clearPassword();
+    function resetPassword() {
+        password = "";
+        root.reset();
+    }
+    property var graceLockTimer: Timer {
+        interval: 3000
+        onTriggered: {
+            root.waitingForAuth = false;
+            root.password = "";
             authenticator.startAuthenticating();
         }
-        function onSucceeded() {
-        }
-        function onAboutToSuspend() {
-            root.clearPassword();
-        }
-                onPasswordResult: password => {
-                    if (authenticator.pamTimeout) {
-                        lockScreenUi.pendingPassword = password
-                        mainBlock.enabled = false
-                    } else {
-                        authenticator.respond(password)
-                    }
-                }
-"""
-    main = """    property bool lockScreenUiVisible: false
-    function startLogin() {
-        const password = passwordBox.text
-
-        loginButton.forceActiveFocus();
-        passwordBox.showPassword = false;
-        passwordResult(password);
     }
-            placeholderText: i18ndc("plasma_shell_org.kde.plasma.desktop", "@info:placeholder in text field", "Password")
-        Binding {
-            target: PasswordSync
+        function onSucceeded() {
+            if (authenticator.hadPrompt) {
+                console.log('login succeeded');
+                root.waitingForAuth = false;
+                root.unlockSucceeded();
+                Qt.quit();
+            }
+        }
+            console.log('login failed');
+            graceLockTimer.restart();
+            root.pinLabel = root.wrongPinLabel;
+            root.unlockFailed();
+        function onPromptChanged() {
+            console.log('prompt: ' + authenticator.prompt);
+        }
+        function onPromptForSecretChanged() {
+            console.log('prompt secret: ' + authenticator.promptForSecret);
+        }
 """
-    patched_lock = patch_lockscreen(lock)
-    patched_main = patch_main_block(main)
-    assert "authenticator.pamTimeout" not in patched_lock
-    assert "pendingPasswordReady" in patched_lock
-    assert "Qt.callLater" in patched_lock
-    assert "password.length === 0" in patched_lock
-    assert "passwordBox.text = \"\"" in patched_main
-    assert "tuxphoneRejectedDots" in patched_main
-    assert patch_lockscreen(patched_lock) == patched_lock
-    assert patch_main_block(patched_main) == patched_main
+    bar = """        inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData
+"""
+    fixed = patch_state(state)
+    fixed_bar = patch_password_bar(bar)
+    assert "promptReady" in fixed and "responsePending" in fixed
+    assert "graceLockTimer" not in fixed
+    assert "authenticator.respond(root.password)" not in fixed
+    assert "root.handlePrompt(authenticator.promptForSecret)" in fixed
+    assert "readOnly: root.lockScreenState.waitingForAuth" in fixed_bar
+    assert patch_state(fixed) == fixed
+    assert patch_password_bar(fixed_bar) == fixed_bar
 
-
-def main() -> None:
+def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path)
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
     if args.self_test:
         self_test()
-        print("Tuxphone lockscreen patch self-test passed")
+        print("Tuxphone Plasma Mobile PAM regression self-test passed")
     if args.root:
-        lock, main_block = apply(args.root)
-        print(f"Patched {lock} and {main_block}")
+        apply(args.root)
     if not args.self_test and not args.root:
         parser.error("specify --self-test and/or --root")
-
 
 if __name__ == "__main__":
     try:
         main()
     except Exception as exc:
-        print(f"Tuxphone lockscreen patch failed: {exc}", file=sys.stderr)
+        print(f"Tuxphone Plasma Mobile PAM patch failed: {exc}", file=sys.stderr)
         raise SystemExit(1)

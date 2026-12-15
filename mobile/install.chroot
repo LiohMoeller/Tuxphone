@@ -12,7 +12,7 @@ grep -q 'pam_systemd_home.so' /etc/pam.d/common-auth
 test -s /usr/lib/tuxphone/Welcome.qml
 test -s /usr/lib/tuxphone/patch_lockscreen.py
 python3 -I /usr/lib/tuxphone/patch_lockscreen.py --self-test
-python3 -I /usr/lib/tuxphone/patch_lockscreen.py --root /usr/share/plasma
+python3 -I /usr/lib/tuxphone/patch_lockscreen.py --root /usr/share/plasma/shells/org.kde.plasma.mobileshell/contents/lockscreen
 test -s /usr/lib/tuxphone/transition-spinner.svg
 test -s /usr/lib/tuxphone/lockscreen.png
 test -s /usr/share/polkit-1/rules.d/10-tuxphone-timezone.rules
