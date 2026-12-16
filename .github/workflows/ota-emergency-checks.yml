@@ -1,0 +1,20 @@
+name: OTA emergency checks
+on:
+  push:
+    paths:
+      - '.github/workflows/ota-emergency-checks.yml'
+      - 'tests/ota-emergency.sh'
+      - 'ota/emergency-stop.sh'
+      - 'ota/publish-plasma.sh'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  signed-fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: bash tests/ota-emergency.sh
