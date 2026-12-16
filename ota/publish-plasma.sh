@@ -21,14 +21,33 @@ if gh release view "$tag" -R "$repo" >/dev/null; then
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   gh release download "$tag" -R "$repo" -D "$tmp" -p public.gpg -p SHA256SUMS -p SHA256SUMS.gpg
+  # Recover only the withdrawn SDM845 baseline, privately. The original
+  # detached signature must authenticate the reconstructed bytes below.
+  if [[ ! -e "$tmp/SHA256SUMS" ]]; then
+    [[ $soc == sdm845 && $stem == Tuxphone_20261216073827 ]]
+    gh api "repos/$repo/releases/tags/$tag" > "$tmp/release.json"
+    jq -e 'all(.assets[]; .name != "SHA256SUMS")' "$tmp/release.json" >/dev/null
+    for file in Tuxphone_20261215123516.{usr.raw,usr-verity.raw,usr-verity-sig.raw,efi}.xz; do
+      digest=$(jq -er --arg f "$file" '.assets[] | select(.name == $f) | .digest' "$tmp/release.json")
+      [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+      printf '%s  %s\n' "${digest#sha256:}" "$file" >> "$tmp/SHA256SUMS"
+    done
+  fi
   cmp public.gpg "$tmp/public.gpg"
   gpgv --keyring "$PWD/public.gpg" "$tmp/SHA256SUMS.gpg" "$tmp/SHA256SUMS"
   version() { sed -nE 's/.*Tuxphone_([0-9]{14})\.usr\.raw\.xz$/\1/p' "$1"; }
   previous=$(version "$tmp/SHA256SUMS")
   next=$(version SHA256SUMS)
-  [[ $previous =~ ^[0-9]{14}$ && $next =~ ^[0-9]{14}$ && $next > $previous ]]
-  gh release upload "$tag" -R "$repo" "${assets[@]}"
-  gh release upload "$tag" -R "$repo" --clobber SHA256SUMS SHA256SUMS.gpg
+  [[ $previous =~ ^[0-9]{14}$ && $next =~ ^[0-9]{14}$ ]]
+  if [[ $next == "$previous" ]]; then
+    # Read-only retry after partial matrix success.
+    cmp SHA256SUMS "$tmp/SHA256SUMS"
+    cmp SHA256SUMS.gpg "$tmp/SHA256SUMS.gpg"
+  else
+    [[ $next > $previous ]]
+    gh release upload "$tag" -R "$repo" "${assets[@]}"
+    gh release upload "$tag" -R "$repo" --clobber SHA256SUMS SHA256SUMS.gpg
+  fi
 else
   gh release create "$tag" -R "$repo" --target "$GITHUB_SHA" --prerelease \
     --title "Tuxphone Plasma Mobile · $soc OTA test" \
