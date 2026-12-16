@@ -188,7 +188,7 @@ def enter_setup(path, pin=None):
     with qmp_connection(path) as stream:
         def capture(name):
             time.sleep(0.8)
-            folder = Path.cwd().parent / "greeter-screens"
+            folder = Path(os.environ.get("RUNNER_TEMP", tempfile.gettempdir())) / "greeter-screens"
             folder.mkdir(exist_ok=True)
             call(stream, "screendump", filename=str(folder / (name + ".png")), format="png")
 
