@@ -827,7 +827,8 @@ PY
                     }
                     done_ok() {
                         test -O "$marker" && test -f "$marker" &&
-                        test "$(systemctl --user show "$unit" -p ActiveState --value)" = inactive
+                        test "$(systemctl --user show "$unit" -p ActiveState --value)" = inactive &&
+                        test "$(systemctl --user show "$unit" -p ExecMainStatus --value)" = 0
                     }
                     registered_offline() {
                         test -O "$marker" && test -f "$marker" && present || return 1
@@ -863,8 +864,8 @@ PY
                 return
 
             if phase == "relogin":
-                # After the first online login, the initial catalog fetch may
-                # complete successfully. Do not require the offline retry state.
+                # The previous phase deliberately disabled the remote.
+                # A disabled remote must finish without scheduling a retry.
                 require("done_ok && present", "Missing initialized user Flathub after relogin", 90)
             else:
                 require("registered_offline", "Missing offline user Flathub or marker: " + phase, 90)
@@ -891,6 +892,7 @@ PY
                 """, "Discover Flatpak plugin unavailable")
                 # Keep the existing remote disabled and compare its configuration.
                 require(r"""
+                    systemctl --user stop "$unit"
                     flatpak remote-modify --user --disable flathub
                     remote_snapshot > "$HOME/config.stable"
                     rm "$marker"
@@ -913,6 +915,7 @@ PY
             # Simulate an old profile without a marker. Force a real failure
             # before registration by blocking the state directory temporarily.
             require(r"""
+                systemctl --user stop "$unit"
                 rm "$marker"
                 dir=$(dirname "$marker")
                 mv "$dir" "$dir.saved"
