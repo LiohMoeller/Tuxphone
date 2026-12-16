@@ -704,7 +704,477 @@ def check_owner(path, pin):
                 """),
                 ("SSH session sleep inhibitors", r"""
                     set -eu
-                    grep -qx 'usepam yes' /run/ssh-policy
+                    grep -Eiq '^[[:space:]]*usepam[[:space:]]+yes[[:space:]]*
+                    dir=$(mktemp -d /run/ssh-test.XXXXXX)
+                    cleanup() {
+                        if test -n "${server:-}"; then kill "$server" || :; fi
+                        rm -rf "$dir"
+                    }
+                    trap cleanup EXIT
+                    chmod 755 "$dir"
+                    ssh-keygen -q -t ed25519 -N '' -f "$dir/id"
+                    chmod 644 "$dir/id.pub"
+                    awk '{print "[127.0.0.1]:2222", $1, $2}' /etc/ssh/ssh_host_ed25519_key.pub >"$dir/hosts"
+                    /usr/sbin/sshd -D -e -p 2222 -o ListenAddress=127.0.0.1 \
+                        -o PidFile="$dir/pid" -o AuthorizedKeysFile="$dir/id.pub" &
+                    server=$!
+                    count() {
+                        for attempt in $(seq 1 75); do
+                            locks=$(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager ListInhibitors)
+                            if test "$(echo "$locks" | grep -o '"Tuxphone-SSH" "block"' | wc -l)" -eq "$1"; then return 0; fi
+                            sleep .1
+                        done
+                        return 1
+                    }
+                    for i in $(seq 1 40); do test ! -e "$dir/pid" || break; sleep .1; done
+                    kill -0 "$server"
+                    count 0
+                    connect() {
+                        ssh -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -i "$dir/id" \
+                            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/hosts" \
+                            -p 2222 tuxcheck@127.0.0.1 "$1" &
+                        client=$!
+                    }
+                    touch "$dir/hold"
+                    connect "while test -e $dir/hold; do sleep .2; done"
+                    first=$client
+                    count 1
+                    connect 'sleep 5'
+                    count 2
+                    rm "$dir/hold"
+                    wait "$first"
+                    count 1
+                    kill -KILL "$client"
+                    wait "$client" || :
+                    count 0
+                """),
+                ("SSH root login policy", "grep -Eiq '^[[:space:]]*permitrootlogin[[:space:]]+no([[:space:]]|$)' /run/ssh-policy"),
+                ("SSH password policy", "grep -Eiq '^[[:space:]]*passwordauthentication[[:space:]]+no([[:space:]]|$)' /run/ssh-policy"),
+                ("SSH public-key policy", "grep -Eiq '^[[:space:]]*authenticationmethods[[:space:]]+publickey([[:space:]]|$)' /run/ssh-policy"),
+                ("SSH persistent Ed25519 public host key", "test -s /etc/ssh/ssh_host_ed25519_key.pub"),
+            )
+            failed = []
+            for name, script in checks:
+                ok = guest_check(agent, script, timeout=180 if name == "SSH session sleep inhibitors" else 30)
+                print(f"{name}: {'PASS' if ok else 'FAIL'}", flush=True)
+                if not ok:
+                    failed.append(name)
+            if failed:
+                report(agent, r"""
+                    set +e
+                    echo '--- sshd_config ---'
+                    cat /etc/ssh/sshd_config
+                    echo '--- sshd_config.d ---'
+                    ls -la /etc/ssh/sshd_config.d
+                    for file in /etc/ssh/sshd_config.d/*.conf; do
+                        test -f "$file" && { echo "--- $file ---"; cat "$file"; }
+                    done
+                    echo '--- effective sshd policy (root context) ---'
+                    wc -c /run/ssh-policy
+                    cat /run/ssh-policy
+                    echo '--- explicit sshd evaluation ---'
+                    /usr/sbin/sshd -T -f /etc/ssh/sshd_config -C user=root,host=localhost,addr=127.0.0.1 2>&1
+                    echo '--- sshd config validation ---'
+                    /usr/sbin/sshd -t 2>&1
+                    echo '--- host keys ---'
+                    ls -l /etc/ssh/ssh_host_*_key.pub
+                    systemctl cat ssh.service
+                """)
+                raise SystemExit("SSH checks failed: " + ", ".join(failed))
+
+
+OWNER_SCHEME = r'''
+set -eu
+pid=$(pgrep -u tuxcheck -x plasmashell | head -1)
+test -n "$pid"
+dirs=$(tr '\000' '\n' <"/proc/$pid/environ" | sed -n 's/^XDG_CONFIG_DIRS=//p')
+setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups env HOME=/home/tuxcheck XDG_CONFIG_HOME=/home/tuxcheck/.config XDG_CONFIG_DIRS="$dirs" XDG_RUNTIME_DIR=/run/user/$(id -u tuxcheck) kreadconfig6 --file kdeglobals --group General --key ColorScheme
+'''
+
+
+def check_flathub(path, phase):
+    # start.sh --test uses -nic none. Run through the actual owner manager
+    # so HOME, the session bus and XDG directories match Plasma's.
+    import shlex
+
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(45)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            def owner(script):
+                return guest_check(agent, "systemd-run --quiet --wait --pipe --user --expand-environment=no "
+                                   "--machine=tuxcheck@.host /bin/sh -ec " +
+                                   shlex.quote(r"""
+                    test "$(id -un)" = tuxcheck
+                    test "$HOME" = /home/tuxcheck
+                    marker="${XDG_STATE_HOME:-$HOME/.local/state}/tuxphone/flathub-initialized"
+                    unit=tuxphone-flathub.service
+                    present() {
+                        names=$(flatpak remotes --user --show-disabled --columns=name) || return 1
+                        test "$(printf '%s\n' "$names" | grep -cx flathub)" = 1
+                    }
+                    remote_snapshot() {
+                        python3 - "$HOME/.local/share/flatpak/repo/config" <<'PY'
+import configparser
+import json
+import sys
+config = configparser.ConfigParser(interpolation=None)
+config.read(sys.argv[1])
+remote = config['remote "flathub"']
+assert remote.get("xa.disable", "").lower() == "true", "Flathub must remain disabled"
+print(json.dumps(dict(remote), sort_keys=True))
+PY
+                    }
+                    done_ok() {
+                        test -O "$marker" && test -f "$marker" &&
+                        test "$(systemctl --user show "$unit" -p ActiveState --value)" = inactive
+                    }
+                """ + script), timeout=240 if "plasma-discover" in script else 90)
+
+            def require(script, label, duration=0):
+                try:
+                    wait_for(lambda: owner(script), label, duration or 1)
+                except SystemExit:
+                    report(agent, "tail -40 /home/tuxcheck/discover-test.log; journalctl -b --no-pager -n 50 _SYSTEMD_USER_UNIT=tuxphone-flathub.service; ls -l /home/tuxcheck/.local/state/tuxphone; systemctl --user --machine=tuxcheck@.host status tuxphone-flathub.service")
+                    raise
+
+            if not guest_check(agent, r"""
+                set -e
+                names=$(flatpak remotes --system --show-disabled --columns=name)
+                ! echo "$names" | grep -qx flathub
+            """):
+                raise SystemExit("Unexpected system Flathub remote or unreadable installation")
+
+            if phase == "removed":
+                require(r"""
+                    done_ok
+                    names=$(flatpak remotes --user --show-disabled --columns=name)
+                    ! echo "$names" | grep -qx flathub
+                """, "Removed source returned after OTA")
+                # Exercise migration of an uninitialised profile on the updated /usr.
+                require('rm "$marker" && systemctl --user start "$unit"', "Cannot simulate old profile")
+                require("done_ok && present", "OTA profile migration failed", 90)
+                return
+
+            require("done_ok && present", "Missing offline user Flathub or marker: " + phase, 90)
+            if phase == "login":
+                require(r"""
+                    test -s "$HOME/.local/share/flatpak/repo/flathub.trustedkeys.gpg"
+                    grep -qx 'gpg-verify=true' "$HOME/.local/share/flatpak/repo/config"
+                """, "Missing Flathub signing key or GPG verification")
+                print("Confirmed offline user Flathub and trusted key", flush=True)
+                require(r"""
+                    plasma-discover >"$HOME/discover-test.log" 2>&1 &
+                    app=$!
+                    trap 'kill "$app" 2>/dev/null || true' EXIT
+                    for attempt in $(seq 1 90); do
+                        kill -0 "$app"
+                        if grep -q '/discover/flatpak-backend.so' "/proc/$app/maps"; then
+                            sleep 3
+                            grep -q '/discover/flatpak-backend.so' "/proc/$app/maps"
+                            exit 0
+                        fi
+                        sleep 2
+                    done
+                    exit 1
+                """, "Discover Flatpak plugin unavailable")
+                # Keep the existing remote disabled and compare its configuration.
+                require(r"""
+                    flatpak remote-modify --user --disable flathub
+                    remote_snapshot > "$HOME/config.stable"
+                    rm "$marker"
+                    systemctl --user start "$unit"
+                """, "Cannot prepare existing remote test")
+                require('done_ok && snapshot=$(remote_snapshot) && test "$snapshot" = "$(cat "$HOME/config.stable")"', "Existing source changed", 60)
+                return
+
+            require(r"""
+                snapshot=$(remote_snapshot)
+                test "$snapshot" = "$(cat "$HOME/config.stable")"
+                flatpak remote-delete --user flathub
+                systemctl --user start "$unit"
+            """, "Login changed existing Flathub")
+            require('done_ok && ! present', "Deleted source was restored", 30)
+            if os.environ.get("TUXPHONE_OTA_DISK"):
+                # Carry an intentional deletion across the actual reboot.
+                return
+
+            # Simulate an old profile without a marker. Force a real failure
+            # before registration by blocking the state directory temporarily.
+            require(r"""
+                rm "$marker"
+                dir=$(dirname "$marker")
+                mv "$dir" "$dir.saved"
+                touch "$dir"
+                systemctl --user start "$unit"
+            """, "Cannot inject a temporary state error")
+            require(r"""
+                test "$(systemctl --user show "$unit" -p SubState --value)" = auto-restart &&
+                test ! -e "$marker" && ! present
+            """, "Failure did not schedule a retry", 20)
+            require(r"""
+                dir=$(dirname "$marker")
+                rm "$dir"
+                mv "$dir.saved" "$dir"
+            """, "Cannot restore state directory")
+            require("done_ok && present", "Automatic retry failed", 90)
+
+
+def change_language(path, pin):
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(45)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            if not guest_check(agent, """
+                set -eu
+                grep -qx de_CH /var/lib/tuxphone/locale
+                test "$(stat -c %u:%a /var/lib/tuxphone/locale)" = 0:644
+                systemd-run --quiet --wait --pipe --user --machine=tuxcheck@.host \
+                    kwriteconfig6 --notify --file plasma-localerc --group Translations --key LANGUAGE fr_CH
+            """):
+                raise SystemExit("Cannot change Plasma language")
+            wait_for(lambda: guest_check(agent, "grep -qx fr_CH /var/lib/tuxphone/locale"),
+                     "Plasma language did not reach greeter")
+            if not guest_check(agent, """
+                sid=$(loginctl show-seat seat0 -p ActiveSession --value)
+                test "$(loginctl show-session "$sid" -p Name --value)" = tuxcheck &&
+                    loginctl terminate-session "$sid"
+            """):
+                raise SystemExit("Cannot log out of Plasma")
+    wait_for(lambda: ready(path), "No greeter after logout", duration=300)
+    enter_setup(path, pin)
+    check_plasma(path)
+    verify_language(path)
+
+
+def verify_language(path):
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(45)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            if not guest_check(agent, r"""
+                set -eu
+                pid=$(pgrep -u tuxcheck -x plasmashell | head -1)
+                tr '\000' '\n' <"/proc/$pid/environ" | grep -qx 'LANGUAGE=fr_CH'
+                tr '\000' '\n' <"/proc/$pid/environ" | grep -qx 'LC_MESSAGES=fr_CH.UTF-8'
+                grep -qx LANGUAGE=fr_CH /home/tuxcheck/.config/plasma-localerc
+            """):
+                raise SystemExit("Changed translation language lost after login")
+
+
+def ota_update(path, pin, vm):
+    old_version = Path("version.txt").read_text().strip()
+    new_version = Path("ota-version.txt").read_text().strip()
+    assert old_version.isdecimal() and new_version.isdecimal() and new_version > old_version
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(40)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            stage = r'''
+                exec >/dev/ttyAMA0 2>&1
+                set -eux
+                . /usr/lib/os-release
+                test "$VERSION_ID" = "$1"
+                setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups sh -ec '
+                    printf "%s\n" "$1" >/home/tuxcheck/ota-test-marker
+                ' marker "$1"
+                sha256sum /etc/ssh/ssh_host_ed25519_key.pub >/var/lib/tuxphone/hostkey.sha256
+                flatpak --version
+                plasma_pid=$(pgrep -u tuxcheck -x plasmashell | head -1)
+                test -n "$plasma_pid"
+                plasma_env="/proc/$plasma_pid/environ"
+                session_env() {
+                    tr '\000' '\n' <"$plasma_env" | sed -n "s/^$1=//p" | head -1
+                }
+                runtime=$(session_env XDG_RUNTIME_DIR)
+                wayland=$(session_env WAYLAND_DISPLAY)
+                bus=$(session_env DBUS_SESSION_BUS_ADDRESS)
+                test -n "$runtime" && test -n "$wayland" && test -n "$bus"
+                setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups env \
+                    HOME=/home/tuxcheck XDG_CONFIG_HOME=/home/tuxcheck/.config \
+                    XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$wayland" \
+                    DBUS_SESSION_BUS_ADDRESS="$bus" QT_QPA_PLATFORM=wayland \
+                    plasma-apply-colorscheme BreezeLight
+                for i in $(seq 1 30); do
+                    if grep -qx BreezeLight /var/lib/tuxphone/palette; then break; fi
+                    sleep 1
+                done
+                grep -qx BreezeLight /var/lib/tuxphone/palette
+                test "$(''' + OWNER_SCHEME + r''')" = BreezeLight
+                mkdir -p /run/tuxphone-feed /etc/sysupdate.d
+                mount -o ro /dev/vdb /run/tuxphone-feed
+                for config in /usr/lib/sysupdate.d/*.transfer; do
+                    sed 's|^Path=https://tuxphone-test.invalid/feed/|Path=http://127.0.0.1:8080/|' "$config" \
+                        >"/etc/sysupdate.d/${config##*/}"
+                done
+                systemd-run --unit=tuxphone-test-feed --service-type=exec \
+                    /usr/bin/python3 -m http.server --bind 127.0.0.1 --directory /run/tuxphone-feed 8080
+                /usr/bin/python3 -c 'import time, urllib.request
+for i in range(30):
+    try:
+        urllib.request.urlopen("http://127.0.0.1:8080/SHA256SUMS", timeout=1).close()
+        break
+    except OSError:
+        time.sleep(1)
+else:
+    raise SystemExit("Local OTA feed did not start")'
+                owner() {
+                    systemd-run --quiet --wait --pipe --user --machine=tuxcheck@.host "$@"
+                }
+                candidate=$(owner /usr/bin/updatectl check)
+                printf '%s\n' "$candidate"
+                printf '%s\n' "$candidate" | grep -F -- "$2"
+                owner /usr/bin/updatectl update
+                bootctl list --no-pager
+            '''
+            print(f"Installing signed OTA {old_version} -> {new_version}.", flush=True)
+            pid = call(agent, "guest-exec", path="/bin/sh", arg=["-c", stage, "ota", old_version, new_version])["pid"]
+
+            def installed():
+                result = call(agent, "guest-exec-status", pid=pid)
+                if not result["exited"]:
+                    return False
+                if result.get("exitcode") != 0:
+                    raise SystemExit("Failed to stage a signed OTA update")
+                return True
+
+            try:
+                # TCG can transfer and verify the full /usr image at about 1 MiB/s.
+                wait_for(installed, "Timed out installing the signed OTA update", duration=3600)
+            except SystemExit:
+                report(agent, """
+                    journalctl -u tuxphone-test-feed -u systemd-sysupdated --no-pager -n 60
+                    lsblk -o NAME,PARTLABEL,TYPE,SIZE,MOUNTPOINTS
+                    ps -eo pid,ppid,state,wchan:24,etime,args | grep -E 'sysupdate|systemd-pull|http.server'
+                """)
+                raise
+            call(agent, "guest-exec", path="/usr/bin/systemctl", arg=["reboot", "--no-block"])
+
+    # Start polling immediately; booted_update already tolerates the reboot gap
+    # and waits for both the guest agent and the updated system version.
+    def booted_update():
+        if vm.poll() is not None:
+            raise SystemExit("QEMU exited while rebooting into the OTA update")
+        try:
+            with socket.socket(socket.AF_UNIX) as sock:
+                sock.settimeout(12)
+                sock.connect(path)
+                with sock.makefile("rwb") as agent:
+                    version_ok = guest_check(
+                        agent, f'. /usr/lib/os-release; test "$VERSION_ID" = {new_version}')
+            return version_ok and ready(path)
+        except (OSError, ValueError):
+            return False
+
+    wait_for(booted_update, "Did not boot the updated system version", duration=600)
+    time.sleep(15)
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(40)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            if not guest_check(agent, 'grep -qx ColorScheme=BreezeLight /run/user/$(id -u _greetd)/tuxphone-greeter/kdeglobals'):
+                raise SystemExit("Greeter lost Light Mode on OTA")
+    enter_setup(path, pin)
+    check_plasma(path)
+    verify_language(path)
+    check_flathub(path, "removed")
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(40)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            checks = (
+                ("encrypted-home test marker", f'test "$(cat /home/tuxcheck/ota-test-marker)" = {old_version}'),
+                ("persistent SSH host-key integrity", "sha256sum -c /var/lib/tuxphone/hostkey.sha256"),
+                ("persisted user color scheme", 'test "$(' + OWNER_SCHEME + ')" = BreezeLight'),
+                ("persisted terminal color scheme", "grep -qx colorScheme=BreezeModified /home/tuxcheck/.config/qmlkonsolerc"),
+                ("sudoers syntax", "visudo -c"),
+                ("previous boot entry", f"bootctl list --no-pager | grep -Fq Tuxphone_{old_version}"),
+                ("updated /usr mount", "findmnt --nofsroot -n -M /usr -o SOURCE"),
+            )
+            failed = []
+            for label, command in checks:
+                passed = guest_check(agent, command)
+                print(f"OTA post-update check — {label}: {'PASS' if passed else 'FAIL'}", flush=True)
+                if not passed:
+                    failed.append(label)
+            if failed:
+                report(agent, """
+                    echo '--- home mount and marker ---'
+                    findmnt -M /home
+                    ls -l /home/tuxcheck/ota-test-marker
+                    echo '--- boot entries ---'
+                    bootctl list --no-pager
+                    echo '--- usr mount ---'
+                    findmnt --nofsroot -n -M /usr -o SOURCE,FSTYPE,OPTIONS
+                    echo '--- persisted settings ---'
+                    echo '--- KDE effective color scheme ---'
+                    """ + OWNER_SCHEME + """
+                    echo '--- raw KDE config ---'
+                    grep -HnE 'ColorScheme|colorScheme' /home/tuxcheck/.config/kdeglobals /home/tuxcheck/.config/qmlkonsolerc || true
+                    echo '--- mirrored pre-login palette ---'
+                    cat /var/lib/tuxphone/palette
+                    echo '--- encrypted volume state ---'
+                    lsblk -o NAME,TYPE,FSTYPE,PARTLABEL,MOUNTPOINTS
+                """)
+                raise SystemExit("OTA post-update checks failed: " + ", ".join(failed))
+    print(f"Verified signed OTA {old_version} -> {new_version}, existing PIN login and home data.", flush=True)
+
+
+def main():
+    with tempfile.TemporaryDirectory() as d:
+        path = str(Path(d) / "guest.sock")
+        vm = subprocess.Popen(["bash", "start.sh", "--test"],
+                              env=dict(os.environ, QGA_SOCKET=path))
+        try:
+            deadline = time.monotonic() + 510
+            diagnose_at = time.monotonic() + 180
+            while time.monotonic() < deadline:
+                if vm.poll() is not None:
+                    raise SystemExit(f"QEMU exited before login, status {vm.returncode}")
+                try:
+                    diagnose = time.monotonic() > diagnose_at
+                    if ready(path, diagnose):
+                        print("Tuxphone QEMU: writable /home, DRM, greetd and Qt greeter frame confirmed.")
+                        break
+                    if diagnose:
+                        diagnose_at = time.monotonic() + 120
+                except (OSError, ValueError):
+                    # The channel exists before the agent is started in the guest.
+                    pass
+                time.sleep(5)
+            else:
+                raise SystemExit("No confirmed graphical login within 510 seconds")
+            time.sleep(30)
+            test = (Path(__file__).resolve().parents[1] / 'tests/greeter.py').read_text()
+            with socket.socket(socket.AF_UNIX) as sock:
+                sock.settimeout(100)
+                sock.connect(path)
+                with sock.makefile("rwb") as agent:
+                    command = "runuser -u _greetd -- python3 -I - <<'PY'\n" + test + "\nPY"
+                    if not guest_check(agent, command, timeout=90):
+                        raise SystemExit("Offscreen greeter test failed")
+            pin = enter_setup(path)
+            check_plasma(path)
+            check_wizard(path)
+            check_keyboard(path)
+            check_owner(path, pin)
+            check_flathub(path, "login")
+            change_language(path, pin)
+            check_flathub(path, "relogin")
+            if os.environ.get("TUXPHONE_OTA_DISK"):
+                ota_update(path, pin, vm)
+        finally:
+            vm.terminate()
+            try:
+                vm.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                vm.kill()
+                vm.wait()
+
+
+if __name__ == "__main__":
+    main()
+ /run/ssh-policy
                     dir=$(mktemp -d /run/ssh-test.XXXXXX)
                     cleanup() {
                         if test -n "${server:-}"; then kill "$server" || :; fi
