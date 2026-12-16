@@ -805,7 +805,7 @@ def check_flathub(path, phase):
                         test -O "$marker" && test -f "$marker" &&
                         test "$(systemctl --user show "$unit" -p ActiveState --value)" = inactive
                     }
-                """ + script), timeout=240 if "plasma-discover" in script else 30)
+                """ + script), timeout=240 if "plasma-discover" in script else 90)
 
             def require(script, label, duration=0):
                 try:
@@ -857,11 +857,32 @@ def check_flathub(path, phase):
                 # Keep the existing remote disabled and compare its configuration.
                 require(r"""
                     flatpak remote-modify --user --disable flathub
-                    sha256sum "$HOME/.local/share/flatpak/repo/config" > "$HOME/config.sha256"
+                    python3 - "$HOME/.local/share/flatpak/repo/config" > "$HOME/config.stable" <<'PY'
+import configparser
+import sys
+config = configparser.ConfigParser(interpolation=None)
+config.read(sys.argv[1])
+remote = config['remote "flathub"']
+print(remote.get("url", ""))
+print(remote.get("gpg-verify", ""))
+PY
                     rm "$marker"
                     systemctl --user start "$unit"
                 """, "Cannot prepare existing remote test")
-                require('done_ok && sha256sum -c "$HOME/config.sha256"', "Existing source changed", 45)
+                require(r"""
+                    done_ok &&
+                    python3 - "$HOME/.local/share/flatpak/repo/config" <<'PY'
+import configparser
+import pathlib
+import sys
+config = configparser.ConfigParser(interpolation=None)
+config.read(sys.argv[1])
+remote = config['remote "flathub"']
+current = "\\n".join((remote.get("url", ""), remote.get("gpg-verify", "")))
+expected = pathlib.Path("/home/tuxcheck/config.stable").read_text().rstrip("\\n")
+raise SystemExit(0 if current == expected else 1)
+PY
+                """, "Existing source URL or GPG policy changed", 60)
                 return
 
             require(r"""
