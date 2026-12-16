@@ -801,6 +801,18 @@ def check_flathub(path, phase):
                         names=$(flatpak remotes --user --show-disabled --columns=name) || return 1
                         test "$(printf '%s\n' "$names" | grep -cx flathub)" = 1
                     }
+                    remote_snapshot() {
+                        python3 - "$HOME/.local/share/flatpak/repo/config" <<'PY'
+import configparser
+import json
+import sys
+config = configparser.ConfigParser(interpolation=None)
+config.read(sys.argv[1])
+remote = config['remote "flathub"']
+assert remote.get("xa.disable", "").lower() == "true", "Flathub must remain disabled"
+print(json.dumps(dict(remote), sort_keys=True))
+PY
+                    }
                     done_ok() {
                         test -O "$marker" && test -f "$marker" &&
                         test "$(systemctl --user show "$unit" -p ActiveState --value)" = inactive
@@ -857,36 +869,16 @@ def check_flathub(path, phase):
                 # Keep the existing remote disabled and compare its configuration.
                 require(r"""
                     flatpak remote-modify --user --disable flathub
-                    python3 - "$HOME/.local/share/flatpak/repo/config" > "$HOME/config.stable" <<'PY'
-import configparser
-import sys
-config = configparser.ConfigParser(interpolation=None)
-config.read(sys.argv[1])
-remote = config['remote "flathub"']
-print(remote.get("url", ""))
-print(remote.get("gpg-verify", ""))
-PY
+                    remote_snapshot > "$HOME/config.stable"
                     rm "$marker"
                     systemctl --user start "$unit"
                 """, "Cannot prepare existing remote test")
-                require(r"""
-                    done_ok &&
-                    python3 - "$HOME/.local/share/flatpak/repo/config" <<'PY'
-import configparser
-import pathlib
-import sys
-config = configparser.ConfigParser(interpolation=None)
-config.read(sys.argv[1])
-remote = config['remote "flathub"']
-current = "\\n".join((remote.get("url", ""), remote.get("gpg-verify", "")))
-expected = pathlib.Path("/home/tuxcheck/config.stable").read_text().rstrip("\\n")
-raise SystemExit(0 if current == expected else 1)
-PY
-                """, "Existing source URL or GPG policy changed", 60)
+                require('done_ok && snapshot=$(remote_snapshot) && test "$snapshot" = "$(cat "$HOME/config.stable")"', "Existing source changed", 60)
                 return
 
             require(r"""
-                sha256sum -c "$HOME/config.sha256"
+                snapshot=$(remote_snapshot)
+                test "$snapshot" = "$(cat "$HOME/config.stable")"
                 flatpak remote-delete --user flathub
                 systemctl --user start "$unit"
             """, "Login changed existing Flathub")
