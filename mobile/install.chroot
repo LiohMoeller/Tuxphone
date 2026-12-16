@@ -256,6 +256,21 @@ ExecStartPre=/usr/bin/ssh-keygen -A
 ExecStartPre=/usr/sbin/sshd -t
 SSH
 mkdir -p /etc/xdg
+# Keep Plasma Mobile's native display timeout short on battery and on USB power.
+# These system defaults can be overridden in the user's Energy settings.
+cat >/etc/xdg/powerdevilrc <<'POWERDEVIL'
+[AC][Display]
+TurnOffDisplayWhenIdle=true
+TurnOffDisplayIdleTimeoutSec=60
+
+[Battery][Display]
+TurnOffDisplayWhenIdle=true
+TurnOffDisplayIdleTimeoutSec=60
+
+[LowBattery][Display]
+TurnOffDisplayWhenIdle=true
+TurnOffDisplayIdleTimeoutSec=60
+POWERDEVIL
 printf '[General]\ncolorScheme=BreezeModified\n' >/etc/xdg/qmlkonsolerc
 # QMLKonsole embeds the scheme name in its Qt resource table (UTF-16BE).
 python3 - <<'PYTHON'
