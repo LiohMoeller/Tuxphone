@@ -1,5 +1,5 @@
 [Unit]
-Description=Set up Flathub once for the logged-in Tuxphone user
+Description=Set up Flathub and download its initial catalog for the logged-in Tuxphone user
 PartOf=graphical-session.target
 ConditionUser=!@system
 ConditionUser=!_greetd
@@ -11,6 +11,8 @@ After=dbus.socket
 Type=simple
 ExecStart=/usr/bin/python3 -I /usr/lib/tuxphone/flathub.py
 Restart=on-failure
-RestartSec=30s
+SuccessExitStatus=75
+RestartForceExitStatus=75
+RestartSec=60s
 UMask=0077
 NoNewPrivileges=yes
