@@ -25,7 +25,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: true
       - name: Sync latest localized screenshots from installer
@@ -49,7 +49,7 @@ jobs:
       - run: python3 website/build.py
       - run: node website/test.cjs
       - run: pip install playwright && python3 website/check.py
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
   publish:
