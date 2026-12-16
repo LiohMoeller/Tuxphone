@@ -1,10 +1,12 @@
 """Run from the repository root with Python 3.10+ and pandoc."""
 from pathlib import Path
 from html import escape as esc
-import json, re, shutil, subprocess, hashlib
+import json, re, shutil, subprocess, hashlib, urllib.parse
 
 src, out = Path('website'), Path('_site')
-out.mkdir(exist_ok=True)
+if out.exists():
+    shutil.rmtree(out)
+out.mkdir()
 for path in [src/'site.css',src/'site.js',src/'icon.png',Path('mobile/solar-system.jpg'),Path('mobile/CREDITS')]:
     shutil.copy(path,out/path.name)
 shutil.copytree('docs/installer',out/'docs/installer',dirs_exist_ok=True)
@@ -61,9 +63,14 @@ for language in names:
         images = re.findall(r'!\[.*?\]\((docs/installer/[^)]+)\)',body)
         if index == 0:
             assert images, f'{filename}: no installer screenshots'
-        for image in images:
+        for description, image in images:
+            assert description.strip(), f'{filename}: missing alt text for {image}'
             assert image.startswith(f'docs/installer/{language}/') and Path(image).is_file(), image
-        body = body.replace('](docs/installer/','](../docs/installer/')
+        def version_image(match):
+            alt, image = match.group(1), match.group(2)
+            digest = hashlib.sha256(Path(image).read_bytes()).hexdigest()[:16]
+            return f'![{alt}](../{image}?v={digest})'
+        body = re.sub(r'!\\[([^]]+)\\]\\((docs/installer/[^)]+)\\)',version_image,body)
         html = render(body).replace('<img ', '<img loading="lazy" ')
         if index == 0:
             docs[language].append(f'<div class="manual"><h3>{esc(title)}</h3>{html}</div>')
@@ -77,7 +84,8 @@ for row in Path('devices.tsv').read_text().splitlines():
 digest = hashlib.sha256(b''.join(sources)).hexdigest()
 if digest != (src/'reviewed.sha256').read_text().strip():
     print('::warning::README changed. Review landing page summaries in website/text.tsv, then update website/reviewed.sha256 to '+digest)
-base = 'https://liohmoeller.github.io/Tuxphone/'
+base = 'https://tuxphone.spacefun.ch/'
+(out/'CNAME').write_text('tuxphone.spacefun.ch\n')
 links = ''.join(f'<link rel="alternate" hreflang="{c}" href="{base}{c}/">' for c in names)
 for code,label in names.items():
     language = code[:2]
