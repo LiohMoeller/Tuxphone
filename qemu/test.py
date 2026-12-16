@@ -27,16 +27,11 @@ mobile_settings_desktop=$(dpkg-query -L plasma-settings | grep -E '/applications
 test -n "$mobile_settings_desktop"
 test -f "$mobile_settings_desktop"
 ! grep -qx 'Hidden=true' "$mobile_settings_desktop"
-hidden_systemsettings=0
-for desktop in /usr/share/applications/*.desktop; do
-  if grep -Eq '^(Exec|TryExec)=([^[:space:]]*/)?systemsettings(6)?([[:space:]]|$)' "$desktop"; then
-    override="/usr/local/share/applications/${desktop##*/}"
-    test -f "$override"
-    grep -qx 'Hidden=true' "$override"
-    hidden_systemsettings=1
-  fi
+launchers=$(grep -El '^(Exec|TryExec)=([^[:space:]]*/)?systemsettings(6)?([[:space:]]|$)' /usr/share/applications/*.desktop)
+test -n "$launchers"
+printf '%s\\n' "$launchers" | while IFS= read -r desktop; do
+    grep -qx 'Hidden=true' "/usr/local/share/applications/${desktop##*/}" || exit 1
 done
-test "$hidden_systemsettings" = 1
 # Plasma Mobile games must not be preinstalled; users may add games later.
 if dpkg-query -W -f='${Status}' plasma-mobile-games 2>/dev/null | grep -qx 'install ok installed'; then
   echo 'Plasma Mobile games metapackage must not be installed' >&2
@@ -142,6 +137,7 @@ def ready(path, diagnose=False):
                     print("Waiting for", reason.get(code, "Tuxphone session files"), flush=True)
                     return False
                 time.sleep(1)
+            print("Guest readiness probe timed out", flush=True)
     return False
 
 
