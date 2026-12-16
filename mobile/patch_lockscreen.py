@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Backport KDE Plasma Mobile's PAM prompt-state fix to Debian plasma-mobile 6.7.4."""
+"""Backport KDE's upstream Plasma Mobile lock-screen fix to Debian's package."""
 from __future__ import annotations
+
 import argparse
 from pathlib import Path
 import sys
 
-MARKER = "tuxphonePamPromptStateFix"
 
 def replace_once(source: str, old: str, new: str, label: str) -> str:
     count = source.count(old)
@@ -13,19 +13,25 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
         raise RuntimeError(f"{label}: expected one upstream anchor, found {count}")
     return source.replace(old, new, 1)
 
+
 def patch_state(source: str) -> str:
-    if MARKER in source:
+    # The upstream change is already present in newer Plasma Mobile versions.
+    if "property bool promptReady: false" in source:
+        if "property bool responsePending: false" not in source:
+            raise RuntimeError("incomplete upstream PAM state fix")
         return source
+
     source = replace_once(
         source,
-        '    // whether waiting for authentication after trying password\n    property bool waitingForAuth: false\n',
+        '    // whether waiting for authentication after trying password\n'
+        '    property bool waitingForAuth: false\n',
         '    // whether waiting for authentication after trying password\n'
         '    property bool waitingForAuth: false\n\n'
-        '    // tuxphonePamPromptStateFix: do not answer PAM before its prompt is ready.\n'
-        '    property bool promptReady: false\n'
-        '    property bool responsePending: false\n'
-        '    property bool pinError: false\n',
-        "state properties")
+        '    // whether PAM has requested input and is waiting for our response\n'
+        '    property bool promptReady: false\n\n'
+        '    // whether the user submitted a response that is queued until a PAM prompt is ready\n'
+        '    property bool responsePending: false\n',
+        "upstream PAM state properties")
     source = replace_once(
         source,
         '    Component.onCompleted: authenticator.startAuthenticating();\n',
@@ -35,7 +41,7 @@ def patch_state(source: str) -> str:
         '            authenticator.startAuthenticating();\n'
         '        }\n'
         '    }\n',
-        "initial PAM prompt state")
+        "upstream initial prompt handling")
     source = replace_once(
         source,
         '    function tryPassword() {\n'
@@ -49,7 +55,7 @@ def patch_state(source: str) -> str:
         '        authenticator.respond(root.password);\n'
         '    }\n',
         '    function tryPassword() {\n'
-        '        if (waitingForAuth || password === "") {\n'
+        '        if (waitingForAuth) {\n'
         '            return;\n'
         '        }\n\n'
         '        waitingForAuth = true;\n'
@@ -74,12 +80,15 @@ def patch_state(source: str) -> str:
         '        }\n\n'
         '        promptReady = true;\n'
         '        if (responsePending) {\n'
+        '            // move to next event loop after kscreenlocker handles\n'
         '            Qt.callLater(root.respondToPrompt);\n'
-        '        } else if (waitingForAuth && !pinError) {\n'
-        '            // Wait for onFailed; never show raw PAM prompt text in the PIN label.\n'
+        '        } else if (waitingForAuth) {\n'
+        '            waitingForAuth = false;\n'
+        '            resetPassword();\n'
+        '            pinLabel = message;\n'
         '        }\n'
         '    }\n',
-        "single queued PAM response")
+        "upstream queued PAM response")
     source = replace_once(
         source,
         '    function resetPassword() {\n'
@@ -94,7 +103,7 @@ def patch_state(source: str) -> str:
         '        password = "";\n'
         '        root.reset();\n'
         '    }\n',
-        "reset queued response")
+        "upstream pending-response reset")
     source = replace_once(
         source,
         '    property var graceLockTimer: Timer {\n'
@@ -106,28 +115,19 @@ def patch_state(source: str) -> str:
         '        }\n'
         '    }\n',
         '    function retryAuthentication(): void {\n'
-        '        if (!canBeUnlocked && !promptReady && (!waitingForAuth || responsePending || pinError)) {\n'
+        '        if (!canBeUnlocked && !promptReady && (!waitingForAuth || responsePending)) {\n'
         '            authenticator.startAuthenticating();\n'
         '        }\n'
         '    }\n\n'
-        '    // Retry until PAM publishes its next prompt; never guess a timeout.\n'
+        '    // Retry until a prompt arrives\n'
         '    property var authenticationRetryTimer: Timer {\n'
         '        interval: 1000\n'
         '        repeat: true\n'
         '        running: !root.canBeUnlocked && !root.promptReady\n'
-        '            && (!root.waitingForAuth || root.responsePending || root.pinError)\n'
+        '            && (!root.waitingForAuth || root.responsePending)\n'
         '        onTriggered: root.retryAuthentication()\n'
-        '    }\n\n'
-        '    // Keep rejected PIN dots visible during the native error animation.\n'
-        '    property var failureFeedbackTimer: Timer {\n'
-        '        interval: 650\n'
-        '        onTriggered: {\n'
-        '            root.resetPassword();\n'
-        '            root.waitingForAuth = false;\n'
-        '            root.pinError = false;\n'
-        '        }\n'
         '    }\n',
-        "replace fixed grace timeout with prompt retry")
+        "upstream prompt retry")
     source = replace_once(
         source,
         '        function onSucceeded() {\n'
@@ -148,7 +148,7 @@ def patch_state(source: str) -> str:
         '                Qt.quit();\n'
         '            }\n'
         '        }\n',
-        "success state reset")
+        "upstream successful-authentication state reset")
     source = replace_once(
         source,
         '            console.log(\'login failed\');\n'
@@ -158,14 +158,13 @@ def patch_state(source: str) -> str:
         '            console.log(\'login failed\');\n'
         '            root.responsePending = false;\n'
         '            root.promptReady = false;\n'
-        '            root.pinError = true;\n'
-        '            root.waitingForAuth = true;\n'
+        '            root.waitingForAuth = false;\n'
+        '            root.resetPassword();\n'
         '            root.pinLabel = root.wrongPinLabel;\n'
-        '            root.unlockFailed();\n'
-        '            root.failureFeedbackTimer.restart();\n'
-        '            // Let the authenticator finish its failure handling before retrying.\n'
+        '            root.unlockFailed();\n\n'
+        '            // Let the backend finish handling failure before starting the next\n'
         '            Qt.callLater(root.retryAuthentication);\n',
-        "failure reset and retry")
+        "upstream failed-authentication handling")
     source = replace_once(
         source,
         '        function onPromptChanged() {\n'
@@ -174,7 +173,7 @@ def patch_state(source: str) -> str:
         '        function onPromptChanged() {\n'
         '            root.handlePrompt(authenticator.prompt);\n'
         '        }\n',
-        "normal PAM prompt handling")
+        "upstream normal PAM prompt handling")
     source = replace_once(
         source,
         '        function onPromptForSecretChanged() {\n'
@@ -183,86 +182,102 @@ def patch_state(source: str) -> str:
         '        function onPromptForSecretChanged() {\n'
         '            root.handlePrompt(authenticator.promptForSecret);\n'
         '        }\n',
-        "secret PAM prompt handling")
+        "upstream secret PAM prompt handling")
     return source
+
 
 def patch_password_bar(source: str) -> str:
-    marker = "tuxphonePAMReadOnlyWhileAuthenticating"
-    if marker not in source:
-        source = replace_once(
-            source,
-            '        inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData\n',
-            '        inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData\n'
-            '        // tuxphonePAMReadOnlyWhileAuthenticating: block virtual-keyboard edits during PAM.\n'
-            '        readOnly: root.lockScreenState.waitingForAuth\n',
-            "disable virtual keyboard edits during authentication")
-    if "tuxphonePlasmaPinErrorDots" not in source:
-        old_color = "color: lockScreenState.waitingForAuth ? root.headerTextInactiveColor : root.headerTextColor // dim when waiting for auth"
-        new_color = "color: lockScreenState.pinError ? Qt.rgba(1, 0.22, 0.25, 1) : (lockScreenState.waitingForAuth ? root.headerTextInactiveColor : root.headerTextColor) // tuxphonePlasmaPinErrorDots"
-        if source.count(old_color) != 2:
-            raise RuntimeError(f"PIN indicator colours: expected two upstream anchors, found {source.count(old_color)}")
-        source = source.replace(old_color, new_color)
+    # Backport only the PasswordBar changes from the same KDE upstream commit.
+    if "readOnly: root.lockScreenState.waitingForAuth" in source:
+        if "textField.externalEdit = false;" not in source:
+            raise RuntimeError("incomplete upstream PasswordBar fix")
+        return source
+
+    source = replace_once(
+        source,
+        '                dotDisplayModel.append({"char": root.lockScreenState.password.charAt(dotDisplayModel.count)});\n'
+        '            }\n',
+        '                dotDisplayModel.append({"char": root.lockScreenState.password.charAt(dotDisplayModel.count)});\n'
+        '            }\n'
+        '            for (let i = 0; i < dotDisplayModel.count; ++i) {\n'
+        '                dotDisplayModel.setProperty(i, "char", root.lockScreenState.password.charAt(i));\n'
+        '            }\n',
+        "upstream PIN dot model refresh")
+    source = replace_once(
+        source,
+        '        inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData\n',
+        '        inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData\n'
+        '        readOnly: root.lockScreenState.waitingForAuth\n',
+        "upstream keyboard input lock")
+    source = replace_once(
+        source,
+        '        property bool externalEdit: false\n'
+        '        property string prevText: ""\n',
+        '        property bool externalEdit: false\n',
+        "upstream remove obsolete text tracking")
+    source = replace_once(
+        source,
+        '                    textField.text = root.lockScreenState.password;\n'
+        '                }\n',
+        '                    textField.text = root.lockScreenState.password;\n'
+        '                    textField.externalEdit = false;\n'
+        '                }\n',
+        "upstream external edit state")
+    source = replace_once(
+        source,
+        '        onTextChanged: {\n'
+        '            if (!externalEdit) {\n'
+        '                if (prevText.length > text.length) { // backspace\n'
+        '                    for (let i = 0; i < (prevText.length - text.length); i++) {\n'
+        '                        root.backspace();\n'
+        '                    }\n'
+        '                } else if (text.length > 0) { // key enter\n'
+        '                    root.keyPress(text.charAt(text.length - 1));\n'
+        '                }\n'
+        '            }\n'
+        '            prevText = text;\n'
+        '            externalEdit = false;\n'
+        '        }\n',
+        '        onTextChanged: {\n'
+        '            if (externalEdit) {\n'
+        '                return;\n'
+        '            }\n'
+        '            if (root.lockScreenState.waitingForAuth) {\n'
+        '                externalEdit = true;\n'
+        '                text = root.lockScreenState.password;\n'
+        '                externalEdit = false;\n'
+        '                return;\n'
+        '            }\n\n'
+        '            const previousPassword = root.lockScreenState.password;\n'
+        '            root.previewCharIndex = text.length > previousPassword.length && text.startsWith(previousPassword) ? text.length - 1 : -2;\n'
+        '            root.lockScreenState.resetPinLabel();\n'
+        '            root.lockScreenState.password = text;\n'
+        '            letterTimer.restart();\n'
+        '        }\n',
+        "upstream virtual keyboard input handling")
     return source
 
-def patch_keypad(source: str) -> str:
-    marker = "tuxphonePlasmaPinErrorFeedback"
-    if marker in source:
-        return source
-    source = replace_once(
-        source,
-        '    MobileShell.HapticsEffect {\n        id: haptics\n    }\n',
-        '    MobileShell.HapticsEffect {\n        id: haptics\n    }\n\n'
-        '    // tuxphonePlasmaPinErrorFeedback: keep upstream keypad and add failure motion.\n'
-        '    Connections {\n        target: root.lockScreenState\n        function onUnlockFailed() { pinErrorShake.restart(); }\n    }\n\n'
-        '    SequentialAnimation {\n        id: pinErrorShake\n'
-        '        NumberAnimation { target: headerShake; property: "x"; to: -9; duration: 45 }\n'
-        '        NumberAnimation { target: headerShake; property: "x"; to: 9; duration: 55 }\n'
-        '        NumberAnimation { target: headerShake; property: "x"; to: -6; duration: 45 }\n'
-        '        NumberAnimation { target: headerShake; property: "x"; to: 6; duration: 45 }\n'
-        '        NumberAnimation { target: headerShake; property: "x"; to: 0; duration: 45 }\n'
-        '    }\n',
-        "native keypad failure animation")
-    source = replace_once(
-        source,
-        '    ColumnLayout {\n        id: header\n        spacing: Kirigami.Units.gridUnit\n',
-        '    ColumnLayout {\n        id: header\n        spacing: Kirigami.Units.gridUnit\n'
-        '        transform: Translate { id: headerShake; x: 0 }\n',
-        "header shake transform")
-    source = replace_once(
-        source,
-        '            Layout.alignment: Qt.AlignHCenter\n            opacity: root.lockScreenState.password.length === 0 ? 1 : 0\n',
-        '            Layout.alignment: Qt.AlignHCenter\n'
-        '            Layout.preferredWidth: Kirigami.Units.gridUnit * 14\n'
-        '            Layout.maximumWidth: Kirigami.Units.gridUnit * 14\n'
-        '            horizontalAlignment: Text.AlignHCenter\n'
-        '            wrapMode: Text.NoWrap\n'
-        '            elide: Text.ElideRight\n'
-        '            opacity: root.lockScreenState.password.length === 0 ? 1 : 0\n',
-        "bounded prompt label")
-    return source
 
 def locate(root: Path):
-    candidates = []
-    for state in root.rglob("LockScreenState.qml"):
-        bar = state.parent / "PasswordBar.qml"
-        keypad = state.parent / "Keypad.qml"
-        if state.parent.name == "lockscreen" and bar.is_file() and keypad.is_file():
-            candidates.append((state, bar, keypad))
-    if len(candidates) != 1:
-        raise RuntimeError(f"expected one Plasma Mobile lockscreen QML trio below {root}, found {len(candidates)}")
-    return candidates[0]
+    state = next(root.rglob("LockScreenState.qml"), None)
+    if state is None or state.parent.name != "lockscreen":
+        raise RuntimeError(f"Plasma Mobile LockScreenState.qml not found below {root}")
+    bar = state.parent / "PasswordBar.qml"
+    if not bar.is_file():
+        raise RuntimeError(f"Plasma Mobile PasswordBar.qml not found beside {state}")
+    return state, bar
 
-def apply(root: Path):
-    state_path, bar_path, keypad_path = locate(root)
+
+def apply(root: Path) -> None:
+    state_path, bar_path = locate(root)
     state = patch_state(state_path.read_text())
     bar = patch_password_bar(bar_path.read_text())
-    keypad = patch_keypad(keypad_path.read_text())
     state_path.write_text(state)
     bar_path.write_text(bar)
-    keypad_path.write_text(keypad)
-    print(f"Patched {state_path}, {bar_path}, and {keypad_path}")
+    print(f"Backported KDE upstream lock-screen fix to {state_path} and {bar_path}")
 
-def self_test():
+
+def self_test() -> None:
     state = """    // whether waiting for authentication after trying password
     property bool waitingForAuth: false
     Component.onCompleted: authenticator.startAuthenticating();
@@ -308,52 +323,63 @@ def self_test():
             console.log('prompt secret: ' + authenticator.promptForSecret);
         }
 """
-    bar = """        inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData
-        color: lockScreenState.waitingForAuth ? root.headerTextInactiveColor : root.headerTextColor // dim when waiting for auth
-        color: lockScreenState.waitingForAuth ? root.headerTextInactiveColor : root.headerTextColor // dim when waiting for auth
+    bar = """            while (root.lockScreenState.password.length > dotDisplayModel.count) {
+                dotDisplayModel.append({"char": root.lockScreenState.password.charAt(dotDisplayModel.count)});
+            }
+        inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase | Qt.ImhSensitiveData
+        property bool externalEdit: false
+        property string prevText: ""
+        onPasswordChanged() {
+                    textField.text = root.lockScreenState.password;
+                }
+        onTextChanged: {
+            if (!externalEdit) {
+                if (prevText.length > text.length) { // backspace
+                    for (let i = 0; i < (prevText.length - text.length); i++) {
+                        root.backspace();
+                    }
+                } else if (text.length > 0) { // key enter
+                    root.keyPress(text.charAt(text.length - 1));
+                }
+            }
+            prevText = text;
+            externalEdit = false;
+        }
 """
-    keypad = """    MobileShell.HapticsEffect {
-        id: haptics
-    }
-    ColumnLayout {
-        id: header
-        spacing: Kirigami.Units.gridUnit
-        Label {
-            Layout.alignment: Qt.AlignHCenter
-            opacity: root.lockScreenState.password.length === 0 ? 1 : 0
-"""
-    fixed = patch_state(state)
+    fixed_state = patch_state(state)
     fixed_bar = patch_password_bar(bar)
-    fixed_keypad = patch_keypad(keypad)
-    assert "promptReady" in fixed and "responsePending" in fixed
-    assert "pinError: false" in fixed and "failureFeedbackTimer" in fixed
-    assert "graceLockTimer" not in fixed
-    assert "authenticator.respond(root.password)" not in fixed
-    assert "root.handlePrompt(authenticator.promptForSecret)" in fixed
+    assert "property bool promptReady: false" in fixed_state
+    assert "property bool responsePending: false" in fixed_state
+    assert "property bool pinError" not in fixed_state
+    assert "failureFeedbackTimer" not in fixed_state
+    assert "graceLockTimer" not in fixed_state
+    assert "root.handlePrompt(authenticator.promptForSecret)" in fixed_state
+    assert "root.resetPassword();" in fixed_state
     assert "readOnly: root.lockScreenState.waitingForAuth" in fixed_bar
-    assert fixed_bar.count("pinError ? Qt.rgba") == 2
-    assert "onUnlockFailed() { pinErrorShake.restart(); }" in fixed_keypad
-    assert "Text.ElideRight" in fixed_keypad and "headerShake" in fixed_keypad
-    assert patch_state(fixed) == fixed
+    assert "dotDisplayModel.setProperty" in fixed_bar
+    assert "property string prevText" not in fixed_bar
+    assert "previousPassword" in fixed_bar
+    assert patch_state(fixed_state) == fixed_state
     assert patch_password_bar(fixed_bar) == fixed_bar
-    assert patch_keypad(fixed_keypad) == fixed_keypad
 
-def main():
+
+def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path)
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
     if args.self_test:
         self_test()
-        print("Tuxphone Plasma Mobile PAM regression self-test passed")
+        print("KDE upstream lock-screen backport self-test passed")
     if args.root:
         apply(args.root)
     if not args.self_test and not args.root:
         parser.error("specify --self-test and/or --root")
 
+
 if __name__ == "__main__":
     try:
         main()
     except Exception as exc:
-        print(f"Tuxphone Plasma Mobile PAM patch failed: {exc}", file=sys.stderr)
+        print(f"Tuxphone KDE upstream lock-screen backport failed: {exc}", file=sys.stderr)
         raise SystemExit(1)
