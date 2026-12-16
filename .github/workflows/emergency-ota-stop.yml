@@ -1,0 +1,33 @@
+name: Emergency OTA Stop
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Channel to stop until a newer manual promotion
+        required: true
+        type: choice
+        options: [sdm845, sdm670, sc7280, all]
+permissions:
+  contents: read
+jobs:
+  stop:
+    if: github.repository == 'LiohMoeller/Tuxphone' && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        soc: ${{ inputs.platform == 'all' && fromJSON('["sdm845","sdm670","sc7280"]') || fromJSON(format('["{0}"]', inputs.platform)) }}
+    concurrency: ota-plasma-${{ matrix.soc }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Archive signed manifest and stop channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOC: ${{ matrix.soc }}
+          BUNDLE: ${{ secrets[matrix.soc == 'sdm845' && 'TUXPHONE_PLASMA_OTA_SIGNING_V1' || 'TUXPHONE_SIGNING_V1'] }}
+        run: bash ota/emergency-stop.sh "$SOC"
