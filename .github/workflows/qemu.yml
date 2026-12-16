@@ -71,3 +71,11 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: greeter-screens-${{ inputs.ota && 'ota' || 'preview' }}
+          path: out/greeter-screens/*.png
+          if-no-files-found: warn
+          retention-days: 14

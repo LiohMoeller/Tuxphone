@@ -1,50 +1,82 @@
-"""Run the real greeter QML against a stub for first setup and returning users."""
+"""Exercise the installed mobile views in a disposable offscreen process."""
+import json
 import os
 from pathlib import Path
-os.environ.update(QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software')
-from PySide6.QtCore import QObject, Signal, Slot, QUrl, Qt
+import secrets
+import sys
+
+os.environ.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software",
+                  QT_QUICK_CONTROLS_STYLE="org.kde.breeze")
+root = Path('/usr/lib/tuxphone')
+sys.path.insert(0, str(root))
+import regional
+from PySide6.QtCore import QObject, Signal, Slot, QUrl
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtQml import QQmlApplicationEngine
-from PySide6.QtTest import QTest
 from PySide6.QtQuick import QQuickWindow
+from PySide6.QtQml import QQmlApplicationEngine
 
 
 class Login(QObject):
     finished = Signal(str, str)
-    result = None
+    submitted = False
 
-    @Slot(str, str, bool, str, str)
-    def submit(self, name, pin, first, locale, real_name):
-        self.result = name, pin, first
+    @Slot(str, result=bool)
+    def applyLayout(self, key):
+        return key == 'ch'
+
+    @Slot(str, str, bool, str, str, str)
+    def submit(self, name, pin, first, language, real, layout):
+        self.submitted = (name == 'test' and pin == secret and first == (not user)
+                          and language == 'de_CH' and layout == 'ch')
 
 
 app = QGuiApplication([])
-for user, light in [('', False), ('test', False), ('test', True)]:
+for user, light, w, h in [('', False, 360, 640), ('test', True, 412, 915),
+                          ('test', False, 800, 400)]:
     login = Login()
+    secret = ''.join(secrets.choice('0123456789') for _ in range(6))
     engine = QQmlApplicationEngine()
-    for key, value in dict(accountName=user, login=login, lightMode=light).items():
+    for key, value in dict(accountName=user, login=login, lightMode=light, testing=True,
+                           initialLanguage='de_CH', initialKeyboard='ch',
+                           supportedLanguages=regional.LANGUAGES,
+                           supportedKeyboards=regional.KEYBOARDS,
+                           keyboardForLanguage=regional.KEYBOARD_DEFAULTS,
+                           messages=json.loads((root / 'messages.json').read_text())).items():
         engine.rootContext().setContextProperty(key, value)
-    engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1] / 'mobile/Welcome.qml')))
+    engine.load(QUrl.fromLocalFile(str(root / 'Welcome.qml')))
     window = engine.rootObjects()[0]
-    QTest.qWait(50)
+    assert isinstance(window, QQuickWindow)
+    window.showNormal()
+    window.resize(w, h)
+    app.processEvents()
     assert window.property('light') == light
-    field = window.findChild(QObject, 'setupInput')
     if not user:
+        window.advance()
         window.setProperty('value', 'Test')
         window.advance()
         window.advance()
-    for step in ([4] if user else [2, 3]):
-        window.activateField()
-        QTest.qWait(50)
-        assert window.property('step') == step
-        hints = field.property('inputMethodHints')
-        for hint in [Qt.ImhDialableCharactersOnly, Qt.ImhSensitiveData,
-                     Qt.ImhHiddenText, Qt.ImhNoPredictiveText]:
-            assert hints & hint, hints
-        for key in [Qt.Key_A, Qt.Key_0, Qt.Key_2, Qt.Key_3, Qt.Key_4]:
-            QTest.keyClick(window, key)
-        assert window.property('value') == '0234'
+        window.setProperty('value', secret)
         window.advance()
-    assert login.result == ('test', '0234', not user)
+        window.setProperty('value', str((int(secret[0])+1)%10) + secret[1:])
+        window.advance()
+        assert window.property('step') == 2 and window.property('error')
+        assert not login.submitted and not window.property('value')
+    app.processEvents()
+    keys = json.loads(window.snapshot())['buttons']
+    assert len(keys) == 12 and all(0 < n < 1 for xy in keys.values() for n in xy)
+    for step in ([4] if user else [2, 3]):
+        assert window.property('step') == step
+        window.setProperty('value', secret)
+        assert not window.findChild(QObject, 'setupInput').property('text')
+        window.advance()
+    assert login.submitted and not window.property('value')
+    if user:
+        login.finished.emit('auth', user)
+        app.processEvents()
+        assert window.property('error') and not window.property('busy')
+        login.submitted = False
+        window.setProperty('value', secret)
+        window.advance()
+        assert login.submitted
     window.close()
-    del field, window, engine
+    del window, engine

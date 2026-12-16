@@ -1,17 +1,22 @@
 import QtQuick
 import QtQuick.Window
 import QtQuick.Controls
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import org.kde.plasma.private.mobileshell as MobileShell
+import "views" as Mobile
 
 Window {
     id: win
     visibility: Window.FullScreen
     readonly property bool light: typeof lightMode !== "undefined" && lightMode
-    color: light ? "#eff0f1" : "#090d19"
-    property real u: Math.min(width/360, height/640)
+    color: Kirigami.Theme.backgroundColor
+    readonly property real unit: Kirigami.Units.gridUnit
+    readonly property real touch: Math.max(44, 2.5 * unit)
     property string user: accountName
     property string realName: ""
     property int step: accountName.length ? 4 : -1
-    property alias value: entry.text
+    property string value: ""
     property string previous: ""
     property string error: ""
     property bool busy: false
@@ -28,17 +33,28 @@ Window {
         const p = item.mapToItem(contentItem, item.width / 2, item.height / 2)
         return [p.x / width, p.y / height]
     }
-    readonly property string probe: testing ? JSON.stringify({
+    function snapshot() {
+        if (!testing) return ""
+        const buttons = {}
+        if (pinStep && !busy) {
+            for (let i = 0; i < pad.buttons.count; ++i) {
+                const button = pad.buttons.itemAt(i)
+                if (button) buttons["123456789R0E"[i]] = center(button)
+            }
+        }
+        return JSON.stringify({
+        buttons,
         step, language, keyboardLayout, busy, valid, error,
         languageOpen: languagePicker.popup.visible, keyboardOpen: keyboardPicker.popup.visible,
-        action: nextLabel.text,
-        focus: entry.activeFocus, input: center(entry), next: center(proceed),
+        action: proceed.text, light, failed: error.length > 0,
+        focus: pinStep ? pad.activeFocus : entry.activeFocus, input: center(entry), next: center(proceed),
         languages: center(languagePicker), keyboards: center(keyboardPicker),
         title: setupTitle.text, suggested: usernameStep && value === "tuxcheck",
         mapped: fullNameStep && value.toLowerCase() === "y",
         empty: value.length === 0, complete: pinStep && value.length === 4,
         named: fullNameStep && value.toLowerCase() === "tuxcheck"
-    }) : ""
+        })
+    }
     function suggestUsername(name) {
         let result = name.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "")
         if (!result || !/^[a-z]/.test(result)) result = "user" + result
@@ -51,20 +67,18 @@ Window {
     // TextInput provides the platform caret, selection, Shift and composition.
     function activateField() {
         if (busy || localeStep) return
+        if (pinStep) {
+            Qt.inputMethod.hide()
+            pad.forceActiveFocus()
+            return
+        }
         entry.forceActiveFocus()
         Qt.inputMethod.update(Qt.ImHints | Qt.ImEnabled)
 
         entry.cursorPosition = entry.length
         Qt.inputMethod.show()
     }
-    // Re-enter Wayland text input with the final purpose, including on cold login.
-    onPinStepChanged: {
-        if (entry && entry.activeFocus) {
-            Qt.inputMethod.hide()
-            entry.focus = false
-            Qt.callLater(activateField)
-        }
-    }
+    Component.onCompleted: Qt.callLater(activateField)
     function advance() {
         if (busy) return
         error = ""
@@ -84,8 +98,8 @@ Window {
             value = user
         } else if (step === 1) {
             user = value.toLowerCase()
-            step = 2
             value = ""
+            step = 2
         } else if (step === 2) {
             previous = value
             step = 3
@@ -93,14 +107,15 @@ Window {
         } else if (step === 3 && value !== previous) {
             error = trText("mismatch")
             previous = ""
-            step = 2
             value = ""
+            step = 2
         } else {
             busy = true
             Qt.inputMethod.hide()
             previous = ""
-            login.submit(user, value, step === 3, language, realName, keyboardLayout)
+            const secret = value
             value = ""
+            login.submit(user, secret, step === 3, language, realName, keyboardLayout)
         }
         Qt.callLater(activateField)
     }
@@ -109,6 +124,7 @@ Window {
         Qt.inputMethod.reset()
         error = ""
         previous = ""
+        value = ""
         step--
         value = step === 0 ? realName : step === 1 ? user : ""
         Qt.callLater(activateField)
@@ -126,253 +142,213 @@ Window {
                     trText("failed")
         }
     }
-    Image { anchors.fill: parent; source: "solar-system.jpg"; fillMode: Image.PreserveAspectCrop }
-    Rectangle { anchors.fill: parent; gradient: Gradient {
-        GradientStop { position: 0; color: win.light ? "#ebeff0f1" : "#62091325" }
-        GradientStop { position: 0.57; color: win.light ? "#ebeff0f1" : "#db0b1122" }
-        GradientStop { position: 1; color: win.light ? "#ebeff0f1" : "#ff090e1a" }
-    }}
-    Item {
-        anchors.centerIn: parent
-        width: 360*u; height: 640*u
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter; y: 18*u
-            text: "T U X P H O N E"; color: win.light ? "#182435" : "white"; font.pixelSize: 13*u; font.bold: true
-        }
-        Text {
-            Accessible.name: trText("back")
-            x: 20*u; y: 10*u; text: "‹"; font.pixelSize: 32*u; color: win.light ? "#182435" : "white"
-            visible: !busy && (step >= 0 && step < 4)
-            MouseArea { anchors.fill: parent; anchors.margins: -14*u; onClicked: { Qt.inputMethod.hide(); goBack() } }
-        }
-        Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 38*u
-            width: 312*u
-            height: localeStep ? 390*u : 0
-            radius: 22*u
-            visible: localeStep
-            color: win.light ? "#eaffffff" : "#c9141d32"
-            border.color: win.light ? "#d8b77e" : "#5c7595"
-            border.width: 1*u
-        }
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 50*u
-            visible: localeStep
-            text: trText("setup")
-            color: win.light ? "#80551e" : "#ffca77"
-            font.pixelSize: 10*u
-            font.bold: true
-            font.letterSpacing: 2*u
-        }
-        Text {
-            x: 44*u
-            y: 126*u
-            width: 272*u
-            visible: localeStep
-            text: trText("language")
-            color: win.light ? "#34445a" : "#d8e3f2"
-            font.pixelSize: 13*u
-            font.bold: true
-        }
-        ComboBox {
-            id: languagePicker
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 149*u
-            width: 272*u; height: 48*u
-            visible: !busy && localeStep
-            model: supportedLanguages
-            textRole: "label"
-            valueRole: "id"
-            currentIndex: Math.max(0, languagePicker.indexOfValue(language))
-            Accessible.name: trText("language")
-            leftPadding: 16*u; rightPadding: 42*u
-            background: Rectangle {
-                radius: 14*u
-                color: win.light ? "#ffffff" : "#151e36"
-                border.color: "#c69a60"
-                border.width: languagePicker.activeFocus ? 2*u : u
+
+    Image {
+        anchors.fill: parent
+        source: "solar-system.jpg"
+        fillMode: Image.PreserveAspectCrop
+    }
+    Rectangle {
+        anchors.fill: parent
+        Kirigami.Theme.inherit: false
+        Kirigami.Theme.colorSet: pinStep ? Kirigami.Theme.Complementary : Kirigami.Theme.Window
+        color: Kirigami.Theme.backgroundColor
+        opacity: pinStep ? (light ? 0.38 : 0.58) : 0.93
+    }
+
+    ToolButton {
+        id: backButton
+        z: 2
+        visible: !busy && step >= 0 && step < 4
+        anchors.margins: Kirigami.Units.largeSpacing
+        anchors.left: parent.left
+        anchors.top: parent.top
+        width: touch
+        height: touch
+        icon.name: "go-previous"
+        Accessible.name: trText("back")
+        onClicked: win.goBack()
+    }
+
+    ScrollView {
+        id: form
+        visible: !pinStep && !busy
+        anchors.fill: parent
+        anchors.topMargin: backButton.height + 2 * Kirigami.Units.largeSpacing
+        anchors.bottomMargin: Math.max(Kirigami.Units.largeSpacing,
+            Qt.inputMethod.visible ? Qt.inputMethod.keyboardRectangle.height : 0)
+        clip: true
+        contentWidth: availableWidth
+        contentHeight: fields.implicitHeight + unit
+        ColumnLayout {
+            id: fields
+            x: (form.availableWidth - width) / 2
+            width: Math.min(24 * unit, form.availableWidth - 2 * unit)
+            spacing: Kirigami.Units.largeSpacing
+            Label {
+                text: "Tuxphone · " + trText("setup")
+                opacity: 0.8
+                Layout.alignment: Qt.AlignHCenter
             }
-            contentItem: Text {
-                text: languagePicker.displayText
-                color: win.light ? "#182435" : "white"
-                font.pixelSize: 15*u
-                verticalAlignment: Text.AlignVCenter
-                elide: Text.ElideRight
+            Kirigami.Heading {
+                id: setupTitle
+                objectName: "setupTitle"
+                text: localeStep ? trText("title") : fullNameStep ? trText("full") : trText("username")
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
             }
-            indicator: Text {
-                x: languagePicker.width - 32*u
-                y: (languagePicker.height-height)/2
-                text: languagePicker.popup.visible ? "⌃" : "⌄"
-                font.pixelSize: 23*u; font.bold: true
-                color: win.light ? "#80551e" : "#ffca77"
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignHCenter
+                text: localeStep ? trText("choose") : fullNameStep ? trText("enter") : trText("suggestion")
             }
-            delegate: ItemDelegate {
-                required property int index
-                required property var modelData
-                width: languagePicker.width - 12*u
-                height: 46*u
-                highlighted: languagePicker.highlightedIndex === index
-                contentItem: Text {
-                    text: modelData.label
-                    font.pixelSize: 15*u
-                    color: index === languagePicker.currentIndex ? (win.light ? "#80551e" : "#ffca77") : (win.light ? "#182435" : "white")
-                    verticalAlignment: Text.AlignVCenter
-                }
-                background: Rectangle {
-                    radius: 10*u
-                    color: parent.highlighted || parent.down ? (win.light ? "#e3e8ef" : "#303b51") : index === languagePicker.currentIndex ? (win.light ? "#fff0d9" : "#292b38") : "transparent"
+            Label { visible: localeStep; text: trText("language") }
+            ComboBox {
+                id: languagePicker
+                visible: localeStep
+                Layout.fillWidth: true
+                Layout.minimumHeight: touch
+                model: supportedLanguages
+                textRole: "label"
+                valueRole: "id"
+                Accessible.name: trText("language")
+                Component.onCompleted: currentIndex = indexOfValue(win.language)
+                onActivated: {
+                    win.language = currentValue
+                    if (!win.keyboardManuallySelected) {
+                        win.keyboardLayout = keyboardForLanguage[currentValue] || win.keyboardLayout
+                        keyboardPicker.currentIndex = keyboardPicker.indexOfValue(win.keyboardLayout)
+                    }
+                    win.error = ""
                 }
             }
-            popup: Popup {
-                y: languagePicker.height + 5*u
-                width: languagePicker.width
-                padding: 6*u
-                implicitHeight: Math.min(contentItem.implicitHeight + 2*padding, 220*u)
-                contentItem: ListView {
-                    clip: true
-                    implicitHeight: contentHeight
-                    model: languagePicker.popup.visible ? languagePicker.delegateModel : null
-                    currentIndex: languagePicker.highlightedIndex
-                    ScrollIndicator.vertical: ScrollIndicator {}
+            Label { visible: localeStep; text: trText("keyboard") }
+            ComboBox {
+                id: keyboardPicker
+                visible: localeStep
+                Layout.fillWidth: true
+                Layout.minimumHeight: touch
+                model: supportedKeyboards
+                textRole: "label"
+                valueRole: "value"
+                Accessible.name: trText("keyboard")
+                Component.onCompleted: currentIndex = indexOfValue(win.keyboardLayout)
+                onActivated: {
+                    win.keyboardLayout = currentValue
+                    win.keyboardManuallySelected = true
+                    win.error = ""
                 }
-                background: Rectangle {
-                    radius: 14*u
-                    color: win.light ? "#ffffff" : "#151e36"
-                    border.color: "#c69a60"; border.width: u
-                }
             }
-            onActivated: {
-                win.language = currentValue
-                if (!win.keyboardManuallySelected)
-                    win.keyboardLayout = keyboardForLanguage[currentValue] || win.keyboardLayout
-                win.error = ""
-            }
-        }
-        Text {
-            x: 44*u
-            y: 211*u
-            width: 272*u
-            visible: localeStep
-            text: trText("keyboard")
-            color: win.light ? "#34445a" : "#d8e3f2"
-            font.pixelSize: 13*u
-            font.bold: true
-        }
-        ComboBox {
-            id: keyboardPicker
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 234*u
-            width: 272*u; height: 48*u
-            visible: !busy && localeStep
-            model: supportedKeyboards
-            textRole: "label"
-            valueRole: "value"
-            currentIndex: Math.max(0, indexOfValue(win.keyboardLayout))
-            Accessible.name: trText("keyboard")
-            leftPadding: 16*u; rightPadding: 42*u
-            background: Rectangle { radius: 14*u; color: win.light ? "#ffffff" : "#151e36"; border.color: "#c69a60"; border.width: u }
-            contentItem: Text { text: keyboardPicker.displayText; color: win.light ? "#182435" : "white"; font.pixelSize: 15*u; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
-            indicator: Text { x: keyboardPicker.width - 32*u; y: (keyboardPicker.height-height)/2; text: keyboardPicker.popup.visible ? "⌃" : "⌄"; font.pixelSize: 23*u; font.bold: true; color: win.light ? "#80551e" : "#ffca77" }
-            delegate: ItemDelegate {
-                required property int index
-                required property var modelData
-                width: keyboardPicker.width - 12*u; height: 46*u
-                highlighted: keyboardPicker.highlightedIndex === index
-                contentItem: Text { text: modelData.label; font.pixelSize: 15*u; color: index === keyboardPicker.currentIndex ? (win.light ? "#80551e" : "#ffca77") : (win.light ? "#182435" : "white"); verticalAlignment: Text.AlignVCenter }
-                background: Rectangle { radius: 10*u; color: parent.highlighted || parent.down ? (win.light ? "#e3e8ef" : "#303b51") : index === keyboardPicker.currentIndex ? (win.light ? "#fff0d9" : "#292b38") : "transparent" }
-            }
-            popup: Popup {
-                y: keyboardPicker.height + 5*u; width: keyboardPicker.width; padding: 6*u
-                implicitHeight: Math.min(contentItem.implicitHeight + 2*padding, 220*u)
-                contentItem: ListView { clip: true; implicitHeight: contentHeight; model: keyboardPicker.popup.visible ? keyboardPicker.delegateModel : null; currentIndex: keyboardPicker.highlightedIndex; ScrollIndicator.vertical: ScrollIndicator {} }
-                background: Rectangle { radius: 14*u; color: win.light ? "#ffffff" : "#151e36"; border.color: "#c69a60"; border.width: u }
-            }
-            onActivated: {
-                win.keyboardLayout = currentValue
-                win.keyboardManuallySelected = true
-            }
-        }
-        Text {
-            id: setupTitle
-            objectName: "setupTitle"
-            anchors.horizontalCenter: parent.horizontalCenter; y: (localeStep ? 75 : 82)*u; width: 336*u
-            text: busy ? trText("starting") : localeStep ? trText("title") :
-                  [trText("full"), trText("username"), trText("pin"), trText("confirm"), user][step]
-            horizontalAlignment: Text.AlignHCenter; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 12*u
-            font.pixelSize: 25*u; font.bold: true; color: win.light ? "#182435" : "white"
-        }
-        Text {
-            x: 40*u; y: (localeStep ? 304 : 121)*u; width: 280*u; horizontalAlignment: Text.AlignHCenter
-            height: 61*u; fontSizeMode: Text.Fit; minimumPixelSize: 10*u; wrapMode: Text.Wrap; font.pixelSize: 15*u; color: error ? (win.light ? "#9b2020" : "#ffd0bd") : (win.light ? "#182435" : "#e1eaff")
-            text: error || (busy ? trText("wait") : localeStep ? trText("choose") : [
-                trText("enter"),
-                trText("suggestion"),
-                trText("digits"),
-                trText("repeat"),
-                trText("unlock")][step])
-        }
-        Image {
-            id: transitionSpinner
-            objectName: "transitionSpinner"
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 270*u
-            width: 64*u; height: 64*u
-            source: "transition-spinner.svg"
-            visible: busy
-            RotationAnimator on rotation {
-                from: 0; to: 360
-                duration: 1100
-                loops: Animation.Infinite
-                running: busy
-            }
-        }
-        Rectangle {
-            x: 24*u; y: 186*u; width: 312*u; height: 50*u; radius: 14*u
-            color: win.light ? "#faffffff" : "#ec151e36"; visible: !busy && !localeStep
-            border.color: entry.activeFocus ? "#98caff" : "#657899"
-            border.width: entry.activeFocus ? 2*u : u
-            TextInput {
+            TextField {
                 id: entry
-                Accessible.name: setupTitle.text
                 objectName: "setupInput"
-                anchors.fill: parent; anchors.margins: 8*u
-                focus: false; enabled: !busy
-                clip: true; selectByMouse: true
-                font.pixelSize: 20*u; color: win.light ? "#182435" : "white"
-                horizontalAlignment: TextInput.AlignHCenter
-                verticalAlignment: TextInput.AlignVCenter
-                maximumLength: fullNameStep ? 80 : usernameStep ? 24 : 16
-                echoMode: pinStep ? TextInput.Password : TextInput.Normal
-                passwordMaskDelay: 0
-                inputMethodHints: pinStep
-                    ? Qt.ImhDialableCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
-                    : usernameStep ? Qt.ImhNoAutoUppercase | Qt.ImhPreferLowercase | Qt.ImhNoPredictiveText
-                                   : Qt.ImhNone
+                visible: fullNameStep || usernameStep
+                enabled: visible && !busy
+                Layout.fillWidth: true
+                Layout.minimumHeight: touch
+                Accessible.name: setupTitle.text
+                text: visible && !win.pinStep ? win.value : ""
+                maximumLength: fullNameStep ? 80 : 24
+                inputMethodHints: usernameStep ? Qt.ImhNoAutoUppercase | Qt.ImhPreferLowercase | Qt.ImhNoPredictiveText : Qt.ImhNone
                 validator: RegularExpressionValidator {
-                    regularExpression: win.pinStep ? /^[0-9]*$/ : win.usernameStep ? /^[a-z0-9]*$/ : /^[^\x00-\x1f]*$/
+                    regularExpression: win.usernameStep ? /^[a-z0-9]*$/ : /^[^\x00-\x1f]*$/
                 }
-                onTextEdited: win.error = ""
+                onTextEdited: {
+                    win.value = text
+                    win.error = ""
+                }
                 onAccepted: win.advance()
             }
-        }
-        Rectangle {
-            id: proceed
-            x: 36*u; y: (localeStep ? 372 : 248)*u; width: 288*u; height: 48*u; radius: 14*u
-            visible: !busy; enabled: (localeStep || valid) && !busy
-            opacity: enabled ? 1 : 0.5
-            color: nextTap.pressed ? "#e2a94f" : "#ffca77"
-            Accessible.role: Accessible.Button
-            Accessible.name: nextLabel.text
-            Accessible.onPressAction: win.advance()
-            Text {
-                id: nextLabel
-                anchors.centerIn: parent
-                color: "#281b0b"; font.pixelSize: 17*u; font.bold: true
-                text: step === 4 ? trText("login") : trText("next")
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                type: Kirigami.MessageType.Error
+                visible: !pinStep && win.error.length > 0
+                text: win.error
             }
-            MouseArea { id: nextTap; anchors.fill: parent; onClicked: win.advance() }
+            Button {
+                id: proceed
+                Layout.fillWidth: true
+                Layout.minimumHeight: touch
+                enabled: (localeStep || valid) && !busy
+                text: step === 4 ? trText("login") : trText("next")
+                icon.name: "go-next"
+                onClicked: win.advance()
+            }
         }
+    }
+
+    QtObject {
+        id: pinState
+        property alias password: win.value
+        readonly property bool isKeyboardMode: false
+        readonly property bool waitingForAuth: win.busy
+        readonly property string pinLabel: win.error || (step === 2 ? trText("pin") :
+            step === 3 ? trText("confirm") : trText("unlock"))
+        function resetPassword() { win.value = "" }
+        function resetPinLabel() { win.error = "" }
+        function tryPassword() { if (win.pinStep) win.advance() }
+    }
+    Item {
+        anchors.fill: parent
+        visible: pinStep && !busy
+        MobileShell.StatusBar {
+            id: status
+            visible: step === 4
+            width: parent.width
+            height: 1.6 * unit
+            showTime: false
+        }
+        Mobile.MobileClock {
+            id: clock
+            transformOrigin: Item.Top
+            scale: Math.min(1, parent.height * 0.25 / Math.max(1, implicitHeight), parent.width / Math.max(1, implicitWidth))
+            visible: step === 4 && pad.y >= implicitHeight * scale + status.height
+            localeName: win.language
+            layoutAlignment: Qt.AlignHCenter
+            anchors.top: status.bottom
+            width: parent.width
+        }
+        Label {
+            visible: step !== 4
+            anchors.top: parent.top
+            anchors.horizontalCenter: parent.horizontalCenter
+            height: touch + 2 * Kirigami.Units.largeSpacing
+            width: parent.width - 3 * touch
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            wrapMode: Text.Wrap
+            Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
+            Kirigami.Theme.inherit: false
+            text: step === 2 ? trText("digits") : trText("repeat")
+        }
+        Mobile.Keypad {
+            id: pad
+            readonly property real room: parent.height - (step === 4 ? status.height + (wide ? 0 : Math.min(parent.height * 0.26, clock.implicitHeight + unit)) : touch + unit)
+            readonly property bool wide: parent.width > parent.height && parent.width > 31 * unit
+            scale: Math.min(1, Math.max(1, room) / ((wide ? 23 : 33) * unit), parent.width / ((wide ? 32 : 16) * unit))
+            width: parent.width / Math.max(0.01, scale)
+            height: (wide ? 23 : 33) * unit
+            transformOrigin: Item.TopLeft
+            y: parent.height - height * scale
+            openProgress: visible ? 1 : 0
+            lockScreenState: pinState
+            Keys.onPressed: event => {
+                if (win.busy || !win.pinStep) return
+                if (event.key === Qt.Key_Backspace) passwordBar.backspace()
+                else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) pinState.tryPassword()
+                else if (/^[0-9]$/.test(event.text)) passwordBar.keyPress(event.text)
+                else return
+                event.accepted = true
+            }
+        }
+    }
+    ColumnLayout {
+        visible: busy
+        anchors.centerIn: parent
+        BusyIndicator { running: busy; Layout.alignment: Qt.AlignHCenter }
+        Kirigami.Heading { text: trText("starting"); Layout.alignment: Qt.AlignHCenter }
+        Label { text: trText("wait"); Layout.alignment: Qt.AlignHCenter }
     }
 }

@@ -183,48 +183,15 @@ def tap(stream, x, y):
     time.sleep(0.4)
 
 
-def dialpad_height(w, h, initial, frame):
-    # Only the outer 5% on each side is wallpaper on BOTH setup pages.
-    # The old full-row comparison mistook the vanished locale card for
-    # the panel. Trace the contiguous full-width panel from the bottom.
-    margin = max(1, w // 20)
-    edges = list(range(0, margin, 2)) + list(range(w-margin, w, 2))
-    gap = 0
-    bottom = None
-    top = h
-    for y in reversed(range(h)):
-        offsets = ((w*y+x)*3 for x in edges)
-        changed = sum(initial[i:i+3] != frame[i:i+3] for i in offsets)
-        if changed > len(edges) * 0.75:
-            if bottom is None:
-                bottom = y
-            top = y
-            gap = 0
-        else:
-            gap += 1
-            if gap > max(4, h // 100):
-                break
-    if bottom is None or h-top < h//8 or h-top > h*2//3:
-        return None
-    return h-top
-
-
-def check_dialpad_detection():
-    for w, h, panel in ((360, 640, 172), (720, 1600, 480), (640, 900, 342)):
-        first = bytearray(w*h*3)
-        for y in range(h//2, h*2//3):
-            offset = (y*w+w//10)*3
-            first[offset:offset+w*2] = bytes([128])*(w*2)
-        bg = bytes(w*h*3)
-        assert dialpad_height(w, h, first, bg) is None
-        frame = bg[:(h-panel)*w*3] + bytes([64])*(panel*w*3)
-        assert dialpad_height(w, h, first, frame) == panel
-
-
 def enter_setup(path, pin=None):
     # Send real guest touch events. The PIN is generated for this snapshot only.
     with qmp_connection(path) as stream:
-        width, height, initial = screenshot(stream, path)
+        def capture(name):
+            time.sleep(0.8)
+            folder = Path.cwd().parent / "greeter-screens"
+            folder.mkdir(exist_ok=True)
+            call(stream, "screendump", filename=str(folder / (name + ".png")), format="png")
+
         def state(**expected):
             last = {}
             with socket.socket(socket.AF_UNIX) as sock:
@@ -278,6 +245,7 @@ def enter_setup(path, pin=None):
             ui = state(step=-1, language="de_DE", keyboardLayout="de")
             tap(stream, *ui["languages"])
             state(languageOpen=True)
+            capture("languages")
             type_keys(["down"] * 3 + ["ret"])
             ui = state(languageOpen=False, language="en_US", keyboardLayout="us", action="Next")
             tap(stream, *ui["languages"])
@@ -286,10 +254,20 @@ def enter_setup(path, pin=None):
             ui = state(languageOpen=False, language="de_CH", keyboardLayout="ch", action="Weiter")
             tap(stream, *ui["keyboards"])
             state(keyboardOpen=True)
+            capture("keyboards")
             type_keys(["down"] * 3 + ["ret"])
             ui = state(keyboardOpen=False, keyboardLayout="us", language="de_CH")
+            tap(stream, *ui["languages"])
+            state(languageOpen=True)
+            type_keys(["down", "ret"])
+            ui = state(languageOpen=False, language="de_AT", keyboardLayout="us")
+            tap(stream, *ui["languages"])
+            state(languageOpen=True)
+            type_keys(["up", "ret"])
+            ui = state(languageOpen=False, language="de_CH", keyboardLayout="us")
             tap(stream, *ui["next"])
             show_keyboard(0)
+            capture("name")
             type_keys("y")
             state(mapped=True)  # Swiss QWERTZ would produce Z
             type_keys(["backspace"])
@@ -300,48 +278,28 @@ def enter_setup(path, pin=None):
             state(step=1, suggested=True, focus=True)
             type_keys(["ret"])
             pin = [int(secrets.choice("0123456789")) for _ in range(4)]
-        for attempt in range(2 if first else 1):
-            if not first:
-                state(step=4, language="fr_CH", action="Connexion")
-            show_keyboard(2 + attempt if first else 4)
-            if first and attempt == 0:
-                # Compare a known hardware-key sequence with the touch confirmation.
-                type_keys(pin)
-                # Wait until the PIN field has regained focus after the
-                # onPinStepChanged input-method reset before sending Enter.
-                state(complete=True, valid=True, focus=True)
+            state(step=2, focus=True, empty=True)
+            type_keys(pin)
+            state(complete=True, valid=True)
+            capture("setup-pin")
+            type_keys(["ret"])
+            ui = state(step=3, empty=True, focus=True)
+            for digit in pin:
+                tap(stream, *ui["buttons"][str(digit)])
+            state(step=3, complete=True, valid=True)
+            tap(stream, *ui["buttons"]["E"])
+        else:
+            ui = state(step=4, language="fr_CH", action="Connexion", focus=True)
+            capture("greetd-light" if ui["light"] else "greetd-dark")
+            if not ui["light"]:
+                type_keys([(pin[0] + 1) % 10, *pin[1:]])
+                state(complete=True)
                 type_keys(["ret"])
-                state(step=3, empty=True)
-            elif first:
-                w, h = width, height
-                previous = None
-
-                def stable_panel():
-                    nonlocal previous
-                    sw, sh, frame = screenshot(stream, path)
-                    assert (sw, sh) == (w, h)
-                    measured = dialpad_height(w, h, initial, frame)
-                    stable = measured is not None and measured == previous
-                    previous = measured
-                    return stable
-
-                wait_for(stable_panel, "No stable PIN panel at bottom of frame")
-                print(f"Dialpad panel {w}x{previous} in {w}x{h}", flush=True)
-                size = min(w, previous)
-                for digit in pin:
-                    row, col = divmod((digit or 11) - 1, 3)
-                    tap(stream, 0.5 + (col - 1.5) * size / (4*w),
-                        1 - (3.5 - row) * previous / (4*h))
-                state(step=3, complete=True, valid=True)
-                type_keys(["ret"])
-            else:
-                # Touch input is tested independently. Use deterministic QMP key
-                # events for the post-OTA re-authentication to avoid coordinate
-                # drift when the virtual keypad changes its occupied screen area.
-                type_keys(pin)
-                state(complete=True, valid=True)
-                call(stream, "send-key", keys=[{"type": "qcode", "data": "ret"}],
-                     **{"hold-time": 70})
+                state(step=4, busy=False, failed=True, empty=True, focus=True)
+                capture("wrong-pin")
+            type_keys(pin)
+            state(complete=True, valid=True, failed=False)
+            type_keys(["ret"])
     return pin
 
 
@@ -1155,7 +1113,6 @@ else:
 
 
 def main():
-    check_dialpad_detection()
     with tempfile.TemporaryDirectory() as d:
         path = str(Path(d) / "guest.sock")
         vm = subprocess.Popen(["bash", "start.sh", "--test"],
@@ -1180,6 +1137,14 @@ def main():
             else:
                 raise SystemExit("No confirmed graphical login within 510 seconds")
             time.sleep(30)
+            test = (Path(__file__).resolve().parents[1] / 'tests/greeter.py').read_text()
+            with socket.socket(socket.AF_UNIX) as sock:
+                sock.settimeout(100)
+                sock.connect(path)
+                with sock.makefile("rwb") as agent:
+                    command = "runuser -u _greetd -- python3 -I - <<'PY'\n" + test + "\nPY"
+                    if not guest_check(agent, command, timeout=90):
+                        raise SystemExit("Offscreen greeter test failed")
             pin = enter_setup(path)
             check_plasma(path)
             check_wizard(path)

@@ -189,7 +189,7 @@ if __name__ == '__main__':
         state = Path(os.environ['XDG_RUNTIME_DIR']) / 'tuxphone-ui'
         def snapshot():
             tmp = state.with_suffix('.new')
-            tmp.write_text(window.property('probe'))
+            tmp.write_text(window.snapshot())
             tmp.replace(state)
         timer = QTimer()
         timer.timeout.connect(snapshot)
