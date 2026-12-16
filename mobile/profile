@@ -31,6 +31,8 @@ Packages=
         polkit-kde-agent-1
         greetd
         kwin-wayland
+        swayidle
+        libkscreen-bin
         libgl1-mesa-dri
         dbus-user-session
         qt6-wayland

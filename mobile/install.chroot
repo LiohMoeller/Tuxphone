@@ -9,6 +9,7 @@ done
 test -f /usr/share/wayland-sessions/plasma-mobile.desktop
 test -f /usr/share/applications/org.kde.plasma.keyboard.desktop
 grep -q 'pam_systemd_home.so' /etc/pam.d/common-auth
+for command in swayidle kscreen-doctor busctl; do command -v "$command"; done
 test -s /usr/lib/tuxphone/Welcome.qml
 test -s /usr/lib/tuxphone/patch_lockscreen.py
 python3 -I /usr/lib/tuxphone/patch_lockscreen.py --self-test
@@ -135,16 +136,35 @@ if not hidden:
     raise SystemExit('Could not find the desktop System Settings launcher to hide')
 print('Hidden desktop System Settings launchers:', ', '.join(sorted(hidden)))
 PYSETTINGS
-# Plasma Mobile games are an optional, separate metapackage. They must never
-# be part of the phone image; games can still be installed later through
-# Discover/Flatpak at the user's choice.
-if dpkg-query -W -f='${Status}' plasma-mobile-games 2>/dev/null | grep -qx 'install ok installed'; then
-  apt-get purge -y plasma-mobile-games
+# Removing the metapackage alone leaves the games installed. Limit the
+# purge to this suite, without autoremove of unrelated mobile components.
+games=(plasma-mobile-games bomber bovo gnugo katomic kblackbox kbreakout
+       kfourinline kigo kjumpingcube klickety klines kmahjongg knetwalk
+       kreversi kshisen ksquares ksudoku ktuberling ktuberling-data
+       lskat lskat-data skladnik)
+installed_games=()
+for pkg in "${games[@]}"; do
+  if dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -qx 'install ok installed'; then
+    installed_games+=("$pkg")
+  fi
+done
+if (( ${#installed_games[@]} )); then
+  plan=$(LC_ALL=C apt-get -s purge "${installed_games[@]}")
+  while read -r pkg; do
+    case " ${games[*]} " in
+      *" ${pkg%%:*} "*) ;;
+      *) echo "Refusing unexpected game purge dependency: $pkg" >&2; exit 1 ;;
+    esac
+  done < <(awk '$1=="Remv" || $1=="Purg" {print $2}' <<<"$plan")
+  apt-get purge -y "${installed_games[@]}"
 fi
-if dpkg-query -W -f='${Status}' plasma-mobile-games 2>/dev/null | grep -qx 'install ok installed'; then
-  echo 'Unexpected Plasma Mobile games metapackage in phone image' >&2
-  exit 1
-fi
+for pkg in "${games[@]}"; do
+  if dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -qx 'install ok installed'; then
+    echo "Unexpected Plasma Mobile game: $pkg" >&2
+    exit 1
+  fi
+done
+echo "Verified absent from image: ${games[*]}"
 test "$(dpkg-query -W -f='${Status}' lxc)" = 'install ok installed'
 for pkg in podman podman-toolbox; do
   if dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -qx 'install ok installed'; then

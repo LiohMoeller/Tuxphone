@@ -9,7 +9,7 @@ import threading
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import regional
-from PySide6.QtCore import QObject, Signal, Slot, QUrl
+from PySide6.QtCore import QObject, Signal, Slot, QUrl, QProcess, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtQml import QQmlApplicationEngine
@@ -91,6 +91,70 @@ def owner():
     return OWNER.read_text().strip() if OWNER.is_file() else ''
 
 
+class GreeterIdle(QObject):
+    """Use KWin seat activity, including wake events consumed by the compositor."""
+
+    def __init__(self, window):
+        super().__init__(window)
+        self.window = window
+        self.monitor = QProcess(self)
+        self.monitor.setProcessChannelMode(QProcess.ProcessChannelMode.ForwardedErrorChannel)
+        self.monitor.readyReadStandardOutput.connect(self.read_events)
+        self.retry = QTimer(self)
+        self.retry.setInterval(60000)
+        self.retry.timeout.connect(self.suspend)
+        self.request = QProcess(self)
+        self.request.setProcessChannelMode(QProcess.ProcessChannelMode.ForwardedChannels)
+        self.request.finished.connect(self.completed)
+        self.monitor.finished.connect(lambda *_: self.retry.stop())
+        self.monitor.start('/usr/bin/swayidle', [
+            '-w', 'timeout', '60', 'echo off', 'resume', 'echo on',
+            'timeout', '300', 'echo suspend', 'after-resume', 'echo on',
+        ])
+
+    def eligible(self):
+        return self.window.property('step') == 4 and not self.window.property('busy')
+
+    def read_events(self):
+        while self.monitor.canReadLine():
+            self.event_received(bytes(self.monitor.readLine()).strip())
+
+    def event_received(self, event):
+        if event == b'on':
+            self.retry.stop()
+            QProcess.startDetached('/usr/bin/kscreen-doctor', ['--dpms', 'on'])
+        elif self.eligible():
+            if event == b'off':
+                self.window.setProperty('value', '')
+                QProcess.startDetached('/usr/bin/kscreen-doctor', ['--dpms', 'off'])
+            elif event == b'suspend':
+                self.retry.start()
+                self.suspend()
+
+    def suspend(self):
+        if not self.eligible():
+            self.retry.stop()
+            return
+        if self.request.state() == QProcess.ProcessState.NotRunning:
+            # Unprivileged, non-interactive logind request. Never override a
+            # sleep inhibitor. Retry while idle if SSH or an update blocked it.
+            self.request.start('/usr/bin/busctl', [
+                '--system', '--allow-interactive-authorization=no', 'call',
+                'org.freedesktop.login1', '/org/freedesktop/login1',
+                'org.freedesktop.login1.Manager', 'Suspend', 'b', 'false',
+            ])
+
+    def completed(self, code, status):
+        if code == 0:
+            self.retry.stop()
+
+    def stop(self):
+        self.retry.stop()
+        self.monitor.terminate()
+        if not self.monitor.waitForFinished(1000):
+            self.monitor.kill()
+
+
 if __name__ == '__main__':
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     app = QGuiApplication([])
@@ -130,5 +194,7 @@ if __name__ == '__main__':
         timer = QTimer()
         timer.timeout.connect(snapshot)
         timer.start(200)
+    idle = GreeterIdle(window)
+    app.aboutToQuit.connect(idle.stop)
     window.frameSwapped.connect(ready)
     raise SystemExit(app.exec())
