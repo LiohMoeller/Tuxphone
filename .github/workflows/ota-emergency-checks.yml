@@ -18,3 +18,11 @@ jobs:
         with:
           persist-credentials: false
       - run: bash tests/ota-emergency.sh
+      - name: Check signed feeds with systemd-sysupdate in a disposable container
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src debian:forky bash -euc '
+            apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq systemd-container gnupg gpgv
+            export TEST_SYSUPDATE=1
+            bash tests/ota-emergency.sh
+          '
