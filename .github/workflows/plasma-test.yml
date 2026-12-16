@@ -1,16 +1,6 @@
 name: Plasma Mobile · OnePlus 6 test
 on:
   workflow_dispatch:
-  push:
-    branches: [plasma-mobile]
-    paths:
-      - 'mobile/**'
-      - 'prepare.sh'
-      - 'build.sh'
-      - 'tools/check-enchilada.sh'
-      - 'qemu/start.sh'
-      - 'qemu/test.py'
-      - '.github/workflows/plasma-test.yml'
 permissions:
   contents: read
 jobs:

@@ -449,12 +449,18 @@ raise SystemExit(app.exec())
 '''
 
 
-def guest_check(stream, script, timeout=30):
-    pid = call(stream, "guest-exec", path="/bin/sh", arg=["-c", script])["pid"]
+def guest_check(stream, script, timeout=30, output=None):
+    options = {"capture-output": True} if output is not None else {}
+    pid = call(stream, "guest-exec", path="/bin/sh", arg=["-c", script], **options)["pid"]
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         result = call(stream, "guest-exec-status", pid=pid)
         if result["exited"]:
+            if output is not None:
+                output.clear()
+                for key in ("out-data", "err-data"):
+                    output[key] = base64.b64decode(result.get(key, "")).decode(errors="replace")
+                output["exitcode"] = result.get("exitcode")
             return result.get("exitcode") == 0
         time.sleep(0.5)
     raise RuntimeError(f"Guest command timed out after {timeout} seconds")
@@ -801,6 +807,7 @@ def check_flathub(path, phase):
         sock.settimeout(45)
         sock.connect(path)
         with sock.makefile("rwb") as agent:
+            last_output = {}
             def owner(script):
                 return guest_check(agent, "systemd-run --quiet --wait --pipe --user --expand-environment=no "
                                    "--machine=tuxcheck@.host /bin/sh -ec " +
@@ -809,12 +816,17 @@ def check_flathub(path, phase):
                     test "$HOME" = /home/tuxcheck
                     marker="${XDG_STATE_HOME:-$HOME/.local/state}/tuxphone/flathub-initialized"
                     unit=tuxphone-flathub.service
+                    catalog="$(dirname "$marker")/flathub-appstream-initialized"
                     present() {
                         names=$(flatpak remotes --user --show-disabled --columns=name) || return 1
                         test "$(printf '%s\n' "$names" | grep -cx flathub)" = 1
                     }
+                    absent() {
+                        names=$(flatpak remotes --user --show-disabled --columns=name) || return 1
+                        ! printf '%s\n' "$names" | grep -qx flathub
+                    }
                     remote_snapshot() {
-                        python3 - "$HOME/.local/share/flatpak/repo/config" <<'PY'
+                        python3 - "${XDG_DATA_HOME:-$HOME/.local/share}/flatpak/repo/config" <<'PY'
 import configparser
 import json
 import sys
@@ -825,24 +837,47 @@ assert remote.get("xa.disable", "").lower() == "true", "Flathub must remain disa
 print(json.dumps(dict(remote), sort_keys=True))
 PY
                     }
+                    # Inspect the service properties from one D-Bus snapshot:
+                    # code 75 is intentionally a successful exit that forces a
+                    # delayed restart; 0 is a completed, non-retrying run.
+                    snapshot_unit() {
+                        systemctl --user show "$unit" -p ActiveState -p SubState \
+                            -p ExecMainStatus -p ExecMainStartTimestampMonotonic -p Result
+                    }
                     done_ok() {
-                        test -O "$marker" && test -f "$marker" &&
-                        test "$(systemctl --user show "$unit" -p ActiveState --value)" = inactive &&
-                        test "$(systemctl --user show "$unit" -p ExecMainStatus --value)" = 0
+                        test -O "$marker" && test -f "$marker" || return 1
+                        properties=$(snapshot_unit) || return 1
+                        printf '%s\n' "$properties" | grep -qx ActiveState=inactive &&
+                        printf '%s\n' "$properties" | grep -qx SubState=dead &&
+                        printf '%s\n' "$properties" | grep -qx ExecMainStatus=0 &&
+                        printf '%s\n' "$properties" | grep -qx Result=success &&
+                        printf '%s\n' "$properties" | grep -Eq '^ExecMainStartTimestampMonotonic=[1-9][0-9]*$'
+                    }
+                    retry_pending() {
+                        properties=$(snapshot_unit) || return 1
+                        printf '%s\n' "$properties" | grep -qx ActiveState=activating &&
+                        printf '%s\n' "$properties" | grep -qx SubState=auto-restart &&
+                        printf '%s\n' "$properties" | grep -qx ExecMainStatus=75
                     }
                     registered_offline() {
-                        test -O "$marker" && test -f "$marker" && present || return 1
-                        test "$(systemctl --user show "$unit" -p SubState --value)" = auto-restart &&
-                        test "$(systemctl --user show "$unit" -p ExecMainStatus --value)" = 75 &&
-                        test ! -e "$(dirname "$marker")/flathub-appstream-initialized"
+                        test -O "$marker" && test -f "$marker" && present &&
+                        test ! -e "$catalog" && retry_pending
                     }
-                """ + script), timeout=240 if "plasma-discover" in script else 90)
+                    stop_initializer() {
+                        systemctl --user stop "$unit" || return 1
+                        test "$(systemctl --user show "$unit" -p ActiveState --value)" = inactive
+                    }
+                """ + script), timeout=240 if "plasma-discover" in script else 90, output=last_output)
 
             def require(script, label, duration=0):
                 try:
-                    wait_for(lambda: owner(script), label, duration or 1)
-                except SystemExit:
-                    report(agent, "tail -40 /home/tuxcheck/discover-test.log; journalctl -b --no-pager -n 50 _SYSTEMD_USER_UNIT=tuxphone-flathub.service; ls -l /home/tuxcheck/.local/state/tuxphone; systemctl --user --machine=tuxcheck@.host status tuxphone-flathub.service")
+                    if duration:
+                        wait_for(lambda: owner(script), label, duration)
+                    elif not owner(script):
+                        raise SystemExit(label)
+                except (SystemExit, RuntimeError):
+                    print("Last Flathub probe:", last_output, flush=True)
+                    report(agent, "tail -40 /home/tuxcheck/discover-test.log; journalctl -b --no-pager -n 50 _SYSTEMD_USER_UNIT=tuxphone-flathub.service; ls -l /home/tuxcheck/.local/state/tuxphone; systemctl --user --machine=tuxcheck@.host status tuxphone-flathub.service; systemctl --user --machine=tuxcheck@.host show tuxphone-flathub.service -p ActiveState -p SubState -p ExecMainStatus -p Result -p NRestarts -p ExecMainStartTimestampMonotonic; runuser -u tuxcheck -- flatpak remotes --user --show-disabled --columns=name,url,options")
                     raise
 
             if not guest_check(agent, r"""
@@ -854,31 +889,37 @@ PY
 
             if phase == "removed":
                 require(r"""
-                    done_ok
-                    names=$(flatpak remotes --user --show-disabled --columns=name)
-                    ! echo "$names" | grep -qx flathub
-                """, "Removed source returned after OTA")
+                    done_ok && absent && test ! -e "$catalog"
+                """, "Removed source returned after OTA", 120)
                 # Exercise migration of an uninitialised profile on the updated /usr.
-                require('rm "$marker" && systemctl --user start "$unit"', "Cannot simulate old profile")
-                require("registered_offline", "OTA profile migration failed", 90)
+                require('stop_initializer && rm "$marker" && systemctl --user start "$unit"', "Cannot simulate old profile")
+                require("registered_offline", "OTA profile migration failed", 120)
                 return
 
             if phase == "relogin":
                 # The previous phase deliberately disabled the remote.
                 # A disabled remote must finish without scheduling a retry.
-                require("done_ok && present", "Missing initialized user Flathub after relogin", 90)
+                require("done_ok && present && test ! -e \"$catalog\"", "Missing initialized user Flathub after relogin", 120)
             else:
-                require("registered_offline", "Missing offline user Flathub or marker: " + phase, 90)
+                require("registered_offline", "Missing offline user Flathub or marker: " + phase, 120)
             if phase == "login":
                 require(r"""
-                    test -s "$HOME/.local/share/flatpak/repo/flathub.trustedkeys.gpg"
-                    grep -qx 'gpg-verify=true' "$HOME/.local/share/flatpak/repo/config"
+                    repo="${XDG_DATA_HOME:-$HOME/.local/share}/flatpak/repo"
+                    test -s "$repo/flathub.trustedkeys.gpg"
+                    python3 - "$repo/config" <<'PYTHON'
+import configparser, sys
+config = configparser.ConfigParser(interpolation=None)
+config.read(sys.argv[1])
+remote = config['remote "flathub"']
+assert remote.getboolean("gpg-verify")
+assert remote["url"] == "https://dl.flathub.org/repo/"
+PYTHON
                 """, "Missing Flathub signing key or GPG verification")
                 print("Confirmed offline user Flathub and trusted key", flush=True)
                 require(r"""
                     plasma-discover >"$HOME/discover-test.log" 2>&1 &
                     app=$!
-                    trap 'kill "$app" 2>/dev/null || true' EXIT
+                    trap 'kill "$app" 2>/dev/null || true; wait "$app" 2>/dev/null || true' EXIT
                     for attempt in $(seq 1 90); do
                         kill -0 "$app"
                         if grep -q '/discover/flatpak-backend.so' "/proc/$app/maps"; then
@@ -892,46 +933,43 @@ PY
                 """, "Discover Flatpak plugin unavailable")
                 # Keep the existing remote disabled and compare its configuration.
                 require(r"""
-                    systemctl --user stop "$unit"
+                    stop_initializer
                     flatpak remote-modify --user --disable flathub
                     remote_snapshot > "$HOME/config.stable"
                     rm "$marker"
                     systemctl --user start "$unit"
                 """, "Cannot prepare existing remote test")
-                require('done_ok && snapshot=$(remote_snapshot) && test "$snapshot" = "$(cat "$HOME/config.stable")"', "Existing source changed", 60)
+                require('done_ok && snapshot=$(remote_snapshot) && test "$snapshot" = "$(cat "$HOME/config.stable")"', "Existing source changed", 120)
                 return
 
             require(r"""
                 snapshot=$(remote_snapshot)
                 test "$snapshot" = "$(cat "$HOME/config.stable")"
+                stop_initializer
                 flatpak remote-delete --user flathub
                 systemctl --user start "$unit"
             """, "Login changed existing Flathub")
-            require('done_ok && ! present', "Deleted source was restored", 30)
+            require('done_ok && absent && test ! -e "$catalog"', "Deleted source was restored", 120)
             if os.environ.get("TUXPHONE_OTA_DISK"):
                 # Carry an intentional deletion across the actual reboot.
                 return
 
-            # Simulate an old profile without a marker. Force a real failure
-            # before registration by blocking the state directory temporarily.
+            # Simulate an old profile and inject an invalid marker. Repair it
+            # with a single atomic rmdir while a retry is pending; replacing
+            # an entire directory with two renames would introduce a race.
             require(r"""
-                systemctl --user stop "$unit"
+                stop_initializer
                 rm "$marker"
-                dir=$(dirname "$marker")
-                mv "$dir" "$dir.saved"
-                touch "$dir"
+                mkdir "$marker"
                 systemctl --user start "$unit"
             """, "Cannot inject a temporary state error")
             require(r"""
-                test "$(systemctl --user show "$unit" -p SubState --value)" = auto-restart &&
-                test ! -e "$marker" && ! present
-            """, "Failure did not schedule a retry", 20)
+                retry_pending && test -d "$marker" && absent
+            """, "Failure did not schedule a retry", 90)
             require(r"""
-                dir=$(dirname "$marker")
-                rm "$dir"
-                mv "$dir.saved" "$dir"
-            """, "Cannot restore state directory")
-            require("registered_offline", "Automatic retry failed", 90)
+                rmdir "$marker"
+            """, "Cannot repair invalid marker")
+            require("registered_offline", "Automatic retry failed", 150)
 
 
 def change_language(path, pin):
@@ -1081,7 +1119,6 @@ else:
             return False
 
     wait_for(booted_update, "Did not boot the updated system version", duration=600)
-    time.sleep(15)
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(40)
         sock.connect(path)
@@ -1135,6 +1172,7 @@ else:
 
 
 def main():
+    start_time = time.monotonic()
     with tempfile.TemporaryDirectory() as d:
         path = str(Path(d) / "guest.sock")
         vm = subprocess.Popen(["bash", "start.sh", "--test"],
@@ -1148,7 +1186,7 @@ def main():
                 try:
                     diagnose = time.monotonic() > diagnose_at
                     if ready(path, diagnose):
-                        print("Tuxphone QEMU: writable /home, DRM, greetd and Qt greeter frame confirmed.")
+                        print(f"Tuxphone QEMU: writable /home, DRM, greetd and Qt greeter frame confirmed after {time.monotonic() - start_time:.1f}s.", flush=True)
                         break
                     if diagnose:
                         diagnose_at = time.monotonic() + 120
@@ -1158,7 +1196,6 @@ def main():
                 time.sleep(5)
             else:
                 raise SystemExit("No confirmed graphical login within 510 seconds")
-            time.sleep(30)
             test = (Path(__file__).resolve().parents[1] / 'tests/greeter.py').read_text()
             with socket.socket(socket.AF_UNIX) as sock:
                 sock.settimeout(100)
@@ -1167,8 +1204,10 @@ def main():
                     command = "runuser -u _greetd -- python3 -I - <<'PY'\n" + test + "\nPY"
                     if not guest_check(agent, command, timeout=90):
                         raise SystemExit("Offscreen greeter test failed")
+            login_time = time.monotonic()
             pin = enter_setup(path)
             check_plasma(path)
+            print(f"First graphical login: {time.monotonic() - login_time:.1f}s", flush=True)
             check_wizard(path)
             check_keyboard(path)
             check_owner(path, pin)
@@ -1176,7 +1215,10 @@ def main():
             change_language(path, pin)
             check_flathub(path, "relogin")
             if os.environ.get("TUXPHONE_OTA_DISK"):
+                ota_time = time.monotonic()
                 ota_update(path, pin, vm)
+                print(f"Signed OTA and post-update checks: {time.monotonic() - ota_time:.1f}s", flush=True)
+            print(f"QEMU validation completed in {time.monotonic() - start_time:.1f}s", flush=True)
         finally:
             vm.terminate()
             try:

@@ -12,7 +12,23 @@ if [[ -z ${QEMU_EFI:-} ]]; then
   done
 fi
 [[ -r ${QEMU_EFI:-} ]] || { echo 'Set QEMU_EFI to the ARM64 UEFI firmware file (QEMU_EFI.fd).' >&2; exit 1; }
-args=(-machine "virt,gic-version=3,accel=tcg" -cpu cortex-a76 -smp 2 -m 4096
+# Hosted ARM runners are native ARM64, but KVM may not be exposed.
+# Probe the actual machine and CPU initialization rather than assuming that
+# qemu -accel help or the presence of /dev/kvm guarantees usability.
+accel=tcg
+cpu=cortex-a76
+if [[ $(uname -m) == aarch64 && -r /dev/kvm && -w /dev/kvm ]] && command -v timeout >/dev/null; then
+  if timeout 5s qemu-system-aarch64 -machine virt,gic-version=3,accel=kvm \
+      -cpu host -smp 2 -m 4096 -S -nodefaults -display none -monitor none -serial none \
+      > /dev/null 2>&1; then
+    : # A probe must stay running until timeout, not exit normally.
+  elif [[ $? == 124 ]]; then
+    accel=kvm
+    cpu=host
+  fi
+fi
+echo "QEMU accelerator=$accel cpu=$cpu host=$(uname -m) vcpus=2 RAM=4096MiB" >&2
+args=(-machine "virt,gic-version=3,accel=$accel" -cpu "$cpu" -smp 2 -m 4096
       -bios "$QEMU_EFI" -monitor none
       -drive "if=none,id=os,file=$disk,format=qcow2,snapshot=on"
       -device "virtio-blk-pci,drive=os" -device virtio-rng-pci

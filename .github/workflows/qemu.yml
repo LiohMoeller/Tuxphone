@@ -8,19 +8,34 @@ on:
       recipe_pin:
         type: string
         default: ''
+      validated:
+        type: boolean
+        default: false
+      reuse:
+        type: boolean
+        default: false
   workflow_dispatch:
-  push:
-    branches: [plasma-mobile]
-    paths:
-      - 'qemu/**'
-      - 'mobile/**'
-      - 'prepare.sh'
-      - '.github/workflows/qemu.yml'
+    inputs:
+      ota:
+        description: Validate the signed OTA path instead of preview
+        type: boolean
+        default: false
+      reuse:
+        description: Reuse an exactly matching recent main artifact if available
+        type: boolean
+        default: true
 permissions:
   contents: read
+  actions: read
 
 jobs:
+  preflight:
+    if: ${{ !inputs.validated }}
+    uses: ./.github/workflows/preflight.yml
+
   vm:
+    needs: preflight
+    if: ${{ !cancelled() && (needs.preflight.result == 'success' || (inputs.validated && needs.preflight.result == 'skipped')) }}
     concurrency:
       group: tuxphone-qemu-${{ inputs.ota && 'ota' || 'preview' }}-${{ github.workflow }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
       cancel-in-progress: ${{ github.event_name == 'push' }}
@@ -30,17 +45,49 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Select resolved recipe revision
+        id: recipe
         env:
           PIN: ${{ inputs.recipe_pin }}
         run: |
-          if [[ -n "$PIN" ]]; then
-            [[ "$PIN" =~ ^[0-9a-f]{40}$ ]]
-            sed -i "s/^pin=.*/pin=$PIN/" prepare.sh
-          fi
-      - name: Build and audit QEMU image
+          if [[ -z "$PIN" ]]; then PIN=$(sed -n 's/^pin=//p' prepare.sh); fi
+          [[ "$PIN" =~ ^[0-9a-f]{40}$ ]]
+          echo "pin=$PIN" >> "$GITHUB_OUTPUT"
+      - name: Find exact QEMU artifact for test-only validation
+        id: reuse
+        if: inputs.reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PIN: ${{ steps.recipe.outputs.pin }}
+          MODE: ${{ inputs.ota && 'ota' || 'preview' }}
+          ARTIFACT: ${{ inputs.ota && 'Tuxphone-qemu-ota-arm64' || 'Tuxphone-qemu-arm64' }}
         run: |
-          docker run --rm --privileged -e OTA_TEST="${{ inputs.ota }}" -v "$PWD:/src" -w /src debian:forky bash -euc '
+          if bash ci/reuse-qemu.sh "$MODE" "$PIN" "$ARTIFACT"; then
+            echo 'hit=true' >> "$GITHUB_OUTPUT"
+          else
+            rm -rf out/qemu
+            echo 'hit=false' >> "$GITHUB_OUTPUT"
+            echo 'No eligible exact artifact; building a new one.'
+          fi
+      - name: Cache epoch
+        if: steps.reuse.outputs.hit != 'true'
+        id: cache-day
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v5
+        id: packages
+        if: steps.reuse.outputs.hit != 'true'
+        with:
+          path: work-cache/packages
+          key: tuxphone-mkosi-v27.1-debs-v1-arm64-sid-${{ steps.cache-day.outputs.date }}
+          restore-keys: tuxphone-mkosi-v27.1-debs-v1-arm64-sid-
+      - name: Build and audit QEMU image
+        if: steps.reuse.outputs.hit != 'true'
+        env:
+          PIN: ${{ steps.recipe.outputs.pin }}
+        run: |
+          sed -i "s/^pin=.*/pin=$PIN/" prepare.sh
+          time docker run --rm --privileged -e OTA_TEST="${{ inputs.ota }}" -v "$PWD:/src" -w /src debian:forky bash -euc '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update
             apt-get install -y git curl ca-certificates python3-cairosvg imagemagick gnupg gpgv openssl mkosi make xz-utils qemu-utils e2fsprogs dpkg-dev debhelper cmake g++ qt6-base-dev qt6-declarative-dev qt6-l10n-tools
@@ -52,6 +99,27 @@ jobs:
       - name: Remove disposable VM signing key
         if: always()
         run: sudo rm -f work/base/preview/mkosi.key
+      - name: Package cache size and permissions
+        if: steps.reuse.outputs.hit != 'true'
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" work-cache/packages
+          du -sh work-cache/packages
+          echo "Package cache exact hit: ${{ steps.packages.outputs.cache-hit }}"
+      - uses: actions/cache/save@v5
+        if: steps.reuse.outputs.hit != 'true' && !inputs.ota && steps.packages.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        with:
+          path: work-cache/packages
+          key: ${{ steps.packages.outputs.cache-primary-key }}
+      # Keep one immutable artifact for both failed-test retries and release.
+      # Only the fresh-release workflow can publish; reused images never do.
+      - uses: actions/upload-artifact@v6
+        if: steps.reuse.outputs.hit != 'true'
+        with:
+          name: ${{ inputs.ota && 'Tuxphone-qemu-ota-arm64' || 'Tuxphone-qemu-arm64' }}
+          path: out/qemu/
+          if-no-files-found: error
+          retention-days: ${{ inputs.ota && 2 || 14 }}
+          compression-level: ${{ inputs.ota && 1 || 0 }}
       - name: Boot a throwaway snapshot and check graphics and login services
         working-directory: out/qemu
         run: |
@@ -61,16 +129,8 @@ jobs:
           if [[ "${{ inputs.ota }}" == true ]]; then
             export TUXPHONE_OTA_DISK="$PWD/ota-feed.ext4"
           fi
-          python3 ../../qemu/test.py
+          time python3 ../../qemu/test.py
           sha256sum -c SHA256SUMS
-      - uses: actions/upload-artifact@v6
-        if: ${{ !inputs.ota }}
-        with:
-          name: Tuxphone-qemu-arm64
-          path: out/qemu/
-          if-no-files-found: error
-          retention-days: 14
-          compression-level: 0
 
       - uses: actions/upload-artifact@v6
         if: always()

@@ -6,7 +6,9 @@ test "$(uname -m)" = aarch64
 project=$PWD
 ./prepare.sh
 ./tools/build-update-app.sh
-mkosi_args=(-C preview --hostname tuxphone --profile image-immutable,device-qemu,tuxphone)
+mkdir -p "$project/work-cache/packages"
+mkosi_args=(-C preview --hostname tuxphone --profile image-immutable,device-qemu,tuxphone
+  --package-cache-dir="$project/work-cache/packages")
 if [[ ${1:-} == --ota ]]; then
   mkdir -p "$project/work-cache"
   cache=$(mktemp -d "$project/work-cache/qemu-incremental.XXXXXXXX")
@@ -27,7 +29,7 @@ install -m644 qemu/start.sh "$out/start.sh"
 cd work/base
 version=$(date -u +%Y%m%d%H%M%S)
 ./bengalos-builder.py --version "$version" preview
-mkosi "${mkosi_args[@]}" build
+mkosi "${mkosi_args[@]}" --cache-only=never build
 raw="$PWD/preview/mkosi.output/Tuxphone_${version}.raw"
 test -s "$raw"
 python3 "$project/tools/audit-ssh.py" "$raw"
@@ -55,7 +57,7 @@ if [[ ${1:-} == --ota ]]; then
   feed=$(mktemp -d "$PWD/ota-feed.XXXXXXXX")
   for suffix in usr.raw usr-verity.raw usr-verity-sig.raw efi; do
     file=Tuxphone_$next.$suffix
-    xz -T2 -0 -c "preview/mkosi.output/$file" >"$feed/$file.xz"
+    time xz -T0 --memlimit-compress=1GiB -0 -c "preview/mkosi.output/$file" >"$feed/$file.xz"
   done
   (
     cd "$feed"
@@ -68,4 +70,5 @@ if [[ ${1:-} == --ota ]]; then
   mkfs.ext4 -q -F -m 0 -d "$feed" "$out/ota-feed.ext4"
   chmod 644 "$out/ota-feed.ext4"
   printf '%s\n' "$next" >"$out/ota-version.txt"
+  (cd "$out" && sha256sum ota-feed.ext4 ota-version.txt >> SHA256SUMS)
 fi

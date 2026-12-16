@@ -1,0 +1,44 @@
+name: Tuxphone preflight
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Ensure host validation dependencies
+        run: |
+          if ! /usr/bin/python3 -c 'import yaml' || ! test -r /usr/share/X11/xkb/rules/evdev || ! ldconfig -p | grep 'libxkbcommon.so.0' >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y python3-yaml libxkbcommon0 xkb-data
+          fi
+      - name: Python, shell and workflow syntax
+        run: |
+          python3 ci/preflight.py
+          /usr/bin/python3 - <<'PY'
+          from pathlib import Path
+          import yaml
+          for path in Path(".github/workflows").glob("*.yml"):
+              data = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
+              assert "on" in data and data["jobs"], path
+          PY
+      - name: Flathub and locale state transitions
+        run: |
+          python3 -m unittest discover -s mobile -p 'test_*.py' -v
+          python3 -m unittest discover -s ci -p 'test_*.py' -v
+      - name: Existing offline release, installer and OTA security regressions
+        run: |
+          python3 tools/test-release-notes.py
+          bash tools/test-flash-oneplus6.sh
+          bash tests/ota-emergency.sh
+      - name: Validate installed systemd unit definitions
+        run: |
+          systemd-analyze verify --user --man=no mobile/tuxphone-flathub.service mobile/tuxphone-sync.{path,service} mobile/tuxphone-logout.service
+          systemd-analyze verify --man=no mobile/tuxphone-{account,locale}{.socket,@.service}

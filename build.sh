@@ -20,10 +20,12 @@ fi
 mkdir -p out
 mkdir "out/$soc"
 out=$PWD/out/$soc
+mkdir -p "$PWD/work-cache/packages"
 cd work/base
 version=$(date -u +%Y%m%d%H%M%S)
 ./bengalos-builder.py --version "$version" preview
-mkosi -C preview --hostname tuxphone --profile "image-immutable,device-$soc,tuxphone" build
+mkosi -C preview --hostname tuxphone --profile "image-immutable,device-$soc,tuxphone" \
+  --package-cache-dir="$(realpath "$out/../../work-cache/packages")" --cache-only=never build
 python3 - "$out/upstream.txt" <<'PYTHON'
 import json, glob, sys
 paths = glob.glob('preview/mkosi.output/*.manifest')
@@ -63,7 +65,13 @@ rm verified.raw
 for suffix in img usr.raw usr-verity.raw usr-verity-sig.raw efi; do
   file=Tuxphone_$version.$suffix
   test -s "$file" || { echo "Missing $file" >&2; ls -lh; exit 1; }
-  xz -T3 -"${XZ_LEVEL:-3}" -c "$file" >"$out/$file.xz"
+  # Flash releases are split into parts, so use the faster XZ preset for
+  # the flash image. Keep the OTA preset and its single-asset size cap.
+  level=${XZ_LEVEL:-3}
+  if [[ "$suffix" == img ]]; then level=${XZ_FLASH_LEVEL:-${XZ_LEVEL:-1}}; fi
+  echo "Compressing $suffix (preset $level)" >&2
+  time xz -T0 --memlimit-compress=1GiB -"$level" -c "$file" >"$out/$file.xz"
+  stat -c '%n: %s bytes' "$out/$file.xz"
   if [[ ${TUXPHONE_FEED:-} == */ota-plasma-* && "$suffix" != img ]] &&
      (( $(stat -c%s "$out/$file.xz") >= 2147483648 )); then
     xz -T2 -9 -c "$file" >"$out/$file.xz"
@@ -73,7 +81,7 @@ for suffix in img usr.raw usr-verity.raw usr-verity-sig.raw efi; do
 done
 cd "$out"
 version_stem=Tuxphone_$version
-xz -t ./*.xz
+time xz -T0 -t ./*.xz
 sha256sum upstream.txt *.xz >SHA256SUMS
 if [[ -n ${TUXPHONE_RELEASE_KEYS:-} ]]; then
   # The upload runs outside the root-owned container. Keep the original keyring private.

@@ -16,3 +16,5 @@ RestartForceExitStatus=75
 RestartSec=60s
 UMask=0077
 NoNewPrivileges=yes
+KillMode=control-group
+TimeoutStopSec=15s
