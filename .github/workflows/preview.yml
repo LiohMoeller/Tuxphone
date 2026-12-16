@@ -193,7 +193,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        soc: [sdm845, sdm670, sc7280]
+        soc: [sdm670, sc7280] # SDM845 hardware quarantine (bcacc4dd)
     needs: [promotion, phone, qemu-ota, qemu-preview, release]
     if: >-
       always() && !cancelled() && github.repository == 'LiohMoeller/Tuxphone' &&
