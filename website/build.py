@@ -29,6 +29,7 @@ repo = 'https://github.com/LiohMoeller/Tuxphone'
 community = 'https://spacefun.ch/community'
 docs = {}
 devices = {}
+localized_devices = {}
 warnings = {}
 sources = []
 
@@ -48,11 +49,13 @@ for language in names:
     source = source[:alert.start()] + source[alert.end():]
     sections = re.split(r'^## ',source,flags=re.M)[1:]
     table,*guide = sections
+    localized_devices[language] = {}
+    for row in re.findall(r'^\|(.+)\|\s*$', table, re.M)[2:]:
+        model, profile, status = [v.strip() for v in row.split('|')]
+        localized_devices[language][model] = status
+    assert localized_devices[language], f'{filename}: no device data'
     if language == 'de':
-        for row in re.findall(r'^\|(.+)\|\s*$',table,re.M)[2:]:
-            model,profile,status = [v.strip() for v in row.split('|')]
-            devices[model] = status
-        assert devices
+        devices.update(localized_devices[language])
     assert 'releases/latest' in guide[0], filename
     docs[language] = []
     for index, section in enumerate(guide):
@@ -93,8 +96,8 @@ for code,label in names.items():
     options = ''.join(f'<button lang="{c}" role="menuitemradio" aria-checked="{str(c==code).lower()}">{esc(n)}</button>' for c,n in names.items())
     features = ''.join(f'<div><b>{t}</b>{p}</div>' for t,p in [(t1,p1),(t2,p2),(t3,p3)])
     rows = ''
-    for model,status in devices.items():
-        state = dev if status=='In Entwicklung' else esc(status)
+    for model,status in localized_devices[language].items():
+        state = esc(status)
         style = 'preview' if status=='Preview' else 'pending'
         rows += f'<li>{esc(model)}<span class="{style}">{state}</span></li>'
     manual,*more = docs[language]
