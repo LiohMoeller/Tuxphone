@@ -51,7 +51,10 @@ for language in names:
     table,*guide = sections
     localized_devices[language] = {}
     for row in re.findall(r'^\|(.+)\|\s*$', table, re.M)[2:]:
-        model, profile, status = [v.strip() for v in row.split('|')]
+        cells = [v.strip() for v in row.strip().strip('|').split('|')]
+        if len(cells) != 3:
+            raise ValueError(f'{filename}: malformed device row: {row}')
+        model, profile, status = cells
         localized_devices[language][model] = status
     assert localized_devices[language], f'{filename}: no device data'
     if language == 'de':
