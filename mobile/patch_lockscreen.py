@@ -76,9 +76,7 @@ def patch_state(source: str) -> str:
         '        if (responsePending) {\n'
         '            Qt.callLater(root.respondToPrompt);\n'
         '        } else if (waitingForAuth && !pinError) {\n'
-        '            waitingForAuth = false;\n'
-        '            resetPassword();\n'
-        '            pinLabel = message;\n'
+        '            // Wait for onFailed; never show raw PAM prompt text in the PIN label.\n'
         '        }\n'
         '    }\n',
         "single queued PAM response")
