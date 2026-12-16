@@ -60,7 +60,7 @@ for language in names:
         # Some translations use a linked download heading.
         title = re.sub(r'\[([^]]+)\]\([^)]+\)', r'\1', title)
         body = body.replace('](mobile/CREDITS)','](../CREDITS)')
-        images = re.findall(r'!\[.*?\]\((docs/installer/[^)]+)\)',body)
+        images = re.findall(r'!\[([^]]+)\]\((docs/installer/[^)]+)\)', body)
         if index == 0:
             assert images, f'{filename}: no installer screenshots'
         for description, image in images:
@@ -70,7 +70,7 @@ for language in names:
             alt, image = match.group(1), match.group(2)
             digest = hashlib.sha256(Path(image).read_bytes()).hexdigest()[:16]
             return f'![{alt}](../{image}?v={digest})'
-        body = re.sub(r'!\\[([^]]+)\\]\\((docs/installer/[^)]+)\\)',version_image,body)
+        body = re.sub(r'!\[([^]]+)\]\((docs/installer/[^)]+)\)', version_image, body)
         html = render(body).replace('<img ', '<img loading="lazy" ')
         if index == 0:
             docs[language].append(f'<div class="manual"><h3>{esc(title)}</h3>{html}</div>')
