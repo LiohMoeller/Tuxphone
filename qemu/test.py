@@ -219,6 +219,14 @@ def enter_setup(path, pin=None):
             print("Greeter confirmed", expected, flush=True)
             return last
 
+        def select_row(picker, value):
+            time.sleep(0.5)
+            ui = state(**{picker + "Open": True})
+            rows = ui[picker + "Rows"]
+            if value not in rows:
+                raise SystemExit(f"Missing visible {picker} row {value}: {list(rows)}")
+            tap(stream, *rows[value])
+
         def show_keyboard(step):
             tap(stream, *state(step=step)["input"])
             state(step=step, focus=True)
@@ -246,24 +254,24 @@ def enter_setup(path, pin=None):
             tap(stream, *ui["languages"])
             state(languageOpen=True)
             capture("languages")
-            type_keys(["down"] * 3 + ["ret"])
+            select_row("language", "en_US")
             ui = state(languageOpen=False, language="en_US", keyboardLayout="us", action="Next")
             tap(stream, *ui["languages"])
             state(languageOpen=True)
-            type_keys(["up", "up", "ret"])
+            select_row("language", "de_CH")
             ui = state(languageOpen=False, language="de_CH", keyboardLayout="ch", action="Weiter")
             tap(stream, *ui["keyboards"])
             state(keyboardOpen=True)
             capture("keyboards")
-            type_keys(["down"] * 3 + ["ret"])
+            select_row("keyboard", "us")
             ui = state(keyboardOpen=False, keyboardLayout="us", language="de_CH")
             tap(stream, *ui["languages"])
             state(languageOpen=True)
-            type_keys(["down", "ret"])
+            select_row("language", "de_AT")
             ui = state(languageOpen=False, language="de_AT", keyboardLayout="us")
             tap(stream, *ui["languages"])
             state(languageOpen=True)
-            type_keys(["up", "ret"])
+            select_row("language", "de_CH")
             ui = state(languageOpen=False, language="de_CH", keyboardLayout="us")
             tap(stream, *ui["next"])
             show_keyboard(0)

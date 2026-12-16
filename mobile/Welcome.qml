@@ -33,6 +33,28 @@ Window {
         const p = item.mapToItem(contentItem, item.width / 2, item.height / 2)
         return [p.x / width, p.y / height]
     }
+    // Read only the on-screen delegate positions for touch tests, including
+    // styles which wrap their list view inside a scroll container.
+    function choices(picker) {
+        const points = {}
+        if (!picker.popup.opened) return points
+        function visit(item) {
+            if (!item || !item.visible) return
+            if (typeof item.itemAtIndex === "function") {
+                for (let i = 0; i < picker.count; ++i) {
+                    const row = item.itemAtIndex(i)
+                    if (!row || !row.visible || !row.height) continue
+                    const local = row.mapToItem(item, row.width / 2, row.height / 2)
+                    if (local.y >= 0 && local.y < item.height)
+                        points[picker.valueAt(i)] = center(row)
+                }
+                return
+            }
+            for (const child of item.children) visit(child)
+        }
+        visit(picker.popup.contentItem)
+        return points
+    }
     function snapshot() {
         if (!testing) return ""
         const buttons = {}
@@ -43,7 +65,7 @@ Window {
             }
         }
         return JSON.stringify({
-        buttons,
+        buttons, languageRows: choices(languagePicker), keyboardRows: choices(keyboardPicker),
         step, language, keyboardLayout, busy, valid, error,
         languageOpen: languagePicker.popup.visible, keyboardOpen: keyboardPicker.popup.visible,
         action: proceed.text, light, failed: error.length > 0,
