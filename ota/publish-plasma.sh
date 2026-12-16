@@ -3,9 +3,11 @@ set -euo pipefail
 repo=LiohMoeller/Tuxphone
 soc=${2:-sdm845}
 case "$soc" in sdm845|sdm670|sc7280) ;; *) exit 2 ;; esac
-# SDM845 publication is invoked only by the dedicated gated workflow after
-# signed image verification and all required CI/QEMU jobs succeed. The
-# separate manual/scheduled matrix intentionally excludes SDM845.
+# Hardware quarantine: no SDM845 OTA until physical test and explicit approval.
+if [[ "$soc" == sdm845 ]]; then
+  echo 'ERROR: SDM845 OTA publication quarantined after hardware boot failure; do not publish.' >&2
+  exit 78
+fi
 tag=ota-plasma-$soc
 verify=$(realpath "$(dirname "$0")/verify-platform.sh")
 cd "${1:?Specify the staged release asset directory}"
