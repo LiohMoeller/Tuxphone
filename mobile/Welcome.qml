@@ -321,7 +321,7 @@ Window {
     }
     Item {
         anchors.fill: parent
-        visible: pinStep && !busy
+        visible: pinStep && (!busy || step === 4)
         MobileShell.StatusBar {
             id: status
             visible: step === 4
@@ -356,6 +356,7 @@ Window {
         }
         Mobile.Keypad {
             id: pad
+            enabled: !busy
             readonly property real room: parent.height - (step === 4
                 ? status.height + (wide ? 0 : Math.min(parent.height * 0.26, clock.implicitHeight + unit))
                 : pinHeading.y + pinHeading.height + Kirigami.Units.largeSpacing)
@@ -378,9 +379,9 @@ Window {
         }
     }
     ColumnLayout {
-        visible: busy
+        visible: busy && step === 3
         anchors.centerIn: parent
-        BusyIndicator { running: busy; Layout.alignment: Qt.AlignHCenter }
+        BusyIndicator { running: parent.visible; Layout.alignment: Qt.AlignHCenter }
         Kirigami.Heading { text: trText("starting"); Layout.alignment: Qt.AlignHCenter }
         Label { text: trText("wait"); Layout.alignment: Qt.AlignHCenter }
     }
