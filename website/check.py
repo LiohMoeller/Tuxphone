@@ -3,7 +3,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from threading import Thread
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-import json, re
+import json, re, hashlib
 
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self,*args):
@@ -37,12 +37,13 @@ with sync_playwright() as pw:
         images = page.locator('#install .manual img')
         assert len(expected) >= 5 and images.count() == len(expected), code
         assert page.locator('#install .warning').inner_text().strip()
+        assert page.locator('link[rel="canonical"]').get_attribute('href') == 'https://tuxphone.spacefun.ch/' + code + '/'
         assert page.locator('#explore details').count() > 0
         assert not page.locator(f'#explore details:not([lang="{code}"])').count()
         for idx, path in enumerate(expected):
             image = images.nth(idx)
             assert path.startswith(f'docs/installer/{code}/')
-            assert image.get_attribute('src') == '../' + path
+            assert image.get_attribute('src') == '../' + path + '?v=' + hashlib.sha256(Path(path).read_bytes()).hexdigest()[:16]
             assert image.is_visible() and image.get_attribute('alt')
             image.evaluate('async img => { img.loading="eager"; await img.decode() }')
             assert image.evaluate('img => img.naturalWidth > 0')
