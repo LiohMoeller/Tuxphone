@@ -7,7 +7,7 @@ repo=$(sed -n 's/^repository=//p' mobile/update-app.lock)
 tag=$(sed -n 's/^release_tag=//p' mobile/update-app.lock)
 pin=$(sed -n 's/^commit=//p' mobile/update-app.lock)
 version=$(sed -n 's/^version=//p' mobile/update-app.lock)
-[[ "$repo" == "https://github.com/LiohMoeller/Tuxphone-Update" ]]
+[[ "$repo" == "https://github.com/LiohMoeller/Tuxupdate" ]]
 [[ "$tag" =~ ^v[0-9A-Za-z._-]+$ ]]
 [[ "$pin" =~ ^[0-9a-f]{40}$ ]]
 arch=$(dpkg --print-architecture)
