@@ -53,7 +53,31 @@ for soc in sdm845 sdm670 sc7280; do
   cp private "$soc.private"
   BUNDLE=$(tar -cf - "$soc.private" | base64 -w0)
   export BUNDLE
+  if [[ ${TEST_SYSUPDATE:-} == 1 ]]; then
+    tool=/usr/lib/systemd/systemd-sysupdate
+    "$tool" --version
+    install -Dm644 public.gpg /etc/systemd/import-pubring.gpg
+    mkdir -p defs target
+    cat >defs/ota.transfer <<EOF
+[Transfer]
+Verify=yes
+[Source]
+Type=url-file
+Path=file://$FEED/
+MatchPattern=Tuxphone_@v.usr.raw.xz
+[Target]
+Type=regular-file
+Path=$root/target
+MatchPattern=Tuxphone_@v.usr.raw
+EOF
+    "$tool" --definitions="$root/defs" list >before
+    grep -q 20260102000000 before
+  fi
   bash emergency-stop.sh "$soc"
+  if [[ ${TEST_SYSUPDATE:-} == 1 ]]; then
+    "$tool" --definitions="$root/defs" list >after
+    if grep -q 20260102000000 after; then exit 1; fi
+  fi
   bash emergency-stop.sh "$soc"
   grep -q "  OTA-STOP-$soc-20260102000000$" "$FEED/SHA256SUMS"
   cmp "$FEED/withdrawn-20260102000000.sha256" 20260102000000/SHA256SUMS
