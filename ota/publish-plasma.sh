@@ -21,24 +21,29 @@ if gh release view "$tag" -R "$repo" >/dev/null; then
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   gh release download "$tag" -R "$repo" -D "$tmp" -p public.gpg -p SHA256SUMS -p SHA256SUMS.gpg
-  # Recover only the withdrawn SDM845 baseline, privately. The original
-  # detached signature must authenticate the reconstructed bytes below.
-  if [[ ! -e "$tmp/SHA256SUMS" ]]; then
-    [[ $soc == sdm845 && $stem == Tuxphone_20261216073827 ]]
-    gh api "repos/$repo/releases/tags/$tag" > "$tmp/release.json"
-    jq -e 'all(.assets[]; .name != "SHA256SUMS")' "$tmp/release.json" >/dev/null
-    for file in Tuxphone_20261215123516.{usr.raw,usr-verity.raw,usr-verity-sig.raw,efi}.xz; do
-      digest=$(jq -er --arg f "$file" '.assets[] | select(.name == $f) | .digest' "$tmp/release.json")
-      [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
-      printf '%s  %s\n' "${digest#sha256:}" "$file" >> "$tmp/SHA256SUMS"
-    done
-  fi
   cmp public.gpg "$tmp/public.gpg"
   gpgv --keyring "$PWD/public.gpg" "$tmp/SHA256SUMS.gpg" "$tmp/SHA256SUMS"
   version() { sed -nE 's/.*Tuxphone_([0-9]{14})\.usr\.raw\.xz$/\1/p' "$1"; }
-  previous=$(version "$tmp/SHA256SUMS")
+  # A stopped channel can only advance via a newer manual promotion.
+  stopped=false
+  if grep -q '  OTA-STOP-' "$tmp/SHA256SUMS"; then
+    previous=$(sed -nE "s/^[0-9a-f]{64}  OTA-STOP-$soc-([0-9]{14})$/\\1/p" "$tmp/SHA256SUMS")
+    [[ $previous =~ ^[0-9]{14}$ ]]
+    printf '%s  OTA-STOP-%s-%s\n' "$(printf '' | sha256sum | cut -d' ' -f1)" "$soc" "$previous" | cmp - "$tmp/SHA256SUMS"
+    stopped=true
+  else
+    previous=$(version "$tmp/SHA256SUMS")
+  fi
   next=$(version SHA256SUMS)
   [[ $previous =~ ^[0-9]{14}$ && $next =~ ^[0-9]{14}$ ]]
+  if [[ $stopped == true ]]; then
+    [[ ${GITHUB_EVENT_NAME:-} == workflow_dispatch && $next > $previous ]] ||
+      { echo "::error::Stopped $soc requires manual promotion newer than $previous"; exit 1; }
+    gh release download "$tag" -R "$repo" -D "$tmp" -p "withdrawn-$previous.sha256" -p "withdrawn-$previous.sha256.gpg"
+    archive="$tmp/withdrawn-$previous.sha256"
+    gpgv --keyring "$PWD/public.gpg" "$archive.gpg" "$archive"
+    [[ $(version "$archive") == "$previous" ]]
+  fi
   if [[ $next == "$previous" ]]; then
     # Read-only retry after partial matrix success.
     cmp SHA256SUMS "$tmp/SHA256SUMS"
