@@ -1,6 +1,8 @@
 name: Tuxphone website
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '17 */2 * * *'
   push:
     branches: [main]
     paths: &inputs
@@ -20,10 +22,29 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: false
+          persist-credentials: true
+      - name: Sync latest localized screenshots from installer
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch master https://github.com/LiohMoeller/Tuxphone-Installer.git /tmp/tuxphone-installer
+          for lang in de en fr it es nl pt ja; do
+            test -d "/tmp/tuxphone-installer/docs/installer/$lang"
+            mkdir -p "docs/installer/$lang"
+            cp "/tmp/tuxphone-installer/docs/installer/$lang/"*.png "docs/installer/$lang/"
+          done
+          if ! git diff --quiet -- docs/installer; then
+            git config user.name github-actions\[bot\]
+            git config user.email 41898282+github-actions\[bot\]@users.noreply.github.com
+            git add docs/installer
+            git commit -m "Sync localized installer screenshots"
+            git push origin HEAD:main
+          fi
       - run: sudo apt-get update -qq && sudo apt-get install -y pandoc
       - run: python3 website/build.py
       - run: node website/test.cjs
