@@ -118,7 +118,7 @@ for code,label in names.items():
 <nav><a href="#devices">{models}</a><a href="#install">{install}</a><a href="#explore">{explore}</a><a href="{community}">Spacefun Community ↗</a></nav>
 <div class="language-picker"><button id="language" aria-expanded="false" aria-haspopup="menu" aria-controls="language-menu">{esc(label)}</button>
 <div id="language-menu" role="menu" aria-labelledby="language" hidden>{options}</div></div></header>
-<article id="top"><div><small>DEBIAN · PLASMA MOBILE · PREVIEW</small>
+<article id="top"><div><small>DEBIAN · PLASMA MOBILE · IMMUTABLE</small>
 <h1>{a}<br><em>{b}</em></h1><p>{intro}</p><a class="cta" href="#devices">{check}　→</a></div>
 <div class="orbit" aria-hidden="true"><div class="phone">10:42</div></div></article>
 <div class="features">{features}</div>
