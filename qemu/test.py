@@ -862,7 +862,12 @@ PY
                 require("registered_offline", "OTA profile migration failed", 90)
                 return
 
-            require("registered_offline", "Missing offline user Flathub or marker: " + phase, 90)
+            if phase == "relogin":
+                # After the first online login, the initial catalog fetch may
+                # complete successfully. Do not require the offline retry state.
+                require("done_ok && present", "Missing initialized user Flathub after relogin", 90)
+            else:
+                require("registered_offline", "Missing offline user Flathub or marker: " + phase, 90)
             if phase == "login":
                 require(r"""
                     test -s "$HOME/.local/share/flatpak/repo/flathub.trustedkeys.gpg"
