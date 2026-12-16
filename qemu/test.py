@@ -805,13 +805,13 @@ def check_flathub(path, phase):
                         test -O "$marker" && test -f "$marker" &&
                         test "$(systemctl --user show "$unit" -p ActiveState --value)" = inactive
                     }
-                """ + script), timeout=180 if "QPluginLoader" in script else 30)
+                """ + script), timeout=240 if "plasma-discover" in script else 30)
 
             def require(script, label, duration=0):
                 try:
                     wait_for(lambda: owner(script), label, duration or 1)
                 except SystemExit:
-                    report(agent, "journalctl -b --no-pager -n 50 _SYSTEMD_USER_UNIT=tuxphone-flathub.service; ls -l /home/tuxcheck/.local/state/tuxphone; systemctl --user --machine=tuxcheck@.host status tuxphone-flathub.service")
+                    report(agent, "tail -40 /home/tuxcheck/discover-test.log; journalctl -b --no-pager -n 50 _SYSTEMD_USER_UNIT=tuxphone-flathub.service; ls -l /home/tuxcheck/.local/state/tuxphone; systemctl --user --machine=tuxcheck@.host status tuxphone-flathub.service")
                     raise
 
             if not guest_check(agent, r"""
@@ -840,14 +840,19 @@ def check_flathub(path, phase):
                 """, "Missing Flathub signing key or GPG verification")
                 print("Confirmed offline user Flathub and trusted key", flush=True)
                 require(r"""
-                    QT_QPA_PLATFORM=offscreen QT_STYLE_OVERRIDE=Fusion python3 - <<'PY'
-from PySide6.QtWidgets import QApplication
-from PySide6.QtCore import QPluginLoader
-app = QApplication([])
-plugin = QPluginLoader("/usr/lib/aarch64-linux-gnu/qt6/plugins/discover/flatpak-backend.so")
-if not plugin.instance():
-    raise SystemExit(plugin.errorString())
-PY
+                    plasma-discover >"$HOME/discover-test.log" 2>&1 &
+                    app=$!
+                    trap 'kill "$app" 2>/dev/null || true' EXIT
+                    for attempt in $(seq 1 90); do
+                        kill -0 "$app"
+                        if grep -q '/discover/flatpak-backend.so' "/proc/$app/maps"; then
+                            sleep 3
+                            grep -q '/discover/flatpak-backend.so' "/proc/$app/maps"
+                            exit 0
+                        fi
+                        sleep 2
+                    done
+                    exit 1
                 """, "Discover Flatpak plugin unavailable")
                 # Keep the existing remote disabled and compare its configuration.
                 require(r"""
