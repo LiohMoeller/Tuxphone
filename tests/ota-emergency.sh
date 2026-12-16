@@ -54,16 +54,22 @@ for soc in sdm845 sdm670 sc7280; do
   BUNDLE=$(tar -cf - "$soc.private" | base64 -w0)
   export BUNDLE
   if [[ ${TEST_SYSUPDATE:-} == 1 ]]; then
+    if [[ $soc == sdm845 ]]; then
+      python3 -m http.server 8090 --bind 127.0.0.1 --directory "$root" &
+      server=$!
+      trap 'kill "$server" || true; rm -rf "$root"' EXIT
+      for i in {1..50}; do python3 -c 'import socket; socket.create_connection(("127.0.0.1",8090)).close()' 2>/dev/null && break; sleep .1; done
+    fi
     tool=/usr/lib/systemd/systemd-sysupdate
     "$tool" --version
-    install -Dm644 public.gpg /etc/systemd/import-pubring.gpg
+    install -Dm644 public.gpg /etc/systemd/import-pubring.pgp
     mkdir -p defs target
     cat >defs/ota.transfer <<EOF
 [Transfer]
 Verify=yes
 [Source]
 Type=url-file
-Path=file://$FEED/
+Path=http://127.0.0.1:8090/$soc/
 MatchPattern=Tuxphone_@v.usr.raw.xz
 [Target]
 Type=regular-file
