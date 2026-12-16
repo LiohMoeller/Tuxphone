@@ -104,12 +104,11 @@ jobs:
       recipe_pin: ${{ needs.upstream.outputs.pin }}
 
   phone:
-    needs: [upstream, qemu-preview, qemu-ota]
+    # Build concurrently with both QEMU jobs; the release/promotion gates own the test requirements.
+    needs: upstream
     if: >-
       !cancelled() && needs.upstream.result == 'success' && needs.upstream.outputs.build == 'true' &&
-      ((needs.upstream.outputs.mode == 'full' && needs.qemu-preview.result == 'success' && needs.qemu-ota.result == 'success') ||
-       (contains(fromJSON('["sdm845","sdm670","sc7280","sdm845-sc7280"]'), needs.upstream.outputs.mode) &&
-        needs.qemu-preview.result == 'skipped' && needs.qemu-ota.result == 'skipped'))
+      contains(fromJSON('["full","sdm845","sdm670","sc7280","sdm845-sc7280"]'), needs.upstream.outputs.mode)
     strategy:
       fail-fast: false
       matrix:
@@ -205,27 +204,49 @@ jobs:
           compression-level: 0
 
   promotion:
+    # Manual promotions use a completed source run; the weekly run may promote
+    # itself only after the full fresh pipeline succeeds.
+    needs: [upstream, phone, qemu-preview, qemu-ota, release]
     if: >-
-      github.repository == 'LiohMoeller/Tuxphone' && github.ref == 'refs/heads/main' &&
-      github.event_name == 'workflow_dispatch' && inputs.run_id != ''
+      !cancelled() && github.repository == 'LiohMoeller/Tuxphone' && github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.run_id != '') ||
+       (github.event_name == 'schedule' && github.event.schedule == '27 3 * * 1' &&
+        needs.upstream.result == 'success' && needs.upstream.outputs.mode == 'full' &&
+        needs.phone.result == 'success' && needs.qemu-preview.result == 'success' &&
+        needs.qemu-ota.result == 'success' && needs.release.result == 'success'))
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       actions: read
     outputs:
       source: ${{ steps.validate.outputs.source }}
     steps:
       - id: validate
         env:
-          SOURCE: ${{ inputs.run_id }}
+          SOURCE: ${{ inputs.run_id || github.run_id }}
+          WEEKLY: ${{ github.event_name == 'schedule' && github.event.schedule == '27 3 * * 1' }}
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
+          set -euo pipefail
           [[ "$SOURCE" =~ ^[1-9][0-9]{0,17}$ ]]
           api="repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE"
-          gh api "$api" | jq -e --arg repo "$GITHUB_REPOSITORY" '
-            .head_repository.full_name == $repo and .head_branch == "main" and
-            .path == ".github/workflows/preview.yml" and .status == "completed" and
-            .conclusion == "success" and (.event == "push" or .event == "schedule" or .event == "workflow_dispatch")'
+          if [[ "$WEEKLY" == true ]]; then
+            [[ "$(TZ=Europe/Zurich date +%u)" == 1 ]]
+            [[ "$SOURCE" == "$GITHUB_RUN_ID" ]]
+            head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+            [[ "$head" == "$GITHUB_SHA" ]]
+            gh api "$api" | jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$GITHUB_SHA" '
+              .head_repository.full_name == $repo and .head_branch == "main" and
+              .head_sha == $sha and .path == ".github/workflows/preview.yml" and
+              .event == "schedule" and .status == "in_progress"'
+          else
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
+            gh api "$api" | jq -e --arg repo "$GITHUB_REPOSITORY" '
+              .head_repository.full_name == $repo and .head_branch == "main" and
+              .path == ".github/workflows/preview.yml" and .status == "completed" and
+              .conclusion == "success" and (.event == "push" or .event == "schedule" or .event == "workflow_dispatch")'
+          fi
           gh api "$api/jobs?per_page=100" >jobs.json
           jq -e '[.jobs[] | select(.conclusion=="success") | .name] |
             contains(["preflight / checks","qemu-ota / vm","qemu-preview / vm","release","phone (sdm845, TUXPHONE_PLASMA_OTA_SIGNING_V1)","phone (sdm670, TUXPHONE_SIGNING_V1)","phone (sc7280, TUXPHONE_SIGNING_V1)"])' jobs.json
@@ -256,12 +277,18 @@ jobs:
           name: Tuxphone-Plasma-${{ matrix.soc }}-OTA-assets
           path: ota-feed/
           github-token: ${{ github.token }}
-          run-id: ${{ needs.promotion.outputs.source || github.run_id }}
+          run-id: ${{ needs.promotion.outputs.source }}
       - name: Publish to the Plasma Mobile test channel
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            [[ "$(TZ=Europe/Zurich date +%u)" == 1 ]]
+            head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+            [[ "$head" == "$GITHUB_SHA" ]]
+          fi
           soc="${{ matrix.soc }}"
           bash ota/publish-plasma.sh ota-feed "$soc"
           cd ota-feed
@@ -276,7 +303,11 @@ jobs:
   release:
     needs: [upstream, phone, qemu-preview, qemu-ota]
     # A test-image-only commit must not create or publish a public preview release.
-    if: github.repository == 'LiohMoeller/Tuxphone' && github.ref == 'refs/heads/main' && needs.upstream.outputs.mode == 'full' && !contains(github.event.head_commit.message, '[test-image-only]')
+    if: >-
+      github.repository == 'LiohMoeller/Tuxphone' && github.ref == 'refs/heads/main' &&
+      needs.upstream.result == 'success' && needs.upstream.outputs.mode == 'full' &&
+      needs.phone.result == 'success' && needs.qemu-preview.result == 'success' &&
+      needs.qemu-ota.result == 'success' && !contains(github.event.head_commit.message, '[test-image-only]')
     runs-on: ubuntu-latest
     concurrency: oneplus6-flash-release
     permissions:

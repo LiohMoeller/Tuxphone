@@ -1,0 +1,59 @@
+"""Regression checks for the release pipeline's trust boundaries."""
+from pathlib import Path
+import unittest
+
+import yaml
+
+
+class WorkflowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        path = Path(__file__).resolve().parents[1] / ".github/workflows/preview.yml"
+        cls.workflow = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
+        cls.jobs = cls.workflow["jobs"]
+
+    def test_parallel_builds(self):
+        for job in ("phone", "qemu-preview", "qemu-ota"):
+            self.assertEqual(self.jobs[job]["needs"], "upstream")
+        condition = self.jobs["phone"]["if"]
+        self.assertIn("needs.upstream.result == 'success'", condition)
+        self.assertIn('"full"', condition)
+        self.assertNotIn("needs.qemu", condition)
+
+    def test_release_waits_for_every_build_and_test(self):
+        release = self.jobs["release"]
+        self.assertEqual(set(release["needs"]), {"upstream", "phone", "qemu-preview", "qemu-ota"})
+        for job in release["needs"]:
+            self.assertIn(f"needs.{job}.result == 'success'", release["if"])
+        self.assertIn("needs.upstream.outputs.mode == 'full'", release["if"])
+
+    def test_weekly_or_manual_promotion(self):
+        promotion = self.jobs["promotion"]
+        self.assertEqual(set(promotion["needs"]), {"upstream", "phone", "qemu-preview", "qemu-ota", "release"})
+        condition = promotion["if"]
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.run_id != ''", condition)
+        self.assertIn("github.event_name == 'schedule' && github.event.schedule == '27 3 * * 1'", condition)
+        self.assertIn("github.ref == 'refs/heads/main'", condition)
+        for job in promotion["needs"]:
+            self.assertIn(f"needs.{job}.result == 'success'", condition)
+        script = promotion["steps"][0]["run"]
+        self.assertIn('[[ "$(TZ=Europe/Zurich date +%u)" == 1 ]]', script)
+        self.assertIn('[[ "$head" == "$GITHUB_SHA" ]]', script)
+        self.assertIn('.conclusion == "success"', script)
+        self.assertIn("length==5", script)
+        self.assertIn("preflight / checks", script)
+
+    def test_publish_requires_validated_source(self):
+        publish = self.jobs["publish"]
+        self.assertEqual(publish["needs"], "promotion")
+        self.assertIn("needs.promotion.result == 'success'", publish["if"])
+        artifact = publish["steps"][1]["with"]
+        self.assertEqual(artifact["run-id"], "${{ needs.promotion.outputs.source }}")
+        script = publish["steps"][2]["run"]
+        self.assertIn('[[ "$(TZ=Europe/Zurich date +%u)" == 1 ]]', script)
+        self.assertIn('[[ "$head" == "$GITHUB_SHA" ]]', script)
+        self.assertIn("ota/publish-plasma.sh", script)
+
+
+if __name__ == "__main__":
+    unittest.main()
