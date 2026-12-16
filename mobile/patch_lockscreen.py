@@ -258,6 +258,37 @@ def patch_password_bar(source: str) -> str:
     return source
 
 
+def patch_keypad(source: str) -> str:
+    # Keep the layout's size independent of the translated PAM message.
+    old = """            id: descriptionLabel
+            Layout.alignment: Qt.AlignHCenter
+"""
+    new = old + """            Layout.minimumWidth: 0
+            Layout.preferredWidth: keypadGrid.intendedWidth
+            Layout.preferredHeight: descriptionMetrics.height + descriptionMetrics.lineSpacing
+                                    + topPadding + bottomPadding
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            wrapMode: Text.Wrap
+            maximumLineCount: 2
+            elide: Text.ElideRight
+            FontMetrics {
+                id: descriptionMetrics
+                font: descriptionLabel.font
+            }
+"""
+    if new in source:
+        return source
+
+    source = replace_once(source, old, new, "keypad message geometry")
+    return replace_once(
+        source,
+        "            id: passwordBar\n",
+        "            id: passwordBar\n"
+        "            Layout.alignment: Qt.AlignHCenter\n",
+        "keypad PIN bar alignment")
+
+
 def locate(root: Path):
     state = next(root.rglob("LockScreenState.qml"), None)
     if state is None or state.parent.name != "lockscreen":
@@ -272,9 +303,12 @@ def apply(root: Path) -> None:
     state_path, bar_path = locate(root)
     state = patch_state(state_path.read_text())
     bar = patch_password_bar(bar_path.read_text())
+    keypad_path = state_path.with_name("Keypad.qml")
+    keypad = patch_keypad(keypad_path.read_text())
     state_path.write_text(state)
     bar_path.write_text(bar)
-    print(f"Backported KDE upstream lock-screen fix to {state_path} and {bar_path}")
+    keypad_path.write_text(keypad)
+    print(f"Applied Plasma Mobile lock-screen fixes in {state_path.parent}")
 
 
 def self_test() -> None:
@@ -346,6 +380,14 @@ def self_test() -> None:
             externalEdit = false;
         }
 """
+    keypad = """            id: descriptionLabel
+            Layout.alignment: Qt.AlignHCenter
+            id: passwordBar
+"""
+    fixed_keypad = patch_keypad(keypad)
+    assert "Layout.preferredWidth: keypadGrid.intendedWidth" in fixed_keypad
+    assert "maximumLineCount: 2" in fixed_keypad
+    assert patch_keypad(fixed_keypad) == fixed_keypad
     fixed_state = patch_state(state)
     fixed_bar = patch_password_bar(bar)
     assert "property bool promptReady: false" in fixed_state
