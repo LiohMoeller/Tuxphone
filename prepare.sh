@@ -117,6 +117,13 @@ for dir in mkosi.repart mkosi.extra/usr/lib/repart.d; do
   sed -i 's/^Label=%M-%A/Label=tp-%A/' \
     "mkosi.profiles/image-immutable/$dir/"{10-usr-verity-sig,11-usr-verity,12-usr}.conf
 done
+# Allocate identical 6 GiB A/B system slots on every supported device.
+for slot in 12-usr 22-usr; do
+  conf="mkosi.profiles/image-immutable/mkosi.extra/usr/lib/repart.d/$slot.conf"
+  grep -qx 'SizeMinBytes=5G' "$conf"
+  grep -qx 'SizeMaxBytes=5G' "$conf"
+  sed -i -e 's/^SizeMinBytes=5G$/SizeMinBytes=6G/' -e 's/^SizeMaxBytes=5G$/SizeMaxBytes=6G/' "$conf"
+done
 # Preview builds have disposable keys. Do not follow upstream system updates.
 rm mkosi.profiles/image-immutable/mkosi.extra/usr/lib/sysupdate.d/*.{feature,transfer}
 rm mkosi.extra/usr/lib/systemd/import-pubring.pgp
