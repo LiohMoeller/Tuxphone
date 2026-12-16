@@ -187,15 +187,16 @@ touch /usr/lib/clock-epoch
 systemctl enable systemd-timesyncd.service
 systemctl enable greetd.service systemd-homed.service tuxphone-account.socket
 
-# Before login there is no Plasma PowerDevil session to handle the phone's
-# power key. Let systemd-logind suspend the device on a short power-key press.
-# In the authenticated Plasma session PowerDevil can take over normal policy.
+# KWin handles display wake in the greeter. A short power-key press must
+# not also request system suspend via logind while the display wakes.
+# GreeterIdle requests suspend after prolonged inactivity. After login,
+# Plasma PowerDevil handles the power key.
 install -d -m 0755 /usr/lib/systemd/logind.conf.d
 cat >/usr/lib/systemd/logind.conf.d/50-tuxphone-greetd.conf <<'LOGIND'
 [Login]
-HandlePowerKey=suspend
+HandlePowerKey=ignore
 LOGIND
-grep -qx 'HandlePowerKey=suspend' /usr/lib/systemd/logind.conf.d/50-tuxphone-greetd.conf
+grep -qx 'HandlePowerKey=ignore' /usr/lib/systemd/logind.conf.d/50-tuxphone-greetd.conf
 mkdir -p /usr/lib/systemd/system/{graphical,sockets}.target.wants /usr/lib/systemd/user/graphical-session.target.wants
 ln -sfn ../greetd.service /usr/lib/systemd/system/graphical.target.wants/greetd.service
 ln -sfn ../tuxphone-account.socket /usr/lib/systemd/system/sockets.target.wants/tuxphone-account.socket
