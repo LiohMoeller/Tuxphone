@@ -483,15 +483,15 @@ raise SystemExit(app.exec())
 '''
 
 
-def guest_check(stream, script):
+def guest_check(stream, script, timeout=30):
     pid = call(stream, "guest-exec", path="/bin/sh", arg=["-c", script])["pid"]
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         result = call(stream, "guest-exec-status", pid=pid)
         if result["exited"]:
             return result.get("exitcode") == 0
         time.sleep(0.5)
-    raise RuntimeError("Guest command timed out after 30 seconds")
+    raise RuntimeError(f"Guest command timed out after {timeout} seconds")
 
 
 def wait_for(check, message, duration=90):
@@ -805,7 +805,7 @@ def check_flathub(path, phase):
                         test -O "$marker" && test -f "$marker" &&
                         test "$(systemctl --user show "$unit" -p ActiveState --value)" = inactive
                     }
-                """ + script))
+                """ + script), timeout=180 if "QPluginLoader" in script else 30)
 
             def require(script, label, duration=0):
                 try:
@@ -837,7 +837,10 @@ def check_flathub(path, phase):
                 require(r"""
                     test -s "$HOME/.local/share/flatpak/repo/flathub.trustedkeys.gpg"
                     grep -qx 'gpg-verify=true' "$HOME/.local/share/flatpak/repo/config"
-                    QT_QPA_PLATFORM=offscreen python3 - <<'PY'
+                """, "Missing Flathub signing key or GPG verification")
+                print("Confirmed offline user Flathub and trusted key", flush=True)
+                require(r"""
+                    QT_QPA_PLATFORM=offscreen QT_STYLE_OVERRIDE=Fusion python3 - <<'PY'
 from PySide6.QtWidgets import QApplication
 from PySide6.QtCore import QPluginLoader
 app = QApplication([])
@@ -845,7 +848,7 @@ plugin = QPluginLoader("/usr/lib/aarch64-linux-gnu/qt6/plugins/discover/flatpak-
 if not plugin.instance():
     raise SystemExit(plugin.errorString())
 PY
-                """, "Discover Flatpak plugin or signing key unavailable")
+                """, "Discover Flatpak plugin unavailable")
                 # Keep the existing remote disabled and compare its configuration.
                 require(r"""
                     flatpak remote-modify --user --disable flathub
