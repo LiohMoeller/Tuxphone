@@ -87,7 +87,8 @@ jobs:
           PIN: ${{ steps.recipe.outputs.pin }}
         run: |
           sed -i "s/^pin=.*/pin=$PIN/" prepare.sh
-          time docker run --rm --privileged -e OTA_TEST="${{ inputs.ota }}" -v "$PWD:/src" -w /src debian:forky bash -euc '
+          bash ci/load-builder.sh
+          time docker run --pull=never --rm --privileged -e OTA_TEST="${{ inputs.ota }}" -v "$PWD:/src" -w /src tuxphone-builder:forky bash -euc '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update
             apt-get install -y git curl ca-certificates python3-cairosvg imagemagick gnupg gpgv openssl mkosi make xz-utils qemu-utils e2fsprogs dpkg-dev debhelper cmake g++ qt6-base-dev qt6-declarative-dev qt6-l10n-tools

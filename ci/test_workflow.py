@@ -20,6 +20,17 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('"full"', condition)
         self.assertNotIn("needs.qemu", condition)
 
+    def test_builds_use_verified_local_container(self):
+        path = Path(__file__).resolve().parents[1] / ".github/workflows/qemu.yml"
+        qemu = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
+        for job, name in ((self.jobs["phone"], "Build, sign and audit phone image"),
+                          (qemu["jobs"]["vm"], "Build and audit QEMU image")):
+            script = next(step["run"] for step in job["steps"] if step.get("name") == name)
+            self.assertIn("bash ci/load-builder.sh", script)
+            self.assertIn("docker run --pull=never", script)
+            self.assertIn("tuxphone-builder:forky", script)
+            self.assertNotIn("/src debian:forky", script)
+
     def test_release_waits_for_every_build_and_test(self):
         release = self.jobs["release"]
         self.assertEqual(set(release["needs"]), {"upstream", "phone", "qemu-preview", "qemu-ota"})
