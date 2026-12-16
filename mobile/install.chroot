@@ -127,7 +127,7 @@ for desktop in source.glob('*.desktop'):
             break
     if desktop_app:
         (override / desktop.name).write_text(
-            '[Desktop Entry]\\nHidden=true\\n',
+            '[Desktop Entry]\nType=Application\nHidden=true\n',
             encoding='utf-8',
         )
         hidden.append(desktop.name)
