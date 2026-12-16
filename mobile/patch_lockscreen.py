@@ -196,11 +196,13 @@ def patch_password_bar(source: str) -> str:
             '        // tuxphonePAMReadOnlyWhileAuthenticating: block virtual-keyboard edits during PAM.\n'
             '        readOnly: root.lockScreenState.waitingForAuth\n',
             "disable virtual keyboard edits during authentication")
-    old_color = "color: lockScreenState.waitingForAuth ? root.headerTextInactiveColor : root.headerTextColor // dim when waiting for auth"
-    new_color = "color: lockScreenState.pinError ? Qt.rgba(1, 0.22, 0.25, 1) : (lockScreenState.waitingForAuth ? root.headerTextInactiveColor : root.headerTextColor) // red on rejected PIN"
-    if source.count(old_color) != 2:
-        raise RuntimeError(f"PIN indicator colours: expected two upstream anchors, found {source.count(old_color)}")
-    return source.replace(old_color, new_color)
+    if "tuxphonePlasmaPinErrorDots" not in source:
+        old_color = "color: lockScreenState.waitingForAuth ? root.headerTextInactiveColor : root.headerTextColor // dim when waiting for auth"
+        new_color = "color: lockScreenState.pinError ? Qt.rgba(1, 0.22, 0.25, 1) : (lockScreenState.waitingForAuth ? root.headerTextInactiveColor : root.headerTextColor) // tuxphonePlasmaPinErrorDots"
+        if source.count(old_color) != 2:
+            raise RuntimeError(f"PIN indicator colours: expected two upstream anchors, found {source.count(old_color)}")
+        source = source.replace(old_color, new_color)
+    return source
 
 def patch_keypad(source: str) -> str:
     marker = "tuxphonePlasmaPinErrorFeedback"
