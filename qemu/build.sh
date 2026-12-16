@@ -12,8 +12,9 @@ mkosi_args=(-C preview --hostname tuxphone --profile image-immutable,device-qemu
 if [[ ${1:-} == --ota ]]; then
   mkdir -p "$project/work-cache"
   cache=$(mktemp -d "$project/work-cache/qemu-incremental.XXXXXXXX")
-  # Reuse the installed packages only for the two versions in this OTA test.
-  mkosi_args+=(--incremental=yes --cache-directory="$cache")
+  # The fresh, disposable cache lets auto refresh metadata for the first build
+  # and reuse a consistent base for the second. Mkosi forbids never with incremental.
+  mkosi_args+=(--incremental=yes --cache-directory="$cache" --cache-only=auto)
   export GNUPGHOME
   GNUPGHOME=$(mktemp -d /dev/shm/tuxphone-qemu.XXXXXXXX)
   trap 'gpgconf --kill gpg-agent || true; rm -rf "$GNUPGHOME" "$cache" "$project/work/base/preview/mkosi.key"' EXIT
@@ -21,6 +22,9 @@ if [[ ${1:-} == --ota ]]; then
   gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key "$signer" ed25519 sign 1d
   gpg --export "$signer" >"$GNUPGHOME/ota.gpg"
   TUXPHONE_FEED=https://tuxphone-test.invalid/feed TUXPHONE_KEYRING="$GNUPGHOME/ota.gpg" ./channel.sh
+else
+  # Normal previews always refresh Sid repository metadata.
+  mkosi_args+=(--cache-only=never)
 fi
 out=$PWD/out/qemu
 mkdir -p "$out"
@@ -29,7 +33,7 @@ install -m644 qemu/start.sh "$out/start.sh"
 cd work/base
 version=$(date -u +%Y%m%d%H%M%S)
 ./bengalos-builder.py --version "$version" preview
-mkosi "${mkosi_args[@]}" --cache-only=never build
+mkosi "${mkosi_args[@]}" build
 raw="$PWD/preview/mkosi.output/Tuxphone_${version}.raw"
 test -s "$raw"
 python3 "$project/tools/audit-ssh.py" "$raw"
