@@ -44,7 +44,7 @@ for v in 20260101000000 20260102000000 20260103000000; do
    for f in "Tuxphone_$v".{usr.raw,usr-verity.raw,usr-verity-sig.raw,efi}.xz; do
      echo "$f" >"$f"; sha256sum "$f" >>SHA256SUMS
    done
-   gpg --batch --detach-sign SHA256SUMS)
+   gpg --batch --detach-sign -o SHA256SUMS.gpg SHA256SUMS)
 done
 for soc in sdm845 sdm670 sc7280; do
   export FEED=$root/$soc
@@ -58,11 +58,11 @@ for soc in sdm845 sdm670 sc7280; do
   grep -q "  OTA-STOP-$soc-20260102000000$" "$FEED/SHA256SUMS"
   cmp "$FEED/withdrawn-20260102000000.sha256" 20260102000000/SHA256SUMS
   for pair in schedule:20260103000000 workflow_dispatch:20260102000000 workflow_dispatch:20260101000000; do
-    if GITHUB_EVENT_NAME=${pair%:*} bash publish-plasma.sh "${pair#*:}" "$soc"; then exit 1; fi
+    if GITHUB_EVENT_NAME=${pair%:*} bash publish-plasma.sh "${pair#*:}" "$soc" >rejected.log 2>&1; then exit 1; fi
   done
   archive=$FEED/withdrawn-20260102000000.sha256
   echo bad >>"$archive"
-  if GITHUB_EVENT_NAME=workflow_dispatch bash publish-plasma.sh 20260103000000 "$soc"; then exit 1; fi
+  if GITHUB_EVENT_NAME=workflow_dispatch bash publish-plasma.sh 20260103000000 "$soc" >rejected.log 2>&1; then exit 1; fi
   cp 20260102000000/SHA256SUMS "$archive"
   GITHUB_EVENT_NAME=workflow_dispatch bash publish-plasma.sh 20260103000000 "$soc"
   cmp "$FEED/SHA256SUMS" 20260103000000/SHA256SUMS
