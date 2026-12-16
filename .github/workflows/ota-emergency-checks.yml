@@ -22,7 +22,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/src:ro" -w /src debian:forky bash -euc '
             apt-get update -qq
-            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq systemd-container gnupg gpgv
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq systemd-container gnupg gpgv python3
             export TEST_SYSUPDATE=1
             bash tests/ota-emergency.sh
           '
