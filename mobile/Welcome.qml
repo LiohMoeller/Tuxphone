@@ -13,6 +13,8 @@ Window {
     color: Kirigami.Theme.backgroundColor
     readonly property real unit: Kirigami.Units.gridUnit
     readonly property real touch: Math.max(44, 2.5 * unit)
+    // Fullscreen setup cannot rely on the compositor reporting the display cutout.
+    readonly property real setupTopInset: height > width ? Math.max(32, 2 * unit) : 0
     property string user: accountName
     property string realName: ""
     property int step: accountName.length ? 4 : -1
@@ -185,6 +187,7 @@ Window {
         anchors.margins: Kirigami.Units.largeSpacing
         anchors.left: parent.left
         anchors.top: parent.top
+        anchors.topMargin: setupTopInset + Kirigami.Units.largeSpacing
         width: touch
         height: touch
         icon.name: "go-previous"
@@ -196,7 +199,7 @@ Window {
         id: form
         visible: !pinStep && !busy
         anchors.fill: parent
-        anchors.topMargin: backButton.height + 2 * Kirigami.Units.largeSpacing
+        anchors.topMargin: backButton.y + backButton.height + Kirigami.Units.largeSpacing
         anchors.bottomMargin: Math.max(Kirigami.Units.largeSpacing,
             Qt.inputMethod.visible ? Qt.inputMethod.keyboardRectangle.height : 0)
         clip: true
@@ -337,10 +340,12 @@ Window {
             width: parent.width
         }
         Label {
+            id: pinHeading
             visible: step !== 4
             anchors.top: parent.top
+            anchors.topMargin: setupTopInset
             anchors.horizontalCenter: parent.horizontalCenter
-            height: touch + 2 * Kirigami.Units.largeSpacing
+            height: Math.max(implicitHeight, touch + 2 * Kirigami.Units.largeSpacing)
             width: parent.width - 3 * touch
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
@@ -351,7 +356,9 @@ Window {
         }
         Mobile.Keypad {
             id: pad
-            readonly property real room: parent.height - (step === 4 ? status.height + (wide ? 0 : Math.min(parent.height * 0.26, clock.implicitHeight + unit)) : touch + unit)
+            readonly property real room: parent.height - (step === 4
+                ? status.height + (wide ? 0 : Math.min(parent.height * 0.26, clock.implicitHeight + unit))
+                : pinHeading.y + pinHeading.height + Kirigami.Units.largeSpacing)
             readonly property bool wide: parent.width > parent.height && parent.width > 31 * unit
             scale: Math.min(1, Math.max(1, room) / ((wide ? 23 : 33) * unit), parent.width / ((wide ? 32 : 16) * unit))
             width: parent.width / Math.max(0.01, scale)
