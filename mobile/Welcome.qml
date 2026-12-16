@@ -214,6 +214,8 @@ Window {
                 textRole: "label"
                 valueRole: "id"
                 Accessible.name: trText("language")
+                // A touch press must also focus the control for hardware key navigation.
+                onPressedChanged: if (pressed) forceActiveFocus(Qt.OtherFocusReason)
                 Component.onCompleted: currentIndex = indexOfValue(win.language)
                 onActivated: {
                     win.language = currentValue
@@ -234,6 +236,8 @@ Window {
                 textRole: "label"
                 valueRole: "value"
                 Accessible.name: trText("keyboard")
+                // A touch press must also focus the control for hardware key navigation.
+                onPressedChanged: if (pressed) forceActiveFocus(Qt.OtherFocusReason)
                 Component.onCompleted: currentIndex = indexOfValue(win.keyboardLayout)
                 onActivated: {
                     win.keyboardLayout = currentValue
