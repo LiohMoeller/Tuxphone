@@ -736,6 +736,52 @@ def check_owner(path, pin):
                     /usr/sbin/sshd -T -f /etc/ssh/sshd_config \
                         -C user=root,host=localhost,addr=127.0.0.1 >/run/ssh-policy
                 """),
+                ("SSH session sleep inhibitors", r"""
+                    set -eu
+                    grep -qx 'usepam yes' /run/ssh-policy
+                    dir=$(mktemp -d /run/ssh-test.XXXXXX)
+                    cleanup() {
+                        if test -n "${server:-}"; then kill "$server" || :; fi
+                        rm -rf "$dir"
+                    }
+                    trap cleanup EXIT
+                    chmod 755 "$dir"
+                    ssh-keygen -q -t ed25519 -N '' -f "$dir/id"
+                    chmod 644 "$dir/id.pub"
+                    awk '{print "[127.0.0.1]:2222", $1, $2}' /etc/ssh/ssh_host_ed25519_key.pub >"$dir/hosts"
+                    /usr/sbin/sshd -D -e -p 2222 -o ListenAddress=127.0.0.1 \
+                        -o PidFile="$dir/pid" -o AuthorizedKeysFile="$dir/id.pub" &
+                    server=$!
+                    count() {
+                        for attempt in $(seq 1 75); do
+                            locks=$(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager ListInhibitors)
+                            if test "$(echo "$locks" | grep -o '"Tuxphone-SSH" "block"' | wc -l)" -eq "$1"; then return 0; fi
+                            sleep .1
+                        done
+                        return 1
+                    }
+                    for i in $(seq 1 40); do test ! -e "$dir/pid" || break; sleep .1; done
+                    kill -0 "$server"
+                    count 0
+                    connect() {
+                        ssh -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -i "$dir/id" \
+                            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/hosts" \
+                            -p 2222 tuxcheck@127.0.0.1 "$1" &
+                        client=$!
+                    }
+                    touch "$dir/hold"
+                    connect "while test -e $dir/hold; do sleep .2; done"
+                    first=$client
+                    count 1
+                    connect 'sleep 5'
+                    count 2
+                    rm "$dir/hold"
+                    wait "$first"
+                    count 1
+                    kill -KILL "$client"
+                    wait "$client" || :
+                    count 0
+                """),
                 ("SSH root login policy", "grep -Eiq '^[[:space:]]*permitrootlogin[[:space:]]+no([[:space:]]|$)' /run/ssh-policy"),
                 ("SSH password policy", "grep -Eiq '^[[:space:]]*passwordauthentication[[:space:]]+no([[:space:]]|$)' /run/ssh-policy"),
                 ("SSH public-key policy", "grep -Eiq '^[[:space:]]*authenticationmethods[[:space:]]+publickey([[:space:]]|$)' /run/ssh-policy"),

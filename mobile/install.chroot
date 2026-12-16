@@ -197,12 +197,25 @@ if test -f /usr/lib/systemd/system/ssh.socket; then systemctl disable ssh.socket
 rm -f /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub
 mkdir -p /etc/ssh/sshd_config.d /usr/lib/systemd/system/ssh.service.d
 cat >/etc/ssh/sshd_config.d/00-tuxphone.conf <<'SSH'
+UsePAM yes
 PermitRootLogin no
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PubkeyAuthentication yes
 AuthenticationMethods publickey
 SSH
+# pam_systemd >= 262 owns one logind fd per open PAM handle. Inject
+# the request only into sshd, immediately before Debian's common-session.
+dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libpam-systemd)" ge 262
+grep -Eq '^session[[:space:]].*pam_systemd\.so' /etc/pam.d/common-session
+test "$(grep -xc '@include common-session' /etc/pam.d/sshd)" = 1
+cat >/usr/lib/tuxphone/ssh-session.env <<'ENV'
+XDG_SESSION_INHIBIT DEFAULT=sleep OVERRIDE=sleep
+XDG_SESSION_INHIBIT_WHY DEFAULT=Tuxphone-SSH OVERRIDE=Tuxphone-SSH
+ENV
+sed -i '\|^session optional pam_env.so conffile=/usr/lib/tuxphone/ssh-session.env |d
+/^@include common-session$/i session optional pam_env.so conffile=/usr/lib/tuxphone/ssh-session.env readenv=0
+' /etc/pam.d/sshd
 # Generate only missing host keys before Debian's sshd -t check.
 cat >/usr/lib/systemd/system/ssh.service.d/10-tuxphone.conf <<'SSH'
 [Service]
