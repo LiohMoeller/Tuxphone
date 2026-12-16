@@ -1,5 +1,5 @@
 #!/bin/bash
-# Download the separately built, immutable Tuxphone Update Debian package.
+# Download the separately built, immutable Tuxupdate Debian package.
 set -Eeuo pipefail
 trap 'rc=$?; echo "build-update-app.sh: failed at line ${LINENO}: ${BASH_COMMAND} (exit ${rc})" >&2' ERR
 cd "$(dirname "$0")/.."
@@ -16,21 +16,21 @@ case "$arch" in arm64|amd64) ;; *) echo "Unsupported update-app architecture: $a
 resolved=$(git ls-remote "$repo.git" "refs/tags/$tag^{}" "refs/tags/$tag" | awk 'NR==1 {print $1}')
 [[ "$resolved" == "$pin" ]] || { echo "Release tag $tag resolves to $resolved, expected $pin" >&2; exit 1; }
 asset_version="${version//\~/.}"
-asset="tuxphone-update_${asset_version}_${arch}.deb"
+asset="tuxupdate_${asset_version}_${arch}.deb"
 base="$repo/releases/download/$tag"
 mkdir -p work/update-app-download
 curl -fsSL --retry 3 "$base/SHA256SUMS" -o work/update-app-download/SHA256SUMS
 curl -fsSL --retry 3 "$base/$asset" -o "work/update-app-download/$asset"
 # GitHub normalizes tilde in uploaded asset names, but the manifest retains the original name.
-original_asset="tuxphone-update_${version}_${arch}.deb"
+original_asset="tuxupdate_${version}_${arch}.deb"
 checksum=$(awk -v original="$original_asset" -v published="$asset" '$2 == original || $2 == published {print $1; count++} END {if (count != 1) exit 1}' work/update-app-download/SHA256SUMS)
 [[ "$checksum" =~ ^[0-9a-f]{64}$ ]]
 (cd work/update-app-download && printf '%s  %s\n' "$checksum" "$asset" | sha256sum -c -)
 deb="$PWD/work/update-app-download/$asset"
-test "$(dpkg-deb -f "$deb" Package)" = tuxphone-update
+test "$(dpkg-deb -f "$deb" Package)" = tuxupdate
 test "$(dpkg-deb -f "$deb" Version)" = "$version"
 test "$(dpkg-deb -f "$deb" Architecture)" = "$arch"
 mkdir -p work/base/mkosi.conf.d/mkosi.profiles/tuxphone/mkosi.extra/usr/lib/tuxphone
-install -m644 "$deb" work/base/mkosi.conf.d/mkosi.profiles/tuxphone/mkosi.extra/usr/lib/tuxphone/tuxphone-update.deb
+install -m644 "$deb" work/base/mkosi.conf.d/mkosi.profiles/tuxphone/mkosi.extra/usr/lib/tuxphone/tuxupdate.deb
 install -m644 mobile/update-app.lock work/base/mkosi.conf.d/mkosi.profiles/tuxphone/mkosi.extra/usr/lib/tuxphone/update-app.lock
-echo "Verified Tuxphone Update $tag ($pin) staged for $arch."
+echo "Verified Tuxupdate $tag ($pin) staged for $arch."

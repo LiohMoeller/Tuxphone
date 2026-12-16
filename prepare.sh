@@ -156,34 +156,24 @@ PIN
 mkdir -p mkosi.postinst.d
 install -Dm755 "$mobile/install.chroot" mkosi.postinst.d/095-session.chroot
 # Install the separately version-pinned native update client in every device image.
-cat >mkosi.postinst.d/096-tuxphone-update.chroot <<'UPDATE'
+cat >mkosi.postinst.d/096-tuxupdate.chroot <<'UPDATE'
 #!/bin/sh
 set -eu
-deb=/usr/lib/tuxphone/tuxphone-update.deb
+deb=/usr/lib/tuxphone/tuxupdate.deb
 version=$(sed -n 's/^version=//p' /usr/lib/tuxphone/update-app.lock)
 arch=$(dpkg --print-architecture)
 test -s "$deb" || { echo "Missing staged update package: $deb" >&2; exit 1; }
-# Alpha3 predates the new artwork. Preserve its packaged asset separately.
-if test "$version" = '0.1.0~alpha3'; then
-  icon=ch.spacefun.tuxphone-update.svg
-  target=/usr/share/icons/hicolor/scalable/apps/$icon
-  dpkg-divert --local --add --no-rename --divert /usr/lib/tuxphone/alpha3-original.svg "$target"
-  install -Dm644 "/usr/lib/tuxphone/$icon" "$target"
-fi
 dpkg -i "$deb"
-if test "$version" = '0.1.0~alpha3'; then
-  cmp "/usr/lib/tuxphone/$icon" "$target"
-  test -s /usr/lib/tuxphone/alpha3-original.svg
-fi
 rm -f "$deb"
-test -x /usr/bin/tuxphone-update
-dpkg-query -W -f='${Status} ${Version} ${Architecture}' tuxphone-update | grep -Fx "install ok installed $version $arch"
-test -s /usr/share/applications/ch.spacefun.tuxphone-update.desktop
-test -s /usr/share/metainfo/ch.spacefun.tuxphone-update.metainfo.xml
-test -L /usr/lib/systemd/user/timers.target.wants/tuxphone-update-check.timer
-systemd-analyze verify /usr/lib/systemd/user/tuxphone-update-check.service /usr/lib/systemd/user/tuxphone-update-check.timer
+test -s /usr/share/icons/hicolor/scalable/apps/ch.spacefun.tuxupdate.svg
+test -x /usr/bin/tuxupdate
+dpkg-query -W -f='${Status} ${Version} ${Architecture}' tuxupdate | grep -Fx "install ok installed $version $arch"
+test -s /usr/share/applications/ch.spacefun.tuxupdate.desktop
+test -s /usr/share/metainfo/ch.spacefun.tuxupdate.metainfo.xml
+test -L /usr/lib/systemd/user/timers.target.wants/tuxupdate-check.timer
+systemd-analyze verify /usr/lib/systemd/user/tuxupdate-check.service /usr/lib/systemd/user/tuxupdate-check.timer
 UPDATE
-chmod 755 mkosi.postinst.d/096-tuxphone-update.chroot
+chmod 755 mkosi.postinst.d/096-tuxupdate.chroot
 share=mkosi.extra/usr/share/tuxphone
 lib=mkosi.extra/usr/lib
 units=$lib/systemd/user
@@ -193,7 +183,7 @@ curl -fsSL --retry 3 https://dl.flathub.org/repo/flathub.flatpakrepo -o "$share/
 echo "3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a  $share/flathub.flatpakrepo" | sha256sum -c -
 install -m644 "$mobile/flathub.py" "$lib/tuxphone/"
 install -m644 "$mobile/tuxphone-flathub.service" "$units/"
-install -m644 "$mobile"/{ch.spacefun.tuxphone-update.svg,test_regional.py,regional.py,keyboards.json,messages.json,account.py,palette.py,welcome.py,Welcome.qml,languages.json,patch_lockscreen.py,solar-system.jpg,transition-spinner.svg,CREDITS} "$lib/tuxphone/"
+install -m644 "$mobile"/{test_regional.py,regional.py,keyboards.json,messages.json,account.py,palette.py,welcome.py,Welcome.qml,languages.json,patch_lockscreen.py,solar-system.jpg,transition-spinner.svg,CREDITS} "$lib/tuxphone/"
 install -m755 "$mobile/greeter" "$mobile/run-welcome" "$mobile/wizard" "$mobile/session" "$lib/tuxphone/"
 convert "$mobile/solar-system.jpg" "$lib/tuxphone/space.png"
 # Rasterise the branded screen with its photo embedded. Qt SVG cannot
