@@ -829,6 +829,12 @@ PY
                         test -O "$marker" && test -f "$marker" &&
                         test "$(systemctl --user show "$unit" -p ActiveState --value)" = inactive
                     }
+                    registered_offline() {
+                        test -O "$marker" && test -f "$marker" && present || return 1
+                        test "$(systemctl --user show "$unit" -p SubState --value)" = auto-restart &&
+                        test "$(systemctl --user show "$unit" -p ExecMainStatus --value)" = 75 &&
+                        test ! -e "$(dirname "$marker")/flathub-appstream-initialized"
+                    }
                 """ + script), timeout=240 if "plasma-discover" in script else 90)
 
             def require(script, label, duration=0):
@@ -853,10 +859,10 @@ PY
                 """, "Removed source returned after OTA")
                 # Exercise migration of an uninitialised profile on the updated /usr.
                 require('rm "$marker" && systemctl --user start "$unit"', "Cannot simulate old profile")
-                require("done_ok && present", "OTA profile migration failed", 90)
+                require("registered_offline", "OTA profile migration failed", 90)
                 return
 
-            require("done_ok && present", "Missing offline user Flathub or marker: " + phase, 90)
+            require("registered_offline", "Missing offline user Flathub or marker: " + phase, 90)
             if phase == "login":
                 require(r"""
                     test -s "$HOME/.local/share/flatpak/repo/flathub.trustedkeys.gpg"
@@ -917,7 +923,7 @@ PY
                 rm "$dir"
                 mv "$dir.saved" "$dir"
             """, "Cannot restore state directory")
-            require("done_ok && present", "Automatic retry failed", 90)
+            require("registered_offline", "Automatic retry failed", 90)
 
 
 def change_language(path, pin):
