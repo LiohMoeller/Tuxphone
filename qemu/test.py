@@ -10,6 +10,74 @@ import tempfile
 import time
 from contextlib import contextmanager
 
+DPMS_PROBE = r"""
+# Query KWin's native DPMS protocol directly. Unlike kscreen-doctor --dpms
+# show, this receives the initial state even if Qt has already dispatched it.
+import os
+import socket
+import struct
+
+def words(*values):
+    return struct.pack("=" + "I" * len(values), *values)
+
+def string(value):
+    data = value.encode() + b"\0"
+    return words(len(data)) + data + b"\0" * (-len(data) % 4)
+
+with socket.socket(socket.AF_UNIX) as client:
+    client.settimeout(10)
+    client.connect(os.path.join(os.environ["XDG_RUNTIME_DIR"], os.environ["WAYLAND_DISPLAY"]))
+    with client.makefile("rb") as stream:
+        def send(obj, opcode, payload):
+            client.sendall(words(obj, ((8 + len(payload)) << 16) | opcode) + payload)
+
+        def receive():
+            obj, header = struct.unpack("=II", stream.read(8))
+            payload = stream.read((header >> 16) - 8)
+            opcode = header & 0xffff
+            if obj == 1 and opcode == 0:
+                raise RuntimeError("Wayland protocol error: " + repr(payload))
+            return obj, opcode, payload
+
+        # wl_display.get_registry and sync, then find the single VM output.
+        send(1, 1, words(2))
+        send(1, 0, words(3))
+        outputs = []
+        manager = None
+        while True:
+            obj, opcode, payload = receive()
+            if obj == 3 and opcode == 0:
+                break
+            if obj == 2 and opcode == 0:
+                name, length = struct.unpack_from("=II", payload)
+                interface = payload[8:8 + length - 1].decode()
+                if interface == "wl_output":
+                    outputs.append(name)
+                elif interface == "org_kde_kwin_dpms_manager":
+                    manager = name
+        if len(outputs) != 1 or manager is None:
+            raise RuntimeError("Expected one KWin DPMS output, got " + repr((outputs, manager)))
+
+        # wl_registry.bind, manager.get: subscribing is read-only.
+        send(2, 0, words(outputs[0]) + string("wl_output") + words(1, 4))
+        send(2, 0, words(manager) + string("org_kde_kwin_dpms_manager") + words(1, 5))
+        send(5, 0, words(6, 4))
+        supported = mode = None
+        while True:
+            obj, opcode, payload = receive()
+            if obj != 6:
+                continue
+            if opcode == 0:
+                supported, = struct.unpack("=I", payload)
+            elif opcode == 1:
+                mode, = struct.unpack("=I", payload)
+            elif opcode == 2:
+                if supported != 1 or mode not in (0, 1, 2, 3):
+                    raise RuntimeError("Unsupported or incomplete DPMS state " + repr((supported, mode)))
+                print("dpms mode: " + ("on" if mode == 0 else "off"))
+                break
+"""
+
 CHECK = """
 set -e
 . /usr/lib/os-release
@@ -308,13 +376,18 @@ def enter_setup(path, pin=None):
                         with sock.makefile("rwb") as agent:
                             query = r"""
                                 runtime="/run/user/$(id -u _greetd)"
-                                display=$(find "$runtime" -maxdepth 1 -type s -name 'wayland-*' | head -n1)
+                                display=
+                                for candidate in "$runtime"/wayland-*; do
+                                    if [ -S "$candidate" ]; then
+                                        display=$(basename "$candidate")
+                                        break
+                                    fi
+                                done
                                 test -n "$display" || exit 1
                                 timeout 15s setpriv --reuid=_greetd --regid=_greetd --init-groups \
-                                    env XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" QT_QPA_PLATFORM=wayland \
-                                    XDG_CONFIG_HOME="$runtime/tuxphone-greeter" \
-                                    DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" kscreen-doctor --dpms show
-                            """
+                                    env XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
+                                    /usr/bin/python3 -I - <<'PY'
+""" + DPMS_PROBE + "\nPY"
                             output = {}
                             ok = guest_check(agent, query, output=output)
                             print("Greetd DPMS query:", output, flush=True)
