@@ -51,6 +51,7 @@ Packages=
         xkb-data
         libkf6config-bin
         locales
+        gettext
         libc-l10n
         qt6-translations-l10n
         libphonon-l10n

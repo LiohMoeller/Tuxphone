@@ -10,7 +10,7 @@ os.environ.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software",
 root = Path('/usr/lib/tuxphone')
 sys.path.insert(0, str(root))
 import regional
-from PySide6.QtCore import QObject, Signal, Slot, QUrl
+from PySide6.QtCore import QObject, Signal, Slot, QUrl, QEventLoop, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtQml import QQmlApplicationEngine
@@ -69,14 +69,30 @@ for user, light, w, h in [('', False, 360, 640), ('test', True, 412, 915),
         window.setProperty('value', secret)
         assert not window.findChild(QObject, 'setupInput').property('text')
         window.advance()
-    assert login.submitted and not window.property('value')
+    assert login.submitted and window.property('busy')
     if user:
+        # Both pre-session and locked-session labels use the same catalog.
+        assert json.loads(window.snapshot())['pinLabel'] == 'PIN eingeben'
+        # Let the keypad's fade animation finish before checking visibility.
+        loop = QEventLoop()
+        QTimer.singleShot(750, loop.quit)
+        loop.exec()
+        pending = json.loads(window.snapshot())
+        assert pending['busy'] and pending['keypadVisible'] and not pending['empty']
+        login.submitted = False
+        window.advance()
+        assert not login.submitted
         login.finished.emit('auth', user)
         app.processEvents()
-        assert window.property('error') and not window.property('busy')
-        login.submitted = False
+        failed = json.loads(window.snapshot())
+        assert failed['pinLabel'] == 'Falsche PIN'
+        assert failed['failed'] and failed['empty'] and failed['keypadVisible'] and not failed['busy']
         window.setProperty('value', secret)
         window.advance()
         assert login.submitted
+        login.finished.emit('auth', user)
+        assert not window.property('value')
+    else:
+        assert not window.property('value')
     window.close()
     del window, engine

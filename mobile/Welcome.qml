@@ -60,14 +60,16 @@ Window {
     function snapshot() {
         if (!testing) return ""
         const buttons = {}
-        if (pinStep && !busy) {
+        let keypadVisible = pad.visible && pad.buttons.count === 12
+        if (pinStep) {
             for (let i = 0; i < pad.buttons.count; ++i) {
                 const button = pad.buttons.itemAt(i)
-                if (button) buttons["123456789R0E"[i]] = center(button)
+                keypadVisible = keypadVisible && !!button && button.visible && button.opacity > 0.5
+                if (button && !busy) buttons["123456789R0E"[i]] = center(button)
             }
         }
         return JSON.stringify({
-        buttons, languageRows: choices(languagePicker), keyboardRows: choices(keyboardPicker),
+        buttons, keypadVisible, pinLabel: pinState.pinLabel, languageRows: choices(languagePicker), keyboardRows: choices(keyboardPicker),
         step, language, keyboardLayout, busy, valid, error,
         languageOpen: languagePicker.popup.visible, keyboardOpen: keyboardPicker.popup.visible,
         action: proceed.text, light, failed: error.length > 0,
@@ -138,7 +140,9 @@ Window {
             Qt.inputMethod.hide()
             previous = ""
             const secret = value
-            value = ""
+            // Like Plasma's locker, retain the masked dots until the login replies.
+            // Initial setup still clears the PIN immediately.
+            if (step === 3) value = ""
             login.submit(user, secret, step === 3, language, realName, keyboardLayout)
         }
         Qt.callLater(activateField)
@@ -156,6 +160,7 @@ Window {
     Connections {
         target: login
         function onFinished(result, name) {
+            value = ""
             if (result === "ok") { Qt.quit(); return }
             busy = false
             Qt.callLater(activateField)
@@ -356,7 +361,8 @@ Window {
         }
         Mobile.Keypad {
             id: pad
-            enabled: !busy
+            // PasswordBar already blocks edits while waitingForAuth is true.
+            // Disabling Keypad itself would fade out all of its keys.
             readonly property real room: parent.height - (step === 4
                 ? status.height + (wide ? 0 : Math.min(parent.height * 0.26, clock.implicitHeight + unit))
                 : pinHeading.y + pinHeading.height + Kirigami.Units.largeSpacing)

@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import gettext
+import json
+import subprocess
 from pathlib import Path
 import sys
 
@@ -289,6 +292,49 @@ def patch_keypad(source: str) -> str:
         "keypad PIN bar alignment")
 
 
+# Use the same two labels as the greeter, in an explicit KI18n domain.
+# KDE's implicit domain in the standalone locker may otherwise be kscreenlocker.
+def patch_pin_labels(source: str) -> str:
+    for message in ("Enter PIN", "Wrong PIN"):
+        old = f'i18n("{message}")'
+        new = f'i18nd("tuxphone-pin", "{message}")'
+        if new not in source:
+            source = replace_once(source, old, new, "localized PIN label")
+    # PAM can also return these unlocalized labels as a new prompt.
+    old_prompt = "pinLabel = message;"
+    localized_prompt = ('pinLabel = message === "Enter PIN" ? enterPinLabel : '
+                        'message === "Wrong PIN" ? wrongPinLabel : message;')
+    if old_prompt in source:
+        source = replace_once(source, old_prompt, localized_prompt, "localized PAM PIN prompt")
+    return source
+
+
+def install_pin_catalogs(assets: Path, locale_root: Path) -> None:
+    messages = json.loads((assets / "messages.json").read_text())
+    locales = {entry["id"] for entry in json.loads((assets / "languages.json").read_text())}
+    locales |= {locale.split("_")[0] for locale in locales}
+    for locale in sorted(locales):
+        language = locale.split("_")[0]
+        translations = {
+            "Enter PIN": messages["unlock"][language],
+            "Wrong PIN": messages["auth"][language],
+        }
+        destination = locale_root / locale / "LC_MESSAGES" / "tuxphone-pin.mo"
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        header = "Content-Type: text/plain; charset=UTF-8\n"
+        po = 'msgid ""\nmsgstr ' + json.dumps(header) + "\n"
+        for original, translated in translations.items():
+            if not translated:
+                raise ValueError(f"Missing PIN label for {locale}: {original}")
+            po += "\nmsgid " + json.dumps(original) + "\nmsgstr " + json.dumps(translated, ensure_ascii=False) + "\n"
+        subprocess.run(["msgfmt", "-o", str(destination), "-"], input=po, text=True, encoding="utf-8", check=True)
+        with destination.open("rb") as catalog:
+            compiled = gettext.GNUTranslations(catalog)
+            for original, translated in translations.items():
+                if compiled.gettext(original) != translated:
+                    raise ValueError(f"Invalid PIN catalog for {locale}: {original}")
+
+
 def locate(root: Path):
     state = next(root.rglob("LockScreenState.qml"), None)
     if state is None or state.parent.name != "lockscreen":
@@ -301,13 +347,14 @@ def locate(root: Path):
 
 def apply(root: Path) -> None:
     state_path, bar_path = locate(root)
-    state = patch_state(state_path.read_text())
+    state = patch_pin_labels(patch_state(state_path.read_text()))
     bar = patch_password_bar(bar_path.read_text())
     keypad_path = state_path.with_name("Keypad.qml")
     keypad = patch_keypad(keypad_path.read_text())
     state_path.write_text(state)
     bar_path.write_text(bar)
     keypad_path.write_text(keypad)
+    install_pin_catalogs(Path(__file__).resolve().parent, Path("/usr/share/locale"))
     print(f"Applied Plasma Mobile lock-screen fixes in {state_path.parent}")
 
 
@@ -384,6 +431,11 @@ def self_test() -> None:
             Layout.alignment: Qt.AlignHCenter
             id: passwordBar
 """
+    labels = 'i18n("Enter PIN")\ni18n("Wrong PIN")'
+    localized = patch_pin_labels(labels)
+    assert 'i18nd("tuxphone-pin", "Enter PIN")' in localized
+    assert 'i18nd("tuxphone-pin", "Wrong PIN")' in localized
+    assert patch_pin_labels(localized) == localized
     fixed_keypad = patch_keypad(keypad)
     assert "Layout.preferredWidth: keypadGrid.intendedWidth" in fixed_keypad
     assert "maximumLineCount: 2" in fixed_keypad

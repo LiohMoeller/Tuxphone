@@ -10,14 +10,14 @@
     "ja": "PIN が一致しません。"
   },
   "auth": {
-    "de": "Anmeldung fehlgeschlagen.",
-    "en": "Sign-in failed.",
-    "fr": "Échec de la connexion.",
-    "it": "Accesso non riuscito.",
-    "es": "Error al iniciar sesión.",
-    "nl": "Aanmelden mislukt.",
-    "pt": "Falha ao entrar.",
-    "ja": "ログインできませんでした。"
+    "de": "Falsche PIN",
+    "en": "Wrong PIN",
+    "fr": "Code « PIN » incorrect",
+    "it": "PIN errato",
+    "es": "PIN erróneo",
+    "nl": "Verkeerde PIN",
+    "pt": "PIN errado",
+    "ja": "PIN が正しくありません"
   },
   "name": {
     "de": "Wähle einen anderen Namen.",
@@ -190,14 +190,14 @@
     "ja": "同じ PIN をもう一度入力してください。"
   },
   "unlock": {
-    "de": "Gib deine PIN ein.",
-    "en": "Enter your PIN.",
-    "fr": "Saisis ton code PIN.",
-    "it": "Inserisci il PIN.",
-    "es": "Introduce tu PIN.",
-    "nl": "Voer je pincode in.",
-    "pt": "Digite seu PIN.",
-    "ja": "PIN を入力してください。"
+    "de": "PIN eingeben",
+    "en": "Enter PIN",
+    "fr": "Saisir un code « PIN »",
+    "it": "Digita il PIN",
+    "es": "Introduzca el PIN",
+    "nl": "PIN invoeren",
+    "pt": "Digite o PIN",
+    "ja": "PIN を入力"
   },
   "login": {
     "de": "Anmelden",
