@@ -2,6 +2,7 @@
 import hashlib
 from pathlib import Path
 import subprocess
+import tarfile
 import tempfile
 import unittest
 
@@ -53,6 +54,12 @@ class PrepareRelease(unittest.TestCase):
         digest = hashlib.sha256((self.root / tar).read_bytes()).hexdigest()
         self.assertEqual((self.root / "qemu-archive.sha256").read_text(),
                          f"{digest}  Tuxphone-qemu-arm64.tar\n")
+        with tarfile.open(self.root / tar) as archive:
+            files = ["Tuxphone-qemu-arm64.qcow2", "start.sh", "version.txt", "SHA256SUMS"]
+            self.assertEqual(archive.getnames(), files)
+            for name in files:
+                original = self.inputs["vm"].parent / name
+                self.assertEqual(archive.extractfile(name).read(), original.read_bytes())
 
     def test_first_worker_error_blocks_release(self):
         self.inputs["sdm845"].write_text("corrupt")

@@ -94,41 +94,6 @@ jobs:
           PUBLISH: ${{ needs.dispatch.outputs.publish }}
         run: python3 dispatch/request_ota.py verify
 
-  measure-reads:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/ci/parallel-preview'
-    permissions:
-      contents: read
-      actions: read
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - name: Measure parallel verification against the already published Preview 238
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          PYTHONPATH=dispatch python3 -u - <<'PY'
-          from concurrent.futures import ThreadPoolExecutor
-          from time import monotonic
-          import request_ota as r
-          source = "50135596057"
-          sha = "d703283411ccec50d7e1de9f8fde3552546b0517"
-          run, chosen = r.source_info(source, sha)
-          start = monotonic()
-          r.verify_release(*r.release_info(run))
-          print("Preview verification seconds", monotonic() - start)
-          def load(soc):
-              return soc, r.staged(soc, chosen[f"Tuxphone-Plasma-{soc}-OTA-assets"])
-          start = monotonic()
-          with ThreadPoolExecutor(max_workers=3) as pool:
-              channels = dict(pool.map(load, r.PHONES))
-          print("Artifact verification seconds", monotonic() - start)
-          start = monotonic()
-          r.verify_channels(channels, after=True)
-          print("Public feed verification seconds", monotonic() - start)
-          PY
   measure-preparation:
     if: github.event_name == 'push' && github.ref == 'refs/heads/ci/parallel-preview'
     permissions:
@@ -150,6 +115,30 @@ jobs:
       - name: Compare prepared image hashes against public Preview
         run: |
           set -euo pipefail
-          for path in phone-test/SHA256SUMS pixel-test/Pixel3a-SHA256SUMS sc7280-test/SC7280-SHA256SUMS qemu-archive.sha256; do
+          for path in phone-test/SHA256SUMS pixel-test/Pixel3a-SHA256SUMS sc7280-test/SC7280-SHA256SUMS; do
             curl -fsSL --retry 3 "https://github.com/LiohMoeller/Tuxphone/releases/download/oneplus6-preview-238-1/${path##*/}" | cmp - "$path"
           done
+
+          base=https://github.com/LiohMoeller/Tuxphone/releases/download/oneplus6-preview-238-1
+          mkdir original
+          curl -fsSL --retry 3 "$base/qemu-archive.sha256" -o original/qemu-archive.sha256
+          curl -fsSL --retry 3 "$base/qemu-parts.txt" | cmp - qemu-parts.txt
+          while read -r part; do
+            curl -fsSL --retry 3 "$base/$part" -o "original/$part"
+          done < qemu-parts.txt
+          for dir in . original; do
+            (cd "$dir"
+             cat Tuxphone-qemu-arm64.tar.part-* | sha256sum | sed 's/  -$/  Tuxphone-qemu-arm64.tar/' | cmp - qemu-archive.sha256
+             mkdir extracted
+             cat Tuxphone-qemu-arm64.tar.part-* | tar -xvf - -C extracted
+             cd extracted
+             sha256sum -c SHA256SUMS
+             stat -c '%n %Y %s' *)
+          done
+          diff -rq extracted original/extracted
+          for f in Tuxphone-qemu-arm64.qcow2 start.sh version.txt SHA256SUMS; do
+            cmp "extracted/$f" "original/extracted/$f"
+            touch -r "original/extracted/$f" "extracted/$f"
+          done
+          tar -cf - -C extracted Tuxphone-qemu-arm64.qcow2 start.sh version.txt SHA256SUMS |
+            sha256sum | sed 's/  -$/  Tuxphone-qemu-arm64.tar/' | cmp - original/qemu-archive.sha256
