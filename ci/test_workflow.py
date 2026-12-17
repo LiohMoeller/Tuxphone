@@ -38,6 +38,17 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn(f"needs.{job}.result == 'success'", release["if"])
         self.assertIn("needs.upstream.outputs.mode == 'full'", release["if"])
 
+    def test_regular_full_preview_and_explicit_opt_out(self):
+        inputs = self.workflow["on"]["workflow_dispatch"]["inputs"]
+        self.assertEqual(inputs["mode"]["default"], "full")
+        for field in ("run_id", "validation_run_id", "retest_run_id"):
+            self.assertEqual(inputs[field]["required"], "false")
+            self.assertFalse(inputs[field].get("default"))
+        release = self.jobs["release"]["if"]
+        self.assertIn("github.ref == 'refs/heads/main'", release)
+        self.assertIn("!contains(github.event.head_commit.message, '[test-image-only]')", release)
+        self.assertNotIn("github.event_name == 'push'", self.jobs["promotion"]["if"])
+
     def test_weekly_or_manual_promotion(self):
         promotion = self.jobs["promotion"]
         self.assertEqual(set(promotion["needs"]), {"upstream", "phone", "qemu-preview", "qemu-ota", "release"})

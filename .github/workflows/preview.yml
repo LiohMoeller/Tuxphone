@@ -98,6 +98,20 @@ jobs:
           esac
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           printf '%s\n' "$pin" > "$RUNNER_TEMP/resolved-pin.txt"
+      - name: Show Preview and OTA plan
+        if: steps.resolve.outputs.build == 'true' && steps.resolve.outputs.mode == 'full'
+        env:
+          TEST_IMAGE: ${{ contains(github.event.head_commit.message, '[test-image-only]') }}
+          MONDAY: ${{ github.event_name == 'schedule' && github.event.schedule == '27 3 * * 1' }}
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main || "$TEST_IMAGE" == true ]]; then
+            plan="Test images only. No public Preview or automatic OTA."
+          elif [[ "$MONDAY" == true ]]; then
+            plan="Monday full build. Preview and automatic OTA require all release and promotion checks."
+          else
+            plan="Full build. Public Preview after successful checks. OTA requires a separate Publish request."
+          fi
+          printf '### Build plan\n\n%s\n' "$plan" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v6
         if: steps.resolve.outputs.build == 'true'
         with:
