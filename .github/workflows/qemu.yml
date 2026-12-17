@@ -8,6 +8,9 @@ on:
       recipe_pin:
         type: string
         default: ''
+      source_run:
+        type: string
+        default: ''
       validated:
         type: boolean
         default: false
@@ -62,11 +65,16 @@ jobs:
           PIN: ${{ steps.recipe.outputs.pin }}
           MODE: ${{ inputs.ota && 'ota' || 'preview' }}
           ARTIFACT: ${{ inputs.ota && 'Tuxphone-qemu-ota-arm64' || 'Tuxphone-qemu-arm64' }}
+          SOURCE_RUN: ${{ inputs.source_run }}
         run: |
-          if bash ci/reuse-qemu.sh "$MODE" "$PIN" "$ARTIFACT"; then
+          if bash ci/reuse-qemu.sh "$MODE" "$PIN" "$ARTIFACT" "$SOURCE_RUN"; then
             echo 'hit=true' >> "$GITHUB_OUTPUT"
           else
             rm -rf out/qemu
+            if [[ -n "$SOURCE_RUN" ]]; then
+              echo "::error::Requested source cannot be reused exactly"
+              exit 1
+            fi
             echo 'hit=false' >> "$GITHUB_OUTPUT"
             echo 'No eligible exact artifact; building a new one.'
           fi
@@ -112,14 +120,14 @@ jobs:
           path: work-cache/packages
           key: ${{ steps.packages.outputs.cache-primary-key }}
       # Keep one immutable artifact for both failed-test retries and release.
-      # Only the fresh-release workflow can publish; reused images never do.
+      # Cross-run promotion requires successful tests and source provenance.
       - uses: actions/upload-artifact@v6
         if: steps.reuse.outputs.hit != 'true'
         with:
           name: ${{ inputs.ota && 'Tuxphone-qemu-ota-arm64' || 'Tuxphone-qemu-arm64' }}
           path: out/qemu/
           if-no-files-found: error
-          retention-days: ${{ inputs.ota && 2 || 14 }}
+          retention-days: 14
           compression-level: ${{ inputs.ota && 1 || 0 }}
       - name: Boot a throwaway snapshot and check graphics and login services
         working-directory: out/qemu
@@ -132,6 +140,33 @@ jobs:
           fi
           time python3 ../../qemu/test.py
           sha256sum -c SHA256SUMS
+
+      - name: Record successful reused-image validation
+        if: steps.reuse.outputs.hit == 'true'
+        env:
+          SOURCE_RUN: ${{ steps.reuse.outputs.source-run }}
+          ARTIFACT_ID: ${{ steps.reuse.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.reuse.outputs.artifact-digest }}
+          PIN: ${{ steps.recipe.outputs.pin }}
+          MODE: ${{ inputs.ota && 'ota' || 'preview' }}
+        run: |
+          set -euo pipefail
+          fingerprint=$(python3 ci/plan.py fingerprint HEAD "$PIN" "$MODE")
+          manifest=$(sha256sum out/qemu/SHA256SUMS | cut -d' ' -f1)
+          jq -n --arg source "$SOURCE_RUN" --arg artifact "$ARTIFACT_ID" \
+            --arg digest "$ARTIFACT_DIGEST" --arg pin "$PIN" --arg mode "$MODE" \
+            --arg fingerprint "$fingerprint" --arg manifest "$manifest" \
+            --arg run "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+            '{source_run: $source, artifact_id: $artifact, artifact_digest: $digest,
+              pin: $pin, mode: $mode, fingerprint: $fingerprint, manifest_sha256: $manifest,
+              validation_run: $run, validation_sha: $sha, validation_attempt: $attempt}' > "$RUNNER_TEMP/provenance.json"
+      - uses: actions/upload-artifact@v6
+        if: steps.reuse.outputs.hit == 'true'
+        with:
+          name: qemu-validation-${{ inputs.ota && 'ota' || 'preview' }}
+          path: ${{ runner.temp }}/provenance.json
+          if-no-files-found: error
+          retention-days: 14
 
       - uses: actions/upload-artifact@v6
         if: always()

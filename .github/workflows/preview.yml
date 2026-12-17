@@ -3,7 +3,15 @@ on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: Existing successful main run ID to publish (leave empty to build only)
+        description: Existing signed main run ID to publish (leave empty to build only)
+        type: string
+        required: false
+      validation_run_id:
+        description: Successful later QEMU run ID (only with run_id)
+        type: string
+        required: false
+      retest_run_id:
+        description: Exact signed main run to retest in QEMU mode (no publication)
         type: string
         required: false
       mode:
@@ -59,8 +67,14 @@ jobs:
           DAILY: ${{ github.event_name == 'schedule' && github.event.schedule == '47 2 * * *' }}
           BEFORE: ${{ github.event.before }}
           MODE: ${{ inputs.mode || 'full' }}
+          RETEST: ${{ inputs.retest_run_id }}
+          VALIDATION: ${{ inputs.validation_run_id }}
         run: |
           set -euo pipefail
+          [[ -z "$VALIDATION" ]] || { echo "::error::validation_run_id requires run_id"; exit 1; }
+          if [[ -n "$RETEST" ]]; then
+            [[ "$MODE" == qemu && "$GITHUB_REF" == refs/heads/main && "$RETEST" =~ ^[1-9][0-9]{0,17}$ ]]
+          fi
           current=$(sed -n 's/^pin=//p' prepare.sh)
           [[ "$current" =~ ^[0-9a-f]{40}$ ]]
           pin="$current"
@@ -83,6 +97,14 @@ jobs:
             sdm845-sc7280) matrix=$(jq -c 'map(select(.soc != "sdm670"))' <<< "$matrix") ;;
           esac
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$pin" > "$RUNNER_TEMP/resolved-pin.txt"
+      - uses: actions/upload-artifact@v6
+        if: steps.resolve.outputs.build == 'true'
+        with:
+          name: resolved-recipe-pin
+          path: ${{ runner.temp }}/resolved-pin.txt
+          if-no-files-found: error
+          retention-days: 14
 
   qemu-ota:
     needs: upstream
@@ -93,6 +115,7 @@ jobs:
       validated: true
       reuse: ${{ needs.upstream.outputs.mode == 'qemu' }}
       recipe_pin: ${{ needs.upstream.outputs.pin }}
+      source_run: ${{ inputs.retest_run_id || '' }}
 
   qemu-preview:
     needs: upstream
@@ -102,6 +125,7 @@ jobs:
       validated: true
       reuse: ${{ needs.upstream.outputs.mode == 'qemu' }}
       recipe_pin: ${{ needs.upstream.outputs.pin }}
+      source_run: ${{ inputs.retest_run_id || '' }}
 
   phone:
     # Build concurrently with both QEMU jobs; the release/promotion gates own the test requirements.
@@ -222,15 +246,28 @@ jobs:
     outputs:
       source: ${{ steps.validate.outputs.source }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
       - id: validate
         env:
           SOURCE: ${{ inputs.run_id || github.run_id }}
+          VALIDATION: ${{ inputs.validation_run_id }}
+          RETEST: ${{ inputs.retest_run_id }}
           WEEKLY: ${{ github.event_name == 'schedule' && github.event.schedule == '27 3 * * 1' }}
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           [[ "$SOURCE" =~ ^[1-9][0-9]{0,17}$ ]]
+          [[ -z "$RETEST" ]] || { echo "::error::Cannot retest and publish in one dispatch"; exit 1; }
+          if [[ -n "$VALIDATION" ]]; then
+            [[ "$WEEKLY" != true && "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
+            python3 ci/promote_retested.py "$SOURCE" "$VALIDATION"
+            echo "source=$SOURCE" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           api="repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE"
           if [[ "$WEEKLY" == true ]]; then
             [[ "$(TZ=Europe/Zurich date +%u)" == 1 ]]
