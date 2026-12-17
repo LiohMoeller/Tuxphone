@@ -64,6 +64,14 @@ class Transport(unittest.TestCase):
             self.call()
         self.assertEqual(self.cmd.call_count, 2)
 
+    def test_mismatched_url(self):
+        self.cmd.return_value.stdout = json.dumps(dict(workflow_run_id=456,
+            html_url=f"https://github.com/{TARGET.repo}/actions/runs/457",
+            run_url=f"https://api.github.com/repos/{TARGET.repo}/actions/runs/456"))
+        with self.assertRaisesRegex(ValueError, "Unexpected dispatch response"):
+            self.call()
+        self.cmd.assert_called_once()
+
     def test_allowlist(self):
         for bad in [dict(run_id=x) for x in ("", "01", "1\n", 1, "-1", "1;echo")] + [
                 dict(workflow="qemu.yml"), dict(branch="test"), dict(repo="other/Tuxphone"),
@@ -114,6 +122,13 @@ class Gate(unittest.TestCase):
             ota.history(run())
         self.log.return_value = "timestamp   SOURCE: 124\n"
         ota.history(run())
+
+    @patch.object(ota.time, "sleep")
+    def test_dispatch_visibility_delay(self, sleep):
+        self.api.side_effect = [subprocess.CalledProcessError(1, "gh"), run(456)]
+        self.assertEqual(ota.poll("456")[0]["id"], 456)
+        sleep.assert_called_once()
+        self.dispatch.assert_not_called()
 
     def test_duplicates(self):
         self.api.return_value = {"object": {"sha": SHA}}
@@ -174,6 +189,12 @@ class Gate(unittest.TestCase):
 
 
 class Assets(unittest.TestCase):
+    @patch.object(assets, "gh")
+    def test_corrupt_zip(self, gh):
+        gh.side_effect = lambda *args, **kwargs: kwargs["stdout"].write(b"wrong ZIP")
+        with self.assertRaisesRegex(ValueError, "artifact digest"):
+            assets.staged("sdm845", dict(id=1, digest="sha256:" + "0"*64))
+
     def test_signature(self):
         # Public, pinned SDM845 metadata from Preview 238. No private key or OTA payload.
         fixture = FIXTURE

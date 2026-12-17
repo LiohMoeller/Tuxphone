@@ -148,16 +148,27 @@ def send(proof):
                     mode="full", validation_run_id="", retest_run_id="")
 
 
+def poll(publish):
+    # The returned ID may briefly precede read visibility. Only retry GETs.
+    path = f"actions/runs/{run_id(publish)}"
+    for attempt in range(3):
+        try:
+            return api(path), records(publish, "jobs")
+        except subprocess.CalledProcessError:
+            if attempt == 2:
+                raise
+            time.sleep(5)
+
+
 def monitor(publish, proof):
     deadline = time.monotonic() + 3600
     while True:
-        run = api(f"actions/runs/{run_id(publish)}")
+        run, jobs = poll(publish)
         require(str(run["id"]) == publish and run["event"] == "workflow_dispatch" and
                 run["path"] == PHONE.workflow and run["workflow_id"] == PHONE.workflow_id and
                 run["repository"]["id"] == run["head_repository"]["id"] == REPOSITORY and
                 run["head_branch"] == PHONE.branch and run["head_sha"] == os.environ["GITHUB_SHA"]
                 and run["run_attempt"] == 1, "Unexpected publish identity")
-        jobs = records(publish, "jobs")
         print(publish, run["status"], {j["name"]: j["conclusion"] or j["status"]
               for j in jobs if j["name"].startswith(("publish", "promotion"))}, flush=True)
         if run["status"] == "completed":
