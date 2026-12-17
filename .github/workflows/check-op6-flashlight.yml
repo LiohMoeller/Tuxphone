@@ -1,0 +1,10 @@
+name: OnePlus 6 flashlight activation test
+on:
+  push:
+    branches: [ci/op6-flashlight]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  activation:
+    uses: ./.github/workflows/qemu.yml
