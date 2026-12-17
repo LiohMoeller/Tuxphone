@@ -9,12 +9,15 @@ if out.exists():
 out.mkdir()
 for path in [src/'site.css',src/'site.js',src/'icon.png',Path('mobile/solar-system.jpg'),Path('mobile/CREDITS')]:
     shutil.copy(path,out/path.name)
+shutil.copytree(src/'video', out/'video')
+style_version = hashlib.sha256((src/'site.css').read_bytes()).hexdigest()[:12]
+script_version = hashlib.sha256((src/'site.js').read_bytes()).hexdigest()[:12]
 shutil.copytree('docs/installer',out/'docs/installer',dirs_exist_ok=True)
 names = json.loads((src/'locales.json').read_text())
 texts = {}
 for line in (src/'text.tsv').read_text().splitlines():
     key,*values = line.split('|')
-    assert len(values)==15 and all(values)
+    assert len(values)==18 and all(values)
     texts[key] = list(map(esc,values))
 mobile = json.loads(Path('mobile/languages.json').read_text())
 codes = [row['locale'] for row in mobile]
@@ -95,7 +98,7 @@ base = 'https://tuxphone.spacefun.ch/'
 links = ''.join(f'<link rel="alternate" hreflang="{c}" href="{base}{c}/">' for c in names)
 for code,label in names.items():
     language = code[:2]
-    a,b,intro,models,check,install,explore,t1,p1,t2,p2,t3,p3,dev,download = texts[language]
+    a,b,intro,models,check,install,explore,t1,p1,t2,p2,t3,p3,dev,download,watch,tour,close = texts[language]
     options = ''.join(f'<button lang="{c}" role="menuitemradio" aria-checked="{str(c==code).lower()}">{esc(n)}</button>' for c,n in names.items())
     features = ''.join(f'<div><b>{t}</b>{p}</div>' for t,p in [(t1,p1),(t2,p2),(t3,p3)])
     rows = ''
@@ -111,16 +114,26 @@ for code,label in names.items():
 <meta name="theme-color" content="#090e19">
 <link rel="canonical" href="{base}{code}/">{links}
 <link rel="alternate" hreflang="x-default" href="{base}">
-<link rel="icon" href="../icon.png"><link rel="stylesheet" href="../site.css">
-<script defer src="../site.js"></script></head>
+<link rel="icon" href="../icon.png"><link rel="stylesheet" href="../site.css?v={style_version}">
+<script defer src="../site.js?v={script_version}"></script></head>
 <body><main>
 <header><a class="brand" href="#top"><img src="../icon.png" alt="">TUXPHONE</a>
 <nav><a href="#devices">{models}</a><a href="#install">{install}</a><a href="#explore">{explore}</a><a href="{community}">Spacefun Community ↗</a></nav>
 <div class="language-picker"><button id="language" aria-expanded="false" aria-haspopup="menu" aria-controls="language-menu">{esc(label)}</button>
 <div id="language-menu" role="menu" aria-labelledby="language" hidden>{options}</div></div></header>
 <article id="top"><div><small>DEBIAN · PLASMA MOBILE · IMMUTABLE</small>
-<h1>{a}<br><em>{b}</em></h1><p>{intro}</p><a class="cta" href="#devices">{check}　→</a></div>
-<div class="orbit" aria-hidden="true"><div class="phone">10:42</div></div></article>
+<h1>{a}<br><em>{b}</em></h1><p>{intro}</p>
+<div class="actions"><a class="cta" href="#devices">{check}　→</a>
+<a class="watch" href="../video/Tuxphone-Homepage.mp4" aria-haspopup="dialog" aria-controls="tour">
+<span class="play" aria-hidden="true"></span>{watch} <span class="duration">0:41</span></a></div></div>
+<div class="orbit"><a class="phone" href="../video/Tuxphone-Hochformat.mp4" aria-haspopup="dialog" aria-controls="tour" aria-label="{watch} · {tour}">
+<span aria-hidden="true">10:42</span><span class="play" aria-hidden="true"></span></a></div></article>
+<dialog id="tour" aria-labelledby="tour-title">
+<div class="tour-bar"><strong id="tour-title">{tour}</strong>
+<form method="dialog"><button aria-label="{close}" autofocus>×</button></form></div>
+<video controls playsinline preload="none" data-poster="../video/Tuxphone-Poster.webp" aria-labelledby="tour-title" lang="de"></video>
+<a class="video-fallback" href="../video/Tuxphone-Homepage.mp4" hidden>{watch} ↗</a>
+</dialog>
 <div class="features">{features}</div>
 <section id="devices"><h2>{models}</h2><ul class="models">{rows}</ul></section>
 <section id="install"><small>INSTALLER · ALPHA</small><h2>{install}</h2>

@@ -18,6 +18,32 @@ if (typeof document !== 'undefined') {
     try { saved = localStorage.getItem(key); } catch {}
     visit(detect(items.map(b=>b.lang), saved, navigator.languages || [navigator.language]) + '/');
   }
+  const tour = document.querySelector('#tour');
+  const video = tour.querySelector('video');
+  const fallback = tour.querySelector('.video-fallback');
+  const wide = document.querySelector('.watch');
+  const tall = document.querySelector('.phone');
+  function showTour(event) {
+    if (!tour.showModal || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    // Keep the selected recording playing when the device rotates.
+    const portrait = matchMedia('(orientation: portrait)').matches;
+    tour.classList.toggle('portrait', portrait);
+    fallback.hidden = true;
+    fallback.href = portrait ? tall.href : wide.href;
+    video.poster = portrait ? '' : video.dataset.poster;
+    if (video.src !== fallback.href) video.src = fallback.href;
+    tour.showModal();
+    video.play().catch(() => { /* Native controls remain available. */ });
+  }
+  wide.addEventListener('click', showTour);
+  tall.addEventListener('click', showTour);
+  video.addEventListener('error', () => { fallback.hidden = false; });
+  tour.addEventListener('close', () => video.pause());
+  tour.addEventListener('click', event => {
+    if (event.target === tour) tour.close();
+  });
+
   function openMenu(open) {
     menu.hidden = !open;
     toggle.setAttribute('aria-expanded', String(open));

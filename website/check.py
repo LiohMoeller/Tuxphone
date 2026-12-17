@@ -40,6 +40,8 @@ with sync_playwright() as pw:
         assert page.locator('link[rel="canonical"]').get_attribute('href') == 'https://tuxphone.spacefun.ch/' + code + '/'
         assert page.locator('#explore details').count() > 0
         assert not page.locator(f'#explore details:not([lang="{code}"])').count()
+        assert page.locator('#tour-title').inner_text().strip()
+        assert page.locator('#tour video').evaluate('v => !v.currentSrc')
         for idx, path in enumerate(expected):
             image = images.nth(idx)
             assert path.startswith(f'docs/installer/{code}/')
@@ -56,6 +58,22 @@ with sync_playwright() as pw:
             assert images.evaluate_all("imgs => imgs.every(i => i.getBoundingClientRect().right <= innerWidth)")
         page.locator('#explore summary').first.click()
         assert page.locator('#explore details').first.evaluate('e=>e.open')
+    page.goto(url+'de/')
+    video = page.locator('#tour video')
+    for width, trigger, variant in [(1280,'.watch','Homepage'), (375,'.phone','Hochformat')]:
+        page.set_viewport_size(dict(width=width,height=850))
+        page.click(trigger)
+        page.wait_for_function("document.querySelector('#tour video').currentTime > 0")
+        assert video.evaluate("v => v.currentSrc").endswith(f'/video/Tuxphone-{variant}.mp4')
+        assert video.evaluate("v => v.videoWidth > v.videoHeight") == (width == 1280)
+        bounds = video.bounding_box()
+        assert bounds['width'] <= width and bounds['y'] + bounds['height'] <= 850
+        if width == 1280:
+            page.keyboard.press('Escape')
+        else:
+            page.click('#tour button')
+        page.wait_for_function("document.querySelector('#tour video').paused")
+        assert not page.locator('#tour').is_visible()
     assert not errors,errors
     browser.close()
 server.shutdown()
