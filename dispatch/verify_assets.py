@@ -94,7 +94,8 @@ def staged(soc, artifact):
         directory = Path(tmp)
         path = directory / "ota.zip"
         with path.open("wb") as out:
-            gh(f"repos/{PHONE.repo}/actions/artifacts/{artifact['id']}/zip", stdout=out)
+            gh(f"repos/{PHONE.repo}/actions/artifacts/{artifact['id']}/zip",
+               args_extra=["--allow-escape-sequences"], stdout=out)
         require("sha256:" + digest(path) == artifact["digest"], f"Wrong {soc} artifact digest")
         with zipfile.ZipFile(path) as archive:
             require(len(archive.namelist()) == 7 and

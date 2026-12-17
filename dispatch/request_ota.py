@@ -75,7 +75,9 @@ def source_info(source, sha):
 
 
 def log(job_id):
+    # Capture raw logs privately. Never replay terminal controls to the runner.
     return gh(f"repos/{PHONE.repo}/actions/jobs/{job_id}/logs",
+              args_extra=["--allow-escape-sequences"],
               stdout=subprocess.PIPE).stdout.decode("utf-8-sig")
 
 
