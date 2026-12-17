@@ -352,6 +352,10 @@ def enter_setup(path, pin=None):
             state(named=True, valid=True)
             type_keys(["ret"])
             state(step=1, suggested=True, focus=True)
+            # The username transition schedules Qt.callLater(activateField).
+            # Wait until Plasma Keyboard is actually visible before sending Enter;
+            # focus alone can be true while the virtual keyboard is still opening.
+            show_keyboard(1)
             type_keys(["ret"])
             pin = [int(secrets.choice("0123456789")) for _ in range(4)]
             state(step=2, focus=True, empty=True)
