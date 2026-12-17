@@ -120,11 +120,14 @@ class GreeterPower(QObject):
         # shortcuts are intentionally disabled before authentication, so
         # forward only the awake power press to KDE's native DPMS command.
         if (event.type() == QEvent.Type.KeyPress
-                and event.key() == Qt.Key.Key_PowerOff
+                # Wayland uses XKB keycodes (Linux KEY_POWER 116 + 8).
+                # Some input layouts do not assign the XF86PowerOff keysym.
+                and (event.key() == Qt.Key.Key_PowerOff or event.nativeScanCode() == 124)
                 and self.window.property('step') == 4):
             if not event.isAutoRepeat() and not self.window.property('busy'):
                 self.window.setProperty('value', '')
-                QProcess.startDetached('/usr/bin/kscreen-doctor', ['--dpms', 'off'])
+                started, _ = QProcess.startDetached('/usr/bin/kscreen-doctor', ['--dpms', 'off'])
+                print("Greeter power key: DPMS off requested, started =", started, flush=True)
             return True
         return super().eventFilter(obj, event)
 

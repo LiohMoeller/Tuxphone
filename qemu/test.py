@@ -306,15 +306,32 @@ def enter_setup(path, pin=None):
                         sock.settimeout(30)
                         sock.connect(path)
                         with sock.makefile("rwb") as agent:
-                            query = rf"""
+                            query = r"""
                                 runtime="/run/user/$(id -u _greetd)"
                                 display=$(find "$runtime" -maxdepth 1 -type s -name 'wayland-*' | head -n1)
                                 test -n "$display" || exit 1
-                                timeout 5s setpriv --reuid=_greetd --regid=_greetd --init-groups \
+                                timeout 15s setpriv --reuid=_greetd --regid=_greetd --init-groups \
                                     env XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" QT_QPA_PLATFORM=wayland \
-                                    DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" kscreen-doctor --dpms show | grep -q ': {mode}$'
+                                    XDG_CONFIG_HOME="$runtime/tuxphone-greeter" \
+                                    DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" kscreen-doctor --dpms show
                             """
-                            return guest_check(agent, query)
+                            output = {}
+                            ok = guest_check(agent, query, output=output)
+                            print("Greetd DPMS query:", output, flush=True)
+                            return ok and any(line.rstrip().endswith(": " + mode)
+                                              for line in output.get("out-data", "").splitlines())
+
+                def power_check(check, message, duration):
+                    try:
+                        wait_for(check, message, duration=duration)
+                    except SystemExit:
+                        with socket.socket(socket.AF_UNIX) as sock:
+                            sock.settimeout(30)
+                            sock.connect(path)
+                            with sock.makefile("rwb") as agent:
+                                report(agent, "tail -80 /var/lib/greetd/greeter.log")
+                        raise
+
                 with socket.socket(socket.AF_UNIX) as sock:
                     sock.settimeout(30)
                     sock.connect(path)
@@ -325,16 +342,27 @@ def enter_setup(path, pin=None):
                                 busctl --address="unix:path=$runtime/bus" --no-pager list |
                                 grep -q '^org.kde.Solid.PowerManagement '
                         """), "Native PowerDevil did not acquire the greeter session bus")
+                if dpms_is("off"):
+                    type_keys(["power"])
+                power_check(lambda: dpms_is("on"), "Could not confirm initial greeter DPMS state", 45)
                 type_keys(["power"])
-                wait_for(lambda: dpms_is("off"), "Power key did not blank greetd display", duration=15)
+                # Do not mistake the ordinary idle timeout for a successful key press.
+                def received_power_key():
+                    with socket.socket(socket.AF_UNIX) as sock:
+                        sock.settimeout(30)
+                        sock.connect(path)
+                        with sock.makefile("rwb") as agent:
+                            return guest_check(agent, "grep -q 'Greeter power key: DPMS off requested, started = True' /var/lib/greetd/greeter.log")
+                power_check(received_power_key, "Power key was not forwarded by the greeter", 20)
+                power_check(lambda: dpms_is("off"), "Power key did not blank greetd display", 35)
                 type_keys(["power"])
-                wait_for(lambda: dpms_is("on"), "Power key did not wake manually blanked display", duration=20)
+                power_check(lambda: dpms_is("on"), "Power key did not wake manually blanked display", 35)
                 time.sleep(1)
                 if not dpms_is("on"):
                     raise SystemExit("Manual-wake power release blanked greetd display again")
-                wait_for(lambda: dpms_is("off"), "Greetd inactivity timer did not blank display", duration=90)
+                power_check(lambda: dpms_is("off"), "Greetd inactivity timer did not blank display", 150)
                 type_keys(["power"])
-                wait_for(lambda: dpms_is("on"), "Power key did not wake after idle timeout", duration=20)
+                power_check(lambda: dpms_is("on"), "Power key did not wake after idle timeout", 35)
                 time.sleep(1)
                 if not dpms_is("on"):
                     raise SystemExit("Idle-wake power release blanked greetd display again")

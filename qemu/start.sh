@@ -33,12 +33,13 @@ args=(-machine "virt,gic-version=3,accel=$accel" -cpu "$cpu" -smp 2 -m 4096
       -drive "if=none,id=os,file=$disk,format=qcow2,snapshot=on"
       -device "virtio-blk-pci,drive=os" -device virtio-rng-pci
       -device "virtio-gpu-pci,xres=720,yres=1280"
-      -device qemu-xhci -device usb-kbd -device usb-tablet)
+      -device qemu-xhci -device usb-tablet)
 case "${1:-}" in
-  '') args+=(-display "gtk,zoom-to-fit=on" -serial stdio -netdev "user,id=net0" -device "virtio-net-pci,netdev=net0,romfile=") ;;
+  '') args+=(-device usb-kbd -display "gtk,zoom-to-fit=on" -serial stdio -netdev "user,id=net0" -device "virtio-net-pci,netdev=net0,romfile=") ;;
   --test)
     : "${QGA_SOCKET:?Use the boot test runner}"
-    args+=(-display none -serial stdio -nic none -device virtio-multitouch-pci
+    # Exercise Linux evdev keycodes directly, including KEY_POWER.
+    args+=(-device virtio-keyboard-pci -display none -serial stdio -nic none -device virtio-multitouch-pci
            -qmp "unix:$QGA_SOCKET.qmp,server=on,wait=off"
            -device virtio-serial-pci -chardev "socket,id=qga,path=$QGA_SOCKET,server=on,wait=off"
            -device "virtserialport,chardev=qga,name=org.qemu.guest_agent.0")
