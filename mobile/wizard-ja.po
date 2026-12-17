@@ -1,0 +1,181 @@
+# Japanese translation for the Plasma Mobile first-run wizard in Tuxphone.
+# SPDX-License-Identifier: GPL-2.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: Tuxphone Plasma Mobile initial setup 6.8\n"
+"PO-Revision-Date: 2026-12-17 12:00+0100\n"
+"Last-Translator: Tuxphone contributors\n"
+"Language-Team: Japanese\n"
+"Language: ja\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Opens the initial start wizard without modifying configuration"
+msgstr "設定を変更せずに初期設定ウィザードを開きます"
+
+msgid "© 2026 KDE Community"
+msgstr "© 2026 KDE Community"
+
+msgid "Devin Lin"
+msgstr "Devin Lin"
+
+msgid "Edit APN"
+msgstr "APN を編集"
+
+msgid "Add APN"
+msgstr "APN を追加"
+
+msgid "Name"
+msgstr "名前"
+
+msgid "APN"
+msgstr "APN"
+
+msgid "Username"
+msgstr "ユーザー名"
+
+msgid "Password"
+msgstr "パスワード"
+
+msgid "Network type"
+msgstr "ネットワークの種類"
+
+msgid "4G/3G/2G"
+msgstr "4G/3G/2G"
+
+msgid "3G/2G"
+msgstr "3G/2G"
+
+msgid "2G"
+msgstr "2G"
+
+msgid "Only 4G"
+msgstr "4G のみ"
+
+msgid "Only 3G"
+msgstr "3G のみ"
+
+msgid "Only 2G"
+msgstr "2G のみ"
+
+msgid "Any"
+msgstr "指定なし"
+
+msgid "Cellular"
+msgstr "モバイルネットワーク"
+
+msgid "Your device does not have a modem available."
+msgstr "この端末で利用できるモデムはありません。"
+
+msgid "Please configure your APN below for mobile data, further information will be available with your carrier."
+msgstr "モバイルデータ通信に使う APN を以下で設定してください。詳しくは通信事業者にお問い合わせください。"
+
+msgid "You are connected to the mobile network."
+msgstr "モバイルネットワークに接続しています。"
+
+msgid "Please insert a SIM card into your device."
+msgstr "端末に SIM カードを挿入してください。"
+
+msgid "Mobile Data"
+msgstr "モバイルデータ通信"
+
+msgid "Edit"
+msgstr "編集"
+
+msgid "Delete"
+msgstr "削除"
+
+msgid "Complete!"
+msgstr "設定完了"
+
+msgid "Your device is now ready. <br /><br />Enjoy <b>%1</b>!"
+msgstr "これで準備が整いました。<br /><br /><b>%1</b> をお楽しみください！"
+
+msgid "Before we get started…"
+msgstr "はじめに"
+
+msgid "Adjust the screen brightness to be comfortable for the installation process."
+msgstr "画面の明るさを見やすいように調整します。"
+
+msgid "Adjust the size of elements on the screen."
+msgstr "画面上の項目の表示サイズを調整します。"
+
+msgid "Display Scaling"
+msgstr "表示倍率"
+
+msgid "Dark Theme"
+msgstr "ダークテーマ"
+
+msgid "System Navigation"
+msgstr "システム ナビゲーション"
+
+msgid "Choose a method to navigate around the system."
+msgstr "操作方法を選んでください。"
+
+msgid "Gesture navigation"
+msgstr "ジェスチャー操作"
+
+msgid "Swipe up from the bottom to see running applications. Flick to go to the home screen."
+msgstr "画面の下端から上にスワイプすると、起動中のアプリが表示されます。上にフリックするとホーム画面に戻ります。"
+
+msgid "Button navigation"
+msgstr "ボタン操作"
+
+msgid "Use buttons on a navigation bar to navigate the system."
+msgstr "ナビゲーションバーのボタンで操作します。"
+
+msgid "This can later be changed in the settings."
+msgstr "後から設定で変更できます。"
+
+msgid "Time and Date"
+msgstr "日付と時刻"
+
+msgid "Select your time zone and preferred time format."
+msgstr "タイムゾーンと時刻の表示形式を選んでください。"
+
+msgid "24-Hour Format"
+msgstr "24 時間表示"
+
+msgid "Invalid input."
+msgstr "入力内容に誤りがあります。"
+
+msgid "Connect"
+msgstr "接続"
+
+msgid "Disconnect"
+msgstr "切断"
+
+msgid "Configure"
+msgstr "設定"
+
+msgid "Connect to"
+msgstr "接続先"
+
+msgid "Network"
+msgstr "ネットワーク"
+
+msgid "Connect to a WiFi network for network access."
+msgstr "Wi-Fi ネットワークに接続します。"
+
+msgid "Password…"
+msgstr "パスワード…"
+
+msgid "Welcome to<br/><b>Plasma Mobile</b>"
+msgstr "<b>Plasma Mobile</b> へ<br/>ようこそ"
+
+msgid "Powered by<br/><b>%1</b>"
+msgstr "提供：<br/><b>%1</b>"
+
+msgid "Next"
+msgstr "次へ"
+
+msgid "Initial Start"
+msgstr "初期設定"
+
+msgid "Back"
+msgstr "戻る"
+
+msgid "Finish"
+msgstr "完了"

@@ -179,7 +179,7 @@ jobs:
           time docker run --pull=never --rm --privileged -e SOC -v "$RUNNER_TEMP/plasma-keys:/run/signing:ro" -v "$PWD:/src" -w /src tuxphone-builder:forky bash -euc '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update
-            apt-get install -y git curl ca-certificates python3-cairosvg imagemagick gnupg gpgv openssl mkosi make xz-utils android-sdk-libsparse-utils 
+            apt-get install -y git curl ca-certificates python3-cairosvg imagemagick gnupg gpgv openssl mkosi make gettext xz-utils android-sdk-libsparse-utils
             git clone --depth 1 --branch v27.1 https://github.com/systemd/mkosi /opt/mkosi
             rm -f /opt/mkosi/mkosi/resources/mkosi-tools/mkosi.profiles/package-manager/mkosi.conf.d/debian-kali-ubuntu/mkosi.conf.d/dnf5.conf
             export PATH=/opt/mkosi/bin:$PATH XDG_CACHE_HOME=/src/work-cache

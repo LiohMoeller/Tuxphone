@@ -76,7 +76,32 @@ for name in required:
     assert canonical in available, f'Locale missing after generation: {name}'
 print('Verified locales:', ', '.join(required))
 PYLANG
-test -s /usr/share/locale/de/LC_MESSAGES/plasma_org.kde.plasma.mobileinitialstart.mo
+# Check actual messages, not just the presence of unrelated Plasma catalogues.
+python3 -I - <<'PYWIZARD'
+import gettext
+from pathlib import Path
+import re
+
+domain = "plasma_org.kde.plasma.mobileinitialstart"
+def load(base, language):
+    path = Path(base) / "locale" / language / "LC_MESSAGES" / (domain + ".mo")
+    with path.open("rb") as stream:
+        return gettext.GNUTranslations(stream)
+
+# English is the source language. Regional variants fall back to their
+# language catalogues. Portuguese uses the Brazilian catalogue explicitly.
+ja = load("/usr/lib/tuxphone/wizard-data", "ja")
+for lang in ("de", "fr", "it", "es", "nl", "pt_BR", "ja"):
+    catalog = ja if lang == "ja" else load("/usr/share", lang)
+    for key in ("Welcome to<br/><b>Plasma Mobile</b>", "Time and Date", "Next", "Finish"):
+        if catalog.gettext(key) in ("", key):
+            raise SystemExit(f"Missing Plasma Mobile wizard translation: {lang} / {key}")
+for key, text in ja._catalog.items():
+    if not key:
+        continue
+    if not text or sorted(re.findall(r"%[0-9]+|<[^>]+>", key)) != sorted(re.findall(r"%[0-9]+|<[^>]+>", text)):
+        raise SystemExit(f"Invalid Japanese wizard translation: {key}")
+PYWIZARD
 # Verify the runtime translation data is present in the immutable image.
 for pkg in libc-l10n qt6-translations-l10n libphonon-l10n network-manager-l10n; do
   test "$(dpkg-query -W -f='${Status}' "$pkg")" = 'install ok installed'

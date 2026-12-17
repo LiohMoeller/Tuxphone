@@ -185,6 +185,11 @@ install -m644 "$mobile/flathub.py" "$lib/tuxphone/"
 install -m644 "$mobile/tuxphone-flathub.service" "$units/"
 install -m644 "$mobile"/{test_regional.py,regional.py,keyboards.json,messages.json,account.py,palette.py,welcome.py,Welcome.qml,languages.json,greeter-powerdevilrc,patch_lockscreen.py,solar-system.jpg,greeter_components.py,CREDITS} "$lib/tuxphone/"
 install -m755 "$mobile/greeter" "$mobile/run-welcome" "$mobile/wizard" "$mobile/session" "$lib/tuxphone/"
+# KDE 6.8 ships an empty Japanese initial-start catalogue. Keep our
+# translation in the wizard's private XDG_DATA_DIRS, outside package files.
+wizard_ja="$lib/tuxphone/wizard-data/locale/ja/LC_MESSAGES"
+mkdir -p "$wizard_ja"
+msgfmt --check -o "$wizard_ja/plasma_org.kde.plasma.mobileinitialstart.mo" "$mobile/wizard-ja.po"
 convert "$mobile/solar-system.jpg" "$lib/tuxphone/space.png"
 # Rasterise the branded screen with its photo embedded. Qt SVG cannot
 # reliably resolve an external image in the screen locker.
