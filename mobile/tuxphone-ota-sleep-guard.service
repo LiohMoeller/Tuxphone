@@ -1,0 +1,19 @@
+[Unit]
+Description=Tuxphone system update suspend protection
+Wants=systemd-logind.service
+After=systemd-logind.service
+Before=systemd-sysupdated.service
+PartOf=systemd-sysupdated.service
+StopWhenUnneeded=yes
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/usr/bin/python3 -I /usr/lib/tuxphone/ota_sleep_guard.py
+Restart=on-failure
+RestartSec=1s
+TimeoutStartSec=20s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
