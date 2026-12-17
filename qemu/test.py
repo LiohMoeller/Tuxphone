@@ -300,6 +300,45 @@ def enter_setup(path, pin=None):
             ui = state(step=4, language="fr_CH", action="Connexion", focus=True)
             capture("greetd-light" if ui["light"] else "greetd-dark")
             if not ui["light"]:
+                # Verify native greeter PowerDevil and KWin DPMS, including wake.
+                def dpms_is(mode):
+                    with socket.socket(socket.AF_UNIX) as sock:
+                        sock.settimeout(30)
+                        sock.connect(path)
+                        with sock.makefile("rwb") as agent:
+                            query = rf"""
+                                runtime="/run/user/$(id -u _greetd)"
+                                display=$(find "$runtime" -maxdepth 1 -type s -name 'wayland-*' | head -n1)
+                                test -n "$display" || exit 1
+                                timeout 5s setpriv --reuid=_greetd --regid=_greetd --init-groups \
+                                    env XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" QT_QPA_PLATFORM=wayland \
+                                    DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" kscreen-doctor --dpms show | grep -q ': {mode}$'
+                            """
+                            return guest_check(agent, query)
+                with socket.socket(socket.AF_UNIX) as sock:
+                    sock.settimeout(30)
+                    sock.connect(path)
+                    with sock.makefile("rwb") as agent:
+                        wait_for(lambda: guest_check(agent, r"""
+                            runtime="/run/user/$(id -u _greetd)"
+                            setpriv --reuid=_greetd --regid=_greetd --init-groups \
+                                busctl --address="unix:path=$runtime/bus" --no-pager list |
+                                grep -q '^org.kde.Solid.PowerManagement '
+                        """), "Native PowerDevil did not acquire the greeter session bus")
+                type_keys(["power"])
+                wait_for(lambda: dpms_is("off"), "Power key did not blank greetd display", duration=15)
+                type_keys(["power"])
+                wait_for(lambda: dpms_is("on"), "Power key did not wake manually blanked display", duration=20)
+                time.sleep(1)
+                if not dpms_is("on"):
+                    raise SystemExit("Manual-wake power release blanked greetd display again")
+                wait_for(lambda: dpms_is("off"), "Greetd inactivity timer did not blank display", duration=90)
+                type_keys(["power"])
+                wait_for(lambda: dpms_is("on"), "Power key did not wake after idle timeout", duration=20)
+                time.sleep(1)
+                if not dpms_is("on"):
+                    raise SystemExit("Idle-wake power release blanked greetd display again")
+                state(step=4, busy=False, empty=True, focus=True)
                 type_keys([(pin[0] + 1) % 10, *pin[1:]])
                 state(complete=True)
                 type_keys(["ret"])

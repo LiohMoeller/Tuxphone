@@ -183,7 +183,7 @@ curl -fsSL --retry 3 https://dl.flathub.org/repo/flathub.flatpakrepo -o "$share/
 echo "3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a  $share/flathub.flatpakrepo" | sha256sum -c -
 install -m644 "$mobile/flathub.py" "$lib/tuxphone/"
 install -m644 "$mobile/tuxphone-flathub.service" "$units/"
-install -m644 "$mobile"/{test_regional.py,regional.py,keyboards.json,messages.json,account.py,palette.py,welcome.py,Welcome.qml,languages.json,patch_lockscreen.py,solar-system.jpg,greeter_components.py,CREDITS} "$lib/tuxphone/"
+install -m644 "$mobile"/{test_regional.py,regional.py,keyboards.json,messages.json,account.py,palette.py,welcome.py,Welcome.qml,languages.json,greeter-powerdevilrc,patch_lockscreen.py,solar-system.jpg,greeter_components.py,CREDITS} "$lib/tuxphone/"
 install -m755 "$mobile/greeter" "$mobile/run-welcome" "$mobile/wizard" "$mobile/session" "$lib/tuxphone/"
 convert "$mobile/solar-system.jpg" "$lib/tuxphone/space.png"
 # Rasterise the branded screen with its photo embedded. Qt SVG cannot
@@ -205,6 +205,11 @@ install -Dm644 "$mobile/10-tuxphone.conf" "$lib/systemd/system/greetd.service.d/
 install -Dm644 "$mobile/kwinrc" mkosi.extra/etc/xdg/kwinrc
 install -Dm644 "$mobile/flatpak.rules" mkosi.extra/usr/share/polkit-1/rules.d/00-tuxphone-flatpak.rules
 install -Dm644 "$mobile/timezone.rules" mkosi.extra/usr/share/polkit-1/rules.d/10-tuxphone-timezone.rules
+install -Dm644 "$mobile/update.rules" mkosi.extra/usr/share/polkit-1/rules.d/20-tuxphone-update.rules
+install -Dm755 "$mobile/update_authorization.py" "$lib/tuxphone/update_authorization.py"
+install -Dm755 "$mobile/ota_sleep_guard.py" "$lib/tuxphone/ota_sleep_guard.py"
+install -Dm644 "$mobile/tuxphone-ota-sleep-guard.service" "$lib/systemd/system/tuxphone-ota-sleep-guard.service"
+install -Dm644 "$mobile/sysupdated-sleep-guard.conf" "$lib/systemd/system/systemd-sysupdated.service.d/20-tuxphone-sleep-guard.conf"
 cat >mkosi.extra/etc/xdg/kscreenlockerrc <<'LOCK'
 [Greeter]
 WallpaperPlugin=org.kde.image

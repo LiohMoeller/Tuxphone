@@ -32,6 +32,7 @@ fi
 export TUXPHONE_PALETTE=$palette
 export PLASMA_PLATFORM=phone:handset
 cp "/usr/lib/tuxphone/$palette" "$XDG_CONFIG_HOME/kdeglobals"
+cp /usr/lib/tuxphone/greeter-powerdevilrc "$XDG_CONFIG_HOME/powerdevilrc"
 echo "Launching kwin_wayland"
 set +e
 /usr/bin/kwin_wayland --no-lockscreen --no-global-shortcuts --no-kactivities \
