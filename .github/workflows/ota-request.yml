@@ -1,0 +1,95 @@
+name: OTA request
+run-name: OTA request ${{ github.event.issue.number || 'offline checks' }}
+on:
+  issues:
+    types: [opened]
+  push:
+    paths:
+      - 'dispatch/**'
+      - '.github/workflows/ota-request.yml'
+permissions: {}
+# Hold one lock across verification, dispatch AND monitoring. Untrusted issues
+# and test pushes must never be able to displace a pending owner request.
+concurrency:
+  group: ${{ github.event_name == 'issues' && github.event.sender.id == 1267594 && startsWith(github.event.issue.title, 'ota publish ') && 'tuxphone-ota-request' || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  offline:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s dispatch -v
+      - run: |
+          if ! /usr/bin/python3 -c "import yaml"; then
+            sudo apt-get update -qq
+            sudo apt-get install -y python3-yaml
+          fi
+          /usr/bin/python3 -m unittest discover -s ci -v
+
+  check:
+    if: >-
+      github.event_name == 'issues' && github.event.action == 'opened' &&
+      github.repository == 'LiohMoeller/Tuxphone' && github.ref == 'refs/heads/main' &&
+      github.event.sender.id == 1267594 && github.event.issue.user.id == 1267594 &&
+      github.actor_id == '1267594' && github.run_attempt == 1 &&
+      startsWith(github.event.issue.title, 'ota publish ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    outputs:
+      proof: ${{ steps.check.outputs.proof }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 dispatch/request_ota.py check
+
+  dispatch:
+    needs: check
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+      issues: read
+    outputs:
+      publish: ${{ steps.send.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: send
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROOF: ${{ needs.check.outputs.proof }}
+        run: python3 dispatch/request_ota.py dispatch
+
+  verify:
+    needs: [check, dispatch]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PROOF: ${{ needs.check.outputs.proof }}
+          PUBLISH: ${{ needs.dispatch.outputs.publish }}
+        run: python3 dispatch/request_ota.py verify
