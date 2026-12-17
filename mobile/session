@@ -3,6 +3,7 @@ set -eu
 export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE XDG_SESSION_DESKTOP=plasma-mobile
 export DESKTOP_SESSION=plasma-mobile
+export XDG_DATA_DIRS="/usr/lib/tuxphone/desktop-data:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 # Keep startup diagnostics out of the visible VT while Plasma initializes.
 exec >>"$XDG_RUNTIME_DIR/tuxphone-session.log" 2>&1
 

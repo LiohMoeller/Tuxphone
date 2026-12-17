@@ -76,7 +76,35 @@ for name in required:
     assert canonical in available, f'Locale missing after generation: {name}'
 print('Verified locales:', ', '.join(required))
 PYLANG
-test -s /usr/share/locale/de/LC_MESSAGES/plasma_org.kde.plasma.mobileinitialstart.mo
+# Check actual messages, not just the presence of unrelated Plasma catalogues.
+python3 -I - <<'PYWIZARD'
+import gettext
+from pathlib import Path
+import re
+
+domain = "plasma_org.kde.plasma.mobileinitialstart"
+def load(base, language, domain=domain):
+    path = Path(base) / "locale" / language / "LC_MESSAGES" / (domain + ".mo")
+    with path.open("rb") as stream:
+        return gettext.GNUTranslations(stream)
+
+# English is the source language. Regional variants fall back to their
+# language catalogues. Portuguese uses the Brazilian catalogue explicitly.
+ja = load("/usr/lib/tuxphone/wizard-data", "ja")
+for lang in ("de", "fr", "it", "es", "nl", "pt_BR", "ja"):
+    catalog = ja if lang == "ja" else load("/usr/share", lang)
+    for key in ("Welcome to<br/><b>Plasma Mobile</b>", "Time and Date", "Next", "Finish"):
+        if catalog.gettext(key) in ("", key):
+            raise SystemExit(f"Missing Plasma Mobile wizard translation: {lang} / {key}")
+folio = load("/usr/lib/tuxphone/desktop-data", "ja", "plasma_applet_org.kde.plasma.mobile.homescreen.folio")
+if folio.pgettext("@info:placeholder", "Search applications…") != "アプリを検索…":
+    raise SystemExit("Missing Japanese app search translation")
+for key, text in {**ja._catalog, **folio._catalog}.items():
+    if not key:
+        continue
+    if not text or sorted(re.findall(r"%[0-9]+|<[^>]+>", key)) != sorted(re.findall(r"%[0-9]+|<[^>]+>", text)):
+        raise SystemExit(f"Invalid Japanese Plasma translation: {key}")
+PYWIZARD
 # Verify the runtime translation data is present in the immutable image.
 for pkg in libc-l10n qt6-translations-l10n libphonon-l10n network-manager-l10n; do
   test "$(dpkg-query -W -f='${Status}' "$pkg")" = 'install ok installed'
@@ -355,6 +383,35 @@ setup.write_text("""
 })();
 """)
 PYTHON
+# Supply missing labels for the Japanese app drawer. Keep upstream names
+# when available and never change the launch command or desktop actions.
+python3 -I - <<'PYDESKTOP'
+from pathlib import Path
+import re
+
+apps = Path("/usr/share/applications")
+for app, name in {
+    "kalk": "電卓",
+    "koko": "写真",
+    "krecorder": "録音",
+    "kweather": "天気",
+    "phonebook": "連絡先",
+    "plasma.camera": "カメラ",
+    "plasma.dialer": "電話",
+    "qmlkonsole": "端末",
+}.items():
+    path = apps / f"org.kde.{app}.desktop"
+    if not path.is_file():
+        continue
+    src = path.read_text()
+    group = re.search(r"(?ms)^\[Desktop Entry\]\n(.*?)(?=^\[|\Z)", src)
+    if not group or re.search(r"(?m)^Name\[ja\]=", group[1]):
+        continue
+    original = re.search(r"(?m)^Name=.*$", group[1])
+    if original:
+        pos = group.start(1) + original.end()
+        path.write_text(src[:pos] + f"\nName[ja]={name}" + src[pos:])
+PYDESKTOP
 # The pre-login service account needs a seat and a runtime directory.
 # Leave the real user login's common-auth, account and session stacks intact.
 cat >/etc/pam.d/greetd-greeter <<'PAM'
