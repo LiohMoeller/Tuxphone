@@ -1,4 +1,5 @@
 """Read-only verification of Preview release, signed Actions artifacts and public OTA."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from pathlib import Path
@@ -50,28 +51,32 @@ def release_info(source):
 
 def verify_release(tag, assets):
     with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "asset"
-
-        def fetch(name):
+        def fetch(name, path):
             expected = assets[name]
             download(tag, name, path)
             require("sha256:" + digest(path) == expected, f"Release asset changed: {name}")
             return path
 
-        for image, index, sums in RELEASE:
-            parts = fetch(index).read_text().splitlines()
+        def verify_image(entry):
+            image, index, sums = entry
+            # Reuse a single file per worker. Parts must be hashed in order.
+            path = Path(tmp) / image
+            parts = fetch(index, path).read_text().splitlines()
             require(parts and parts == [f"{image}.part-{i:02}" for i in range(len(parts))]
                     and sorted(n for n in assets if n.startswith(image + ".part-")) == parts,
                     f"Invalid part list for {image}")
-            manifest = fetch(sums).read_bytes()
+            manifest = fetch(sums, path).read_bytes()
             h = hashlib.sha256()
             for part in parts:
-                with fetch(part).open("rb") as stream:
+                with fetch(part, path).open("rb") as stream:
                     while chunk := stream.read(1024 * 1024):
                         h.update(chunk)
             require(manifest == f"{h.hexdigest()}  {image}\n".encode(), f"Bad SHA256: {image}")
+
+        with ThreadPoolExecutor(max_workers=len(RELEASE)) as pool:
+            list(pool.map(verify_image, RELEASE))
         for name in ("start-qemu.sh", "flash-oneplus6.sh"):
-            fetch(name)  # Never execute release downloads.
+            fetch(name, Path(tmp) / name)  # Never execute release downloads.
 
 
 def signed(directory, soc):

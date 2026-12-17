@@ -42,7 +42,11 @@ jobs:
     concurrency:
       group: tuxphone-qemu-${{ inputs.ota && 'ota' || 'preview' }}-${{ github.workflow }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
       cancel-in-progress: ${{ github.event_name == 'push' }}
-    runs-on: ubuntu-24.04-arm
+    # Opt in only with isolated, ephemeral ARM64 workers restricted to this
+    # workflow on main. start.sh probes actual KVM support before using it.
+    runs-on: >-
+      ${{ github.repository == 'LiohMoeller/Tuxphone' && github.ref == 'refs/heads/main' &&
+          vars.TUXPHONE_QEMU_KVM == 'true' && 'tuxphone-arm64-kvm' || 'ubuntu-24.04-arm' }}
     timeout-minutes: ${{ inputs.ota && 140 || 120 }}
     steps:
       - uses: actions/checkout@v6
@@ -132,9 +136,11 @@ jobs:
       - name: Boot a throwaway snapshot and check graphics and login services
         working-directory: out/qemu
         run: |
+          sha256sum -c SHA256SUMS &
+          checksum_pid=$!
           sudo apt-get update
           sudo apt-get install -y qemu-system-arm qemu-efi-aarch64 qemu-system-gui
-          sha256sum -c SHA256SUMS
+          wait "$checksum_pid"
           if [[ "${{ inputs.ota }}" == true ]]; then
             export TUXPHONE_OTA_DISK="$PWD/ota-feed.ext4"
           fi

@@ -1,4 +1,5 @@
 """Owner-only OTA promotion broker. The only mutating call is dispatch()."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -125,22 +126,31 @@ def snapshot(source, sha):
     return stamp, tag, assets, chosen
 
 
+def verify_channels(channels, *, after=False):
+    # Consume every result before dispatch or success. Each feed has its own scratch space.
+    with ThreadPoolExecutor(max_workers=len(PHONES)) as pool:
+        list(pool.map(lambda soc: feed(soc, channels[soc], after=after), PHONES))
+
+
 def check():
     source, sha = request()
     stamp, tag, assets, chosen = snapshot(source, sha)
     verify_release(tag, assets)
-    channels = {}
-    for soc in PHONES:
-        channels[soc] = staged(soc, chosen[f"Tuxphone-Plasma-{soc}-OTA-assets"])
-        feed(soc, channels[soc])
+
+    def verify_platform(soc):
+        channel = staged(soc, chosen[f"Tuxphone-Plasma-{soc}-OTA-assets"])
+        feed(soc, channel)
+        return soc, channel
+
+    with ThreadPoolExecutor(max_workers=len(PHONES)) as pool:
+        channels = dict(pool.map(verify_platform, PHONES))
     return dict(source=source, sha=sha, stamp=stamp, channels=channels)
 
 
 def send(proof):
     source, sha = request()
     require((source, sha) == (proof["source"], proof["sha"]), "Request changed")
-    for soc in PHONES:
-        feed(soc, proof["channels"][soc])
+    verify_channels(proof["channels"])
     require(snapshot(source, sha)[0] == proof["stamp"], "Build or release changed")
     require(api("git/ref/heads/main")["object"]["sha"] == os.environ["GITHUB_SHA"],
             "main moved during approval")
@@ -182,8 +192,7 @@ def monitor(publish, proof):
     for soc in PHONES:
         job(jobs, f"publish ({soc})", steps=("Publish to the Plasma Mobile test channel",))
     source_info(proof["source"], proof["sha"])
-    for soc in PHONES:
-        feed(soc, proof["channels"][soc], after=True)
+    verify_channels(proof["channels"], after=True)
     print(f"Verified source {proof['source']} {proof['sha']} via {publish} on all three feeds")
 
 
