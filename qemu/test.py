@@ -474,6 +474,24 @@ def check_wizard(path):
                      "Plasma setup did not inherit the German locale and wallpaper directory")
 
 
+def check_flashlight(stream):
+    report(stream, "id messagebus; stat -c '%a %u:%g %n' /usr/lib/dbus-1.0/dbus-daemon-launch-helper")
+    # Exercise D-Bus activation as an ordinary user without
+    # setting brightness or requiring an LED in the VM.
+    output = {}
+    if not guest_check(stream, r"""
+        set -eu
+        name=org.kde.plasma.mobileshell.flashlighthelper
+        setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups \
+            busctl --system --timeout=15s call "$name" / org.freedesktop.DBus.Peer Ping
+        busctl --system call org.freedesktop.DBus /org/freedesktop/DBus \
+            org.freedesktop.DBus GetConnectionUnixUser s "$name" | grep -qx 'u 0'
+    """, output=output):
+        report(stream, "journalctl -b -u dbus -u dbus-org.kde.plasma.mobileshell.flashlighthelper.service -n 25 --no-pager")
+        raise SystemExit(f"Flashlight D-Bus activation failed: {output}")
+    print("Plasma Mobile flashlight helper activated through the system bus.", flush=True)
+
+
 def check_plasma(path):
     script = """
     set -eu
@@ -517,6 +535,7 @@ def check_plasma(path):
                     if result["exited"]:
                         code = result.get("exitcode")
                         if code == 0:
+                            check_flashlight(stream)
                             print("Confirmed writable LUKS home, active Wayland login, mobile plasmashell and Plasma Keyboard process.")
                             return
                         if last != code:

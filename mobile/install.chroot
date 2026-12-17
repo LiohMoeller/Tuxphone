@@ -28,6 +28,36 @@ test -x /usr/lib/tuxphone/update_authorization.py
 test -x /usr/lib/tuxphone/ota_sleep_guard.py
 test -s /usr/lib/systemd/system/systemd-sysupdated.service.d/20-tuxphone-sleep-guard.conf
 systemd-analyze verify --man=no systemd-sysupdated.service tuxphone-ota-sleep-guard.service
+# On immutable /usr, the D-Bus launch helper's build-time group can differ
+# from the runtime messagebus GID. Delegate just this KDE helper to systemd.
+# Exercise the same activation path in the disposable VM.
+if [[ $BOS_DEVICE == sdm845 || $BOS_DEVICE == qemu ]]; then
+    name=org.kde.plasma.mobileshell.flashlighthelper
+    service=/usr/share/dbus-1/system-services/$name.service
+    helper=/usr/lib/kf6/kauth/libexec/flashlighthelper
+    test -x "$helper"
+    grep -Fxq "Name=$name" "$service"
+    grep -Fxq "User=root" "$service"
+    grep -Fxq "Exec=$helper" "$service"
+    grep -Fq "$name.setbrightness" "/usr/share/polkit-1/actions/$name.policy"
+    # Prefer packaged systemd activation when KDE ships it.
+    if ! grep -q '^SystemdService=' "$service"; then
+        unit=dbus-$name.service
+        cat >"/usr/lib/systemd/system/$unit" <<UNIT
+[Unit]
+Description=Plasma Mobile flashlight helper
+
+[Service]
+Type=dbus
+BusName=$name
+ExecStart=$helper
+NoNewPrivileges=yes
+UNIT
+        systemd-analyze verify --man=no "$unit"
+        printf '\nSystemdService=%s\n' "$unit" >>"$service"
+    fi
+    echo "Flashlight activation on $BOS_DEVICE: $(grep '^SystemdService=' "$service")"
+fi
 # Keep upstream hardware rules in the immutable /usr tree.
 dpkg-query -L plasma-mobile-tweaks | grep -Eq '/udev/rules[.]d/[^/]+[.]rules'
 python3 - <<'PYLANG'
