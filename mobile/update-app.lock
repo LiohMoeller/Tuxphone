@@ -1,3 +1,4 @@
+# Rebuild the signed Preview image after the QEMU greeter test correction.
 version=0.1.0~alpha8
 repository=https://github.com/LiohMoeller/Tuxupdate
 commit=ac2edb338c4e1913734af5b3dec12b8f327ce6cc
