@@ -322,6 +322,15 @@ def enter_setup(path, pin=None):
                 time.sleep(1)
                 if not dpms_is("on"):
                     raise SystemExit("Greetd display switched off again after wake")
+                # Exercise the real 60-second inactivity timer, not only manual blanking.
+                # DPMS queries are read-only and do not generate seat input.
+                wait_for(lambda: dpms_is("off"), "Greetd inactivity timer did not blank display", duration=90)
+                type_keys(["power"])
+                wait_for(lambda: dpms_is("on"), "Power key did not wake after idle timeout", duration=20)
+                time.sleep(1)
+                if not dpms_is("on"):
+                    raise SystemExit("Idle-wake power release blanked greetd display again")
+                state(step=4, busy=False, empty=True, focus=True)
                 type_keys([(pin[0] + 1) % 10, *pin[1:]])
                 state(complete=True)
                 type_keys(["ret"])
