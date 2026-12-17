@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+from threading import Barrier
 
 import github_dispatch as github
 import request_ota as ota
@@ -138,6 +139,39 @@ class Gate(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Already"):
                 ota.send(PROOF)
         self.dispatch.assert_called_once()
+
+    def test_parallel_feeds_fail_closed_before_post(self):
+        barrier = Barrier(len(ota.PHONES), timeout=5)
+
+        def check_feed(soc, expected, *, after):
+            barrier.wait()
+            if soc == "sdm670":
+                raise ValueError("feed mismatch")
+
+        self.feed.side_effect = check_feed
+        with patch.object(ota, "request", return_value=("123", SHA)):
+            with self.assertRaisesRegex(ValueError, "feed mismatch"):
+                ota.send(PROOF)
+        self.dispatch.assert_not_called()
+
+    @patch.object(ota, "request", return_value=("123", SHA))
+    @patch.object(ota, "snapshot")
+    @patch.object(ota, "verify_release")
+    @patch.object(ota, "staged")
+    def test_parallel_stage_preserves_platform(self, staged, verify, snapshot, request):
+        barrier = Barrier(len(ota.PHONES), timeout=5)
+        chosen = {f"Tuxphone-Plasma-{s}-OTA-assets": s for s in ota.PHONES}
+        snapshot.return_value = ("match", "tag", {}, chosen)
+
+        def stage(soc, item):
+            barrier.wait()
+            self.assertEqual(item, soc)
+            return soc
+
+        staged.side_effect = stage
+        self.assertEqual(ota.check()["channels"], {s: s for s in ota.PHONES})
+        self.assertCountEqual([args.args for args in self.feed.call_args_list],
+                              [(s, s) for s in ota.PHONES])
 
     def test_changed_artifact(self):
         with patch.object(ota, "request", return_value=("123", SHA)), \
