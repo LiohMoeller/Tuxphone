@@ -9,7 +9,8 @@ import threading
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import regional
-from PySide6.QtCore import QObject, Signal, Slot, QUrl, QProcess, QTimer
+from greeter_power import PowerKey
+from PySide6.QtCore import QObject, Signal, Slot, QUrl, QProcess, QTimer, QEvent, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtQml import QQmlApplicationEngine
@@ -97,6 +98,8 @@ class GreeterIdle(QObject):
     def __init__(self, window):
         super().__init__(window)
         self.window = window
+        self.power_key = PowerKey()
+        QGuiApplication.instance().installEventFilter(self)
         self.monitor = QProcess(self)
         self.monitor.setProcessChannelMode(QProcess.ProcessChannelMode.ForwardedErrorChannel)
         self.monitor.readyReadStandardOutput.connect(self.read_events)
@@ -108,25 +111,56 @@ class GreeterIdle(QObject):
         self.request.finished.connect(self.completed)
         self.monitor.finished.connect(lambda *_: self.retry.stop())
         self.monitor.start('/usr/bin/swayidle', [
-            '-w', 'timeout', '60', 'echo off', 'resume', 'echo on',
-            'timeout', '300', 'echo suspend', 'after-resume', 'echo on',
+            '-w', 'timeout', '60', 'echo off', 'resume', 'echo activity',
+            'timeout', '300', 'echo suspend', 'resume', 'echo activity', 'after-resume', 'echo on',
         ])
 
     def eligible(self):
         return self.window.property('step') == 4 and not self.window.property('busy')
+
+    def eventFilter(self, watched, event):
+        kind = event.type()
+        if kind == QEvent.Type.ApplicationDeactivate:
+            self.power_key.reset()
+        if kind not in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
+            return False
+        if event.key() not in (Qt.Key.Key_PowerOff, Qt.Key.Key_Sleep):
+            return False
+        if event.isAutoRepeat():
+            return True
+        if kind == QEvent.Type.KeyPress:
+            self.retry.stop()
+            self.power_key.press(self.eligible())
+        else:
+            # The compositor consumes the key press when it wakes a dark display.
+            # An unmatched release must neither turn it off again nor suspend.
+            action = self.power_key.release(self.eligible())
+            if action:
+                self.blank()
+                if action == 'suspend' or event.key() == Qt.Key.Key_Sleep:
+                    self.suspend()
+        return True
+
+    def blank(self):
+        self.window.setProperty('value', '')
+        QProcess.startDetached('/usr/bin/kscreen-doctor', ['--dpms', 'off'])
 
     def read_events(self):
         while self.monitor.canReadLine():
             self.event_received(bytes(self.monitor.readLine()).strip())
 
     def event_received(self, event):
-        if event == b'on':
+        if event == b'activity':
+            # KWin handles the actual wake event. Do not send a late DPMS-on
+            # request that could undo a deliberate power-key display-off.
             self.retry.stop()
+        elif event == b'on':
+            self.retry.stop()
+            self.power_key.reset()
             QProcess.startDetached('/usr/bin/kscreen-doctor', ['--dpms', 'on'])
         elif self.eligible():
             if event == b'off':
-                self.window.setProperty('value', '')
-                QProcess.startDetached('/usr/bin/kscreen-doctor', ['--dpms', 'off'])
+                self.blank()
             elif event == b'suspend':
                 self.retry.start()
                 self.suspend()
@@ -149,6 +183,7 @@ class GreeterIdle(QObject):
             self.retry.stop()
 
     def stop(self):
+        QGuiApplication.instance().removeEventFilter(self)
         self.retry.stop()
         self.monitor.terminate()
         if not self.monitor.waitForFinished(1000):
