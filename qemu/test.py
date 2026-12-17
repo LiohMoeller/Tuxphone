@@ -300,7 +300,7 @@ def enter_setup(path, pin=None):
             ui = state(step=4, language="fr_CH", action="Connexion", focus=True)
             capture("greetd-light" if ui["light"] else "greetd-dark")
             if not ui["light"]:
-                # Test existing native KWin DPMS wake after the normal idle timeout.
+                # Verify native greeter PowerDevil and KWin DPMS, including wake.
                 def dpms_is(mode):
                     with socket.socket(socket.AF_UNIX) as sock:
                         sock.settimeout(30)
@@ -315,6 +315,23 @@ def enter_setup(path, pin=None):
                                     DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" kscreen-doctor --dpms show | grep -q ': {mode}$'
                             """
                             return guest_check(agent, query)
+                with socket.socket(socket.AF_UNIX) as sock:
+                    sock.settimeout(30)
+                    sock.connect(path)
+                    with sock.makefile("rwb") as agent:
+                        wait_for(lambda: guest_check(agent, r"""
+                            runtime="/run/user/$(id -u _greetd)"
+                            setpriv --reuid=_greetd --regid=_greetd --init-groups \
+                                busctl --address="unix:path=$runtime/bus" --no-pager list |
+                                grep -q '^org.kde.Solid.PowerManagement '
+                        """), "Native PowerDevil did not acquire the greeter session bus")
+                type_keys(["power"])
+                wait_for(lambda: dpms_is("off"), "Power key did not blank greetd display", duration=15)
+                type_keys(["power"])
+                wait_for(lambda: dpms_is("on"), "Power key did not wake manually blanked display", duration=20)
+                time.sleep(1)
+                if not dpms_is("on"):
+                    raise SystemExit("Manual-wake power release blanked greetd display again")
                 wait_for(lambda: dpms_is("off"), "Greetd inactivity timer did not blank display", duration=90)
                 type_keys(["power"])
                 wait_for(lambda: dpms_is("on"), "Power key did not wake after idle timeout", duration=20)

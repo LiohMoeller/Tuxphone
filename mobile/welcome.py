@@ -9,7 +9,7 @@ import threading
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import regional
-from PySide6.QtCore import QObject, Signal, Slot, QUrl, QProcess, QTimer
+from PySide6.QtCore import QObject, Signal, Slot, QUrl, QProcess, QEvent, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtQml import QQmlApplicationEngine
@@ -91,68 +91,51 @@ def owner():
     return OWNER.read_text().strip() if OWNER.is_file() else ''
 
 
-class GreeterIdle(QObject):
-    """Use KWin seat activity, including wake events consumed by the compositor."""
+class GreeterPower(QObject):
+    """Run KDE's native power manager in the isolated PIN-login session."""
 
     def __init__(self, window):
         super().__init__(window)
         self.window = window
+        self.daemon = QProcess(self)
+        self.daemon.setProcessChannelMode(QProcess.ProcessChannelMode.ForwardedChannels)
+        self.daemon.errorOccurred.connect(lambda error: print("Greeter PowerDevil:", error, flush=True))
+        self.daemon.start('/usr/lib/tuxphone/powerdevil')
+        # Only clear an unfinished PIN on inactivity. PowerDevil owns DPMS
+        # and suspend; this monitor never changes power state.
         self.monitor = QProcess(self)
         self.monitor.setProcessChannelMode(QProcess.ProcessChannelMode.ForwardedErrorChannel)
-        self.monitor.readyReadStandardOutput.connect(self.read_events)
-        self.retry = QTimer(self)
-        self.retry.setInterval(60000)
-        self.retry.timeout.connect(self.suspend)
-        self.request = QProcess(self)
-        self.request.setProcessChannelMode(QProcess.ProcessChannelMode.ForwardedChannels)
-        self.request.finished.connect(self.completed)
-        self.monitor.finished.connect(lambda *_: self.retry.stop())
-        self.monitor.start('/usr/bin/swayidle', [
-            '-w', 'timeout', '60', 'echo off', 'resume', 'echo on',
-            'timeout', '300', 'echo suspend', 'after-resume', 'echo on',
-        ])
+        self.monitor.readyReadStandardOutput.connect(self.clear_idle_pin)
+        self.monitor.start('/usr/bin/swayidle', ['-w', 'timeout', '60', 'echo clear'])
+        QGuiApplication.instance().installEventFilter(self)
 
-    def eligible(self):
-        return self.window.property('step') == 4 and not self.window.property('busy')
-
-    def read_events(self):
+    def clear_idle_pin(self):
         while self.monitor.canReadLine():
-            self.event_received(bytes(self.monitor.readLine()).strip())
+            self.monitor.readLine()
+            if self.window.property('step') == 4 and not self.window.property('busy'):
+                self.window.setProperty('value', '')
 
-    def event_received(self, event):
-        if event == b'on':
-            self.retry.stop()
-            QProcess.startDetached('/usr/bin/kscreen-doctor', ['--dpms', 'on'])
-        elif self.eligible():
-            if event == b'off':
+    def eventFilter(self, obj, event):
+        # KWin consumes the wake press when DPMS is off. Global desktop
+        # shortcuts are intentionally disabled before authentication, so
+        # forward only the awake power press to KDE's native DPMS command.
+        if (event.type() == QEvent.Type.KeyPress
+                and event.key() == Qt.Key.Key_PowerOff
+                and self.window.property('step') == 4):
+            if not event.isAutoRepeat() and not self.window.property('busy'):
                 self.window.setProperty('value', '')
                 QProcess.startDetached('/usr/bin/kscreen-doctor', ['--dpms', 'off'])
-            elif event == b'suspend':
-                self.retry.start()
-                self.suspend()
-
-    def suspend(self):
-        if not self.eligible():
-            self.retry.stop()
-            return
-        if self.request.state() == QProcess.ProcessState.NotRunning:
-            # Unprivileged, non-interactive logind request. Never override a
-            # sleep inhibitor. Retry while idle if SSH or an update blocked it.
-            self.request.start('/usr/bin/busctl', [
-                '--system', '--allow-interactive-authorization=no', 'call',
-                'org.freedesktop.login1', '/org/freedesktop/login1',
-                'org.freedesktop.login1.Manager', 'Suspend', 'b', 'false',
-            ])
-
-    def completed(self, code, status):
-        if code == 0:
-            self.retry.stop()
+            return True
+        return super().eventFilter(obj, event)
 
     def stop(self):
-        self.retry.stop()
-        self.monitor.terminate()
-        if not self.monitor.waitForFinished(1000):
-            self.monitor.kill()
+        QGuiApplication.instance().removeEventFilter(self)
+        for process in (self.monitor, self.daemon):
+            if process.state() != QProcess.ProcessState.NotRunning:
+                process.terminate()
+                if not process.waitForFinished(1000):
+                    process.kill()
+                    process.waitForFinished(1000)
 
 
 if __name__ == '__main__':
@@ -194,7 +177,8 @@ if __name__ == '__main__':
         timer = QTimer()
         timer.timeout.connect(snapshot)
         timer.start(200)
-    idle = GreeterIdle(window)
-    app.aboutToQuit.connect(idle.stop)
+    if owner():
+        power = GreeterPower(window)
+        app.aboutToQuit.connect(power.stop)
     window.frameSwapped.connect(ready)
     raise SystemExit(app.exec())

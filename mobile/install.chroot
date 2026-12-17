@@ -10,6 +10,11 @@ test -f /usr/share/wayland-sessions/plasma-mobile.desktop
 test -f /usr/share/applications/org.kde.plasma.keyboard.desktop
 grep -q 'pam_systemd_home.so' /etc/pam.d/common-auth
 for command in swayidle kscreen-doctor busctl; do command -v "$command"; done
+# Debian installs the native daemon into the architecture-specific libexec.
+powerdevil=$(dpkg-query -L powerdevil | grep '/org_kde_powerdevil$')
+test -x "$powerdevil"
+ln -sfn "$powerdevil" /usr/lib/tuxphone/powerdevil
+test -s /usr/lib/tuxphone/greeter-powerdevilrc
 test -s /usr/lib/tuxphone/Welcome.qml
 test -s /usr/lib/tuxphone/patch_lockscreen.py
 python3 -I /usr/lib/tuxphone/patch_lockscreen.py --self-test
@@ -194,7 +199,7 @@ systemctl enable greetd.service systemd-homed.service tuxphone-account.socket
 
 # KWin handles display wake in the greeter. A short power-key press must
 # not also request system suspend via logind while the display wakes.
-# GreeterIdle requests suspend after prolonged inactivity. After login,
+# Greeter PowerDevil requests suspend after prolonged inactivity. After login,
 # Plasma PowerDevil handles the power key.
 install -d -m 0755 /usr/lib/systemd/logind.conf.d
 cat >/usr/lib/systemd/logind.conf.d/50-tuxphone-greetd.conf <<'LOGIND'
