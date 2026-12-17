@@ -48,10 +48,11 @@ and prior promotions before requesting publication.
 
 The connected GitHub tools can create issues, inspect jobs, artifacts and
 logs, and retry failed jobs. They expose neither a general REST client nor
-a workflow dispatch operation. Repository admin access alone does not prove
-the app has Actions write permission. Its installation details here require
-GitHub reauthentication. This repository uses GitHub's own short-lived job
-tokens. No connector changes, personal token, signing secret or webhook
+a workflow dispatch operation. The [public app registration](https://api.github.com/apps/chatgpt-codex-connector)
+lists Actions, Issues, Contents and Workflows write. The connector does not
+expose its effective per-token grants. Installation settings required
+GitHub reauthentication during setup. This workflow uses GitHub's own
+short-lived job tokens. No connector changes, personal token, signing secret or webhook
 server are needed.
 
 ### Setup and invocation
@@ -161,3 +162,16 @@ requests, active and completed promotions, Monday guards, issue ownership,
 all chip failures, missing or invalid signatures and feed corruption.
 The public signature fixture has no private material. No test dispatches
 a production release.
+
+### Verification record
+
+On 17 December 2026, [GitHub Actions](https://github.com/LiohMoeller/Tuxphone/actions/runs/50157693038)
+passed all 19 dispatch tests and 28 existing CI tests. The dispatch POST
+was mocked. No live release was requested as a test.
+
+[Preview 238](https://github.com/LiohMoeller/Tuxphone/actions/runs/50135596057)
+was already published by [run 240](https://github.com/LiohMoeller/Tuxphone/actions/runs/50153896631).
+The promotion and all three download steps identify source 50135596057
+at commit `d703283411ccec50d7e1de9f8fde3552546b0517`. Independent public
+downloads matched all three pinned signatures and twelve SHA256 values.
+These IDs are historical evidence only. They are never defaults.
