@@ -6,6 +6,13 @@ from playwright.sync_api import sync_playwright
 import json, re, hashlib
 
 class Quiet(SimpleHTTPRequestHandler):
+    def copyfile(self, source, outputfile):
+        # Closing the player can cancel a video request before EOF.
+        try:
+            super().copyfile(source, outputfile)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     def log_message(self,*args):
         pass
 
@@ -41,6 +48,10 @@ with sync_playwright() as pw:
         assert page.locator('#explore details').count() > 0
         assert not page.locator(f'#explore details:not([lang="{code}"])').count()
         assert page.locator('#tour-title').inner_text().strip()
+        video_dir = '../video/' if code == 'de' else f'../video/{code}/'
+        for selector, attr, asset in [('.watch','href','Homepage.mp4'), ('.phone','href','Hochformat.mp4'), ('#tour video','data-poster','Poster.webp')]:
+            assert page.locator(selector).get_attribute(attr) == video_dir + 'Tuxphone-' + asset, code
+        assert page.locator('#tour video').get_attribute('lang') == code
         assert page.locator('#tour video').evaluate('v => !v.currentSrc')
         for idx, path in enumerate(expected):
             image = images.nth(idx)
@@ -58,22 +69,22 @@ with sync_playwright() as pw:
             assert images.evaluate_all("imgs => imgs.every(i => i.getBoundingClientRect().right <= innerWidth)")
         page.locator('#explore summary').first.click()
         assert page.locator('#explore details').first.evaluate('e=>e.open')
-    page.goto(url+'de/')
-    video = page.locator('#tour video')
-    for width, trigger, variant in [(1280,'.watch','Homepage'), (375,'.phone','Hochformat')]:
-        page.set_viewport_size(dict(width=width,height=850))
-        page.click(trigger)
-        page.wait_for_function("document.querySelector('#tour video').currentTime > 0")
-        assert video.evaluate("v => v.currentSrc").endswith(f'/video/Tuxphone-{variant}.mp4')
-        assert video.evaluate("v => v.videoWidth > v.videoHeight") == (width == 1280)
-        bounds = video.bounding_box()
-        assert bounds['width'] <= width and bounds['y'] + bounds['height'] <= 850
-        if width == 1280:
-            page.keyboard.press('Escape')
-        else:
-            page.click('#tour button')
-        page.wait_for_function("document.querySelector('#tour video').paused")
-        assert not page.locator('#tour').is_visible()
+
+        video = page.locator('#tour video')
+        for width, trigger, variant in [(1280,'.watch','Homepage'), (375,'.phone','Hochformat')]:
+            page.set_viewport_size(dict(width=width,height=850))
+            page.click(trigger)
+            page.wait_for_function("document.querySelector('#tour video').currentTime > 0")
+            assert video.evaluate("v => v.currentSrc").endswith(video_dir[2:] + f'Tuxphone-{variant}.mp4'), code
+            assert video.evaluate("v => v.videoWidth > v.videoHeight") == (width == 1280)
+            bounds = video.bounding_box()
+            assert bounds['width'] <= width and bounds['y'] + bounds['height'] <= 850
+            if width == 1280:
+                page.keyboard.press('Escape')
+            else:
+                page.click('#tour button')
+            page.wait_for_function("document.querySelector('#tour video').paused")
+            assert not page.locator('#tour').is_visible()
     assert not errors,errors
     browser.close()
 server.shutdown()

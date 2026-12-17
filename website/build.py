@@ -9,7 +9,6 @@ if out.exists():
 out.mkdir()
 for path in [src/'site.css',src/'site.js',src/'icon.png',Path('mobile/solar-system.jpg'),Path('mobile/CREDITS')]:
     shutil.copy(path,out/path.name)
-shutil.copytree(src/'video', out/'video')
 style_version = hashlib.sha256((src/'site.css').read_bytes()).hexdigest()[:12]
 script_version = hashlib.sha256((src/'site.js').read_bytes()).hexdigest()[:12]
 shutil.copytree('docs/installer',out/'docs/installer',dirs_exist_ok=True)
@@ -107,6 +106,15 @@ for code,label in names.items():
         style = 'preview' if status=='Preview' else 'pending'
         rows += f'<li>{esc(model)}<span class="{style}">{state}</span></li>'
     manual,*more = docs[language]
+    # Preserve the original German media URLs shared when the tour launched.
+    video_dir = Path('video') if language == 'de' else Path('video') / language
+    (out / video_dir).mkdir(parents=True, exist_ok=True)
+    prefix = '' if language == 'de' else language + '-'
+    for asset in ('Homepage.mp4', 'Hochformat.mp4', 'Poster.webp'):
+        filename = 'Tuxphone-' + asset
+        source = src / 'video' / (prefix + filename)
+        assert source.is_file() and source.stat().st_size, f'Missing tour asset: {source}'
+        shutil.copy(source, out / video_dir / filename)
     page = f"""<!doctype html>
 <html lang="{code}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -124,15 +132,15 @@ for code,label in names.items():
 <article id="top"><div><small>DEBIAN · PLASMA MOBILE · IMMUTABLE</small>
 <h1>{a}<br><em>{b}</em></h1><p>{intro}</p>
 <div class="actions"><a class="cta" href="#devices">{check}　→</a>
-<a class="watch" href="../video/Tuxphone-Homepage.mp4" aria-haspopup="dialog" aria-controls="tour">
+<a class="watch" href="../{video_dir}/Tuxphone-Homepage.mp4" aria-haspopup="dialog" aria-controls="tour">
 <span class="play" aria-hidden="true"></span>{watch} <span class="duration">0:41</span></a></div></div>
-<div class="orbit"><a class="phone" href="../video/Tuxphone-Hochformat.mp4" aria-haspopup="dialog" aria-controls="tour" aria-label="{watch} · {tour}">
+<div class="orbit"><a class="phone" href="../{video_dir}/Tuxphone-Hochformat.mp4" aria-haspopup="dialog" aria-controls="tour" aria-label="{watch} · {tour}">
 <span aria-hidden="true">10:42</span><span class="play" aria-hidden="true"></span></a></div></article>
 <dialog id="tour" aria-labelledby="tour-title">
 <div class="tour-bar"><strong id="tour-title">{tour}</strong>
 <form method="dialog"><button aria-label="{close}" autofocus>×</button></form></div>
-<video controls playsinline preload="none" data-poster="../video/Tuxphone-Poster.webp" aria-labelledby="tour-title" lang="de"></video>
-<a class="video-fallback" href="../video/Tuxphone-Homepage.mp4" hidden>{watch} ↗</a>
+<video controls playsinline preload="none" data-poster="../{video_dir}/Tuxphone-Poster.webp" aria-labelledby="tour-title" lang="{code}"></video>
+<a class="video-fallback" href="../{video_dir}/Tuxphone-Homepage.mp4" hidden>{watch} ↗</a>
 </dialog>
 <div class="features">{features}</div>
 <section id="devices"><h2>{models}</h2><ul class="models">{rows}</ul></section>
