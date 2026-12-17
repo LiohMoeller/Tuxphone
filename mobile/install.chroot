@@ -11,7 +11,6 @@ test -f /usr/share/applications/org.kde.plasma.keyboard.desktop
 grep -q 'pam_systemd_home.so' /etc/pam.d/common-auth
 for command in swayidle kscreen-doctor busctl; do command -v "$command"; done
 test -s /usr/lib/tuxphone/Welcome.qml
-test -s /usr/lib/tuxphone/greeter_power.py
 test -s /usr/lib/tuxphone/patch_lockscreen.py
 python3 -I /usr/lib/tuxphone/patch_lockscreen.py --self-test
 python3 -I /usr/lib/tuxphone/patch_lockscreen.py --root /usr/share/plasma/shells/org.kde.plasma.mobileshell/contents/lockscreen

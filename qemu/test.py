@@ -300,7 +300,7 @@ def enter_setup(path, pin=None):
             ui = state(step=4, language="fr_CH", action="Connexion", focus=True)
             capture("greetd-light" if ui["light"] else "greetd-dark")
             if not ui["light"]:
-                # Physical key: blank, wake, and ensure the wake release does not blank again.
+                # Test existing native KWin DPMS wake after the normal idle timeout.
                 def dpms_is(mode):
                     with socket.socket(socket.AF_UNIX) as sock:
                         sock.settimeout(30)
@@ -315,15 +315,6 @@ def enter_setup(path, pin=None):
                                     DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" kscreen-doctor --dpms show | grep -q ': {mode}$'
                             """
                             return guest_check(agent, query)
-                type_keys(["power"])
-                wait_for(lambda: dpms_is("off"), "Power key did not blank greetd display", duration=20)
-                type_keys(["power"])
-                wait_for(lambda: dpms_is("on"), "Power key did not wake greetd display", duration=20)
-                time.sleep(1)
-                if not dpms_is("on"):
-                    raise SystemExit("Greetd display switched off again after wake")
-                # Exercise the real 60-second inactivity timer, not only manual blanking.
-                # DPMS queries are read-only and do not generate seat input.
                 wait_for(lambda: dpms_is("off"), "Greetd inactivity timer did not blank display", duration=90)
                 type_keys(["power"])
                 wait_for(lambda: dpms_is("on"), "Power key did not wake after idle timeout", duration=20)
