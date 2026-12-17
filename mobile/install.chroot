@@ -18,6 +18,8 @@ dpkg-query -W plasma-mobile
 python3 -I /usr/lib/tuxphone/greeter_components.py /usr/share/plasma/shells/org.kde.plasma.mobileshell/contents/lockscreen /usr/lib/tuxphone/views
 test -s /usr/lib/tuxphone/lockscreen.png
 test -s /usr/share/polkit-1/rules.d/10-tuxphone-timezone.rules
+test -s /usr/share/polkit-1/rules.d/20-tuxphone-update.rules
+test -x /usr/lib/tuxphone/update_authorization.py
 # Keep upstream hardware rules in the immutable /usr tree.
 dpkg-query -L plasma-mobile-tweaks | grep -Eq '/udev/rules[.]d/[^/]+[.]rules'
 python3 - <<'PYLANG'

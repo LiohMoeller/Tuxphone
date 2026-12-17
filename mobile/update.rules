@@ -1,0 +1,23 @@
+// Passwordless, forward-only host updates for the active local administrator.
+// Acquire and Install share this action in systemd 262. Keep all other actions,
+// inactive/remote users and older or unknown versions under upstream policy.
+// The trusted sysupdated backend still verifies the signed manifest and payload.
+polkit.addRule(function(action, subject) {
+    if (action.id !== "org.freedesktop.sysupdate1.update-to-version" ||
+        action.lookup("class") !== "host" ||
+        action.lookup("name") !== "host" ||
+        !subject.local || !subject.active || !subject.isInGroup("sudo")) {
+        return;
+    }
+    var version = action.lookup("version");
+    if (typeof version !== "string" || !/^[0-9]{14}$/.test(version)) {
+        return;
+    }
+    try {
+        if (polkit.spawn(["/usr/lib/tuxphone/update_authorization.py", version]).trim() === "allow") {
+            return polkit.Result.YES;
+        }
+    } catch (e) {
+        // Fail closed on missing/unexpected version or helper failure.
+    }
+});

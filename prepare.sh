@@ -205,6 +205,8 @@ install -Dm644 "$mobile/10-tuxphone.conf" "$lib/systemd/system/greetd.service.d/
 install -Dm644 "$mobile/kwinrc" mkosi.extra/etc/xdg/kwinrc
 install -Dm644 "$mobile/flatpak.rules" mkosi.extra/usr/share/polkit-1/rules.d/00-tuxphone-flatpak.rules
 install -Dm644 "$mobile/timezone.rules" mkosi.extra/usr/share/polkit-1/rules.d/10-tuxphone-timezone.rules
+install -Dm644 "$mobile/update.rules" mkosi.extra/usr/share/polkit-1/rules.d/20-tuxphone-update.rules
+install -Dm755 "$mobile/update_authorization.py" "$lib/tuxphone/update_authorization.py"
 cat >mkosi.extra/etc/xdg/kscreenlockerrc <<'LOCK'
 [Greeter]
 WallpaperPlugin=org.kde.image
