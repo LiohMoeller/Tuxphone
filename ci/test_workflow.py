@@ -47,11 +47,12 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("github.ref == 'refs/heads/main'", condition)
         for job in promotion["needs"]:
             self.assertIn(f"needs.{job}.result == 'success'", condition)
-        script = promotion["steps"][0]["run"]
+        script = next(step["run"] for step in promotion["steps"] if step.get("id") == "validate")
         self.assertIn('[[ "$(TZ=Europe/Zurich date +%u)" == 1 ]]', script)
         self.assertIn('[[ "$head" == "$GITHUB_SHA" ]]', script)
         self.assertIn('.conclusion == "success"', script)
         self.assertIn("length==5", script)
+        self.assertIn('python3 ci/promote_retested.py "$SOURCE" "$VALIDATION"', script)
         self.assertIn("preflight / checks", script)
 
     def test_publish_requires_validated_source(self):
