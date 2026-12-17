@@ -5,6 +5,26 @@ all three phone platforms and validates QEMU preview and OTA. Monday's
 automatic publishing gate still requires a successful full pipeline. On
 other days, publication requires an explicit manual dispatch on main.
 
+## Building a regular Preview
+
+Phone system changes on main normally trigger a full build. Use a normal
+commit or merge message for hardware fixes and application updates.
+Reserve the literal `[test-image-only]` marker for an explicit request to
+suppress the public Preview. It skips the release job even when all the
+images build successfully. Rerunning that push preserves its message.
+
+| Goal | Mode | Run IDs | Result after successful checks |
+| --- | --- | --- | --- |
+| Build a new regular Preview manually on main | `full` | All three empty | Public Preview downloads, unchanged OTA feeds |
+| Publish an existing eligible Preview | `full` | Only `run_id` set to the source | OTA promotion without rebuilding |
+| Scheduled Monday run | Automatic full build | No inputs | Automatic OTA after the weekly checks pass |
+
+Check existing runs first. Never submit a second full build while an
+equivalent regular build is already running. A test image without a
+release cannot be used for normal promotion. A new regular build has its
+own run ID and must be verified separately. Test-only changes can still
+use the existing QEMU checks.
+
 ## Normal promotion
 
 For a completed successful full build, enter its numeric Actions **run ID**
