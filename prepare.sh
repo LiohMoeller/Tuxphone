@@ -4,7 +4,7 @@ trap 'rc=$?; echo "prepare.sh: failed at line ${LINENO}: ${BASH_COMMAND} (exit $
 set -x
 cd "$(dirname "$0")"
 project=$PWD
-pin=98c9f9480a964c3e04e8d311a8a1222966c9ad61
+pin=151051e208a9a488e008310164f1912cab713869
 mkdir -p work
 recipes=${RECIPES:-https://github.com/LiohMoeller/bengalos-recipes.git}
 # Use our GitHub mirror so builds do not depend on Salsa availability.
