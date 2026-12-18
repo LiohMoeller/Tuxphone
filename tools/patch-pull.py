@@ -23,7 +23,10 @@ edit("pull-job.c", "        if (!strv_isempty(j->old_etags)) {", """        if (
         if (!strv_isempty(j->old_etags)) {""")
 edit("pull-job.c", "        if (result != CURLE_OK)", """        /* Direct raw opens the destination afresh, truncating files or seeking
          * back to the original partition offset. Keep the expected digest. */
+        long ota_status = 0;
         if (j->ota_direct && j->ota_retries < 2 &&
+            sym_curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &ota_status) == CURLE_OK &&
+            (ota_status == 0 || (ota_status >= 200 && ota_status < 300)) &&
             IN_SET(result, CURLE_PARTIAL_FILE, CURLE_RECV_ERROR, CURLE_OPERATION_TIMEDOUT,
                    CURLE_COULDNT_CONNECT, CURLE_GOT_NOTHING, CURLE_SEND_ERROR)) {
                 j->ota_retries++;
