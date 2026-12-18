@@ -1,8 +1,8 @@
 #!/usr/bin/python3 -I
-"""Hold a logind sleep inhibitor only while systemd-sysupdate has active jobs.
+"""Bounded logind sleep inhibitor for systemd-sysupdate jobs.
 
-The guard is attached to systemd-sysupdated, not to the Tuxupdate GUI. This
-covers updatectl, Tuxupdate, and every other client of the system D-Bus API.
+The guard is attached to systemd-sysupdated, so it covers updatectl,
+Tuxupdate and every other client of the system D-Bus API.
 """
 import os
 import signal
@@ -14,6 +14,7 @@ SYSUPDATE_SERVICE = "org.freedesktop.sysupdate1"
 SYSUPDATE_PATH = "/org/freedesktop/sysupdate1"
 SYSUPDATE_MANAGER = "org.freedesktop.sysupdate1.Manager"
 ACTIVE_JOB_TYPES = {"acquire", "install", "update"}
+QUERY_FAILURE_GRACE_SECONDS = 60.0
 
 
 def acquire(bus):
@@ -24,14 +25,12 @@ def acquire(bus):
 
 
 def jobs_active(bus):
-    """Return True/False, or None when sysupdated cannot be queried safely."""
+    """Return True/False, or None when sysupdated cannot be queried."""
     try:
         obj = bus.get_object(SYSUPDATE_SERVICE, SYSUPDATE_PATH)
         jobs = obj.ListJobs(dbus_interface=SYSUPDATE_MANAGER)
         return any(str(job[1]) in ACTIVE_JOB_TYPES for job in jobs)
     except Exception:
-        # Fail closed: an unavailable job list must not allow suspend while a
-        # download may be active. The next poll retries the query.
         return None
 
 
@@ -43,19 +42,30 @@ def notify_ready(address):
         sock.sendall(b"READY=1")
 
 
-def run(bus, address, stop, interval=0.5):
-    # Acquire before announcing readiness. sysupdated is ordered after this
-    # unit, so the first ListJobs call happens only after READY=1.
+def run(bus, address, stop, interval=0.5, failure_grace=QUERY_FAILURE_GRACE_SECONDS,
+        clock=time.monotonic):
+    # Acquire before announcing readiness so sysupdated cannot start before
+    # the guard is running. A failed status query is tolerated only briefly.
     inhibitor = acquire(bus)
+    last_success = clock()
     try:
         notify_ready(address)
         while not stop.is_set():
             active = jobs_active(bus)
-            if active is False and inhibitor is not None:
-                os.close(inhibitor)
-                inhibitor = None
-            elif active is True and inhibitor is None:
-                inhibitor = acquire(bus)
+            now = clock()
+            if active is None:
+                # Retry every poll, but never keep suspend blocked forever if
+                # D-Bus/sysupdated remains unavailable.
+                if inhibitor is not None and now - last_success >= failure_grace:
+                    os.close(inhibitor)
+                    inhibitor = None
+            else:
+                last_success = now
+                if active is False and inhibitor is not None:
+                    os.close(inhibitor)
+                    inhibitor = None
+                elif active is True and inhibitor is None:
+                    inhibitor = acquire(bus)
             stop.wait(interval)
     finally:
         if inhibitor is not None:
