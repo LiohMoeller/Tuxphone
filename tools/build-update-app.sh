@@ -30,7 +30,9 @@ deb="$PWD/work/update-app-download/$asset"
 test "$(dpkg-deb -f "$deb" Package)" = tuxupdate
 test "$(dpkg-deb -f "$deb" Version)" = "$version"
 test "$(dpkg-deb -f "$deb" Architecture)" = "$arch"
-mkdir -p work/base/mkosi.conf.d/mkosi.profiles/tuxphone/mkosi.extra/usr/lib/tuxphone
-install -m644 "$deb" work/base/mkosi.conf.d/mkosi.profiles/tuxphone/mkosi.extra/usr/lib/tuxphone/tuxupdate.deb
-install -m644 mobile/update-app.lock work/base/mkosi.conf.d/mkosi.profiles/tuxphone/mkosi.extra/usr/lib/tuxphone/update-app.lock
-echo "Verified Tuxupdate $tag ($pin) staged for $arch."
+extra="work/base/mkosi.conf.d/mkosi.profiles/tuxphone/mkosi.extra"
+mkdir -p "$extra/usr/lib/tuxphone" "$extra/etc/polkit-1/rules.d"
+install -m644 "$deb" "$extra/usr/lib/tuxphone/tuxupdate.deb"
+install -m644 mobile/update-app.lock "$extra/usr/lib/tuxphone/update-app.lock"
+install -m644 mobile/tuxphone-sysupdate.rules "$extra/etc/polkit-1/rules.d/49-tuxphone-sysupdate.rules"
+echo "Verified Tuxupdate $tag ($pin) and staged scoped sysupdate Polkit authorization for $arch."
