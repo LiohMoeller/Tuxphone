@@ -31,7 +31,7 @@ class TestOtaSleepGuard(unittest.TestCase):
         login.Inhibit.return_value.take.return_value = write
         stop = threading.Event()
         ready = threading.Event()
-        clock = Mock(side_effect=[0.0, 30.0, 60.0])
+        times = [0.0]\n        clock = lambda: times.pop(0) if times else 60.0
         with patch.object(ota_sleep_guard, "notify_ready", side_effect=lambda _: ready.set()), \
              patch.object(ota_sleep_guard, "jobs_active", return_value=None):
             worker = threading.Thread(target=ota_sleep_guard.run,
@@ -62,7 +62,7 @@ class TestOtaSleepGuard(unittest.TestCase):
         login.Inhibit.return_value.take.side_effect = [write1, write2]
         stop = threading.Event()
         ready = threading.Event()
-        clock = Mock(side_effect=[0.0, 61.0, 62.0])
+        times = [0.0]\n        clock = lambda: times.pop(0) if times else 61.0
         # First query errors long enough to release; next detects active job.
         with patch.object(ota_sleep_guard, "notify_ready", side_effect=lambda _: ready.set()), \
              patch.object(ota_sleep_guard, "jobs_active", side_effect=[None, True, True]):
