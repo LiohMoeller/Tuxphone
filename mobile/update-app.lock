@@ -1,5 +1,5 @@
-# Tuxupdate alpha10: opt-in retry, cleanup, clearer errors and Wi-Fi-first defaults.
-version=0.1.0~alpha10
+# Tuxupdate alpha11 waits for running sysupdate jobs before offering a reboot.
+version=0.1.0~alpha11
 repository=https://github.com/LiohMoeller/Tuxupdate
-commit=f1e2a3d3785a0243862712d02b7d75ff7e98bb77
-release_tag=v0.1.0-alpha10
+commit=86a1630eefee9adf8d95f0fd876600d949ba2cd1
+release_tag=v0.1.0-alpha11
