@@ -1,5 +1,5 @@
-# Tuxupdate alpha9: one-shot recovery for partially installed system updates.
-version=0.1.0~alpha9
+# Tuxupdate alpha10: opt-in retry, cleanup, clearer errors and Wi-Fi-first defaults.
+version=0.1.0~alpha10
 repository=https://github.com/LiohMoeller/Tuxupdate
-commit=cec3985cd5e79f0b440323f81c8346a9a1c112d9
-release_tag=v0.1.0-alpha9
+commit=f1e2a3d3785a0243862712d02b7d75ff7e98bb77
+release_tag=v0.1.0-alpha10
