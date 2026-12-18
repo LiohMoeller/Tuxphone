@@ -1,0 +1,18 @@
+// Permit the local administrative user to maintain the Tuxphone host image
+// without a repeated password prompt. Scope is deliberately limited to the
+// host target and the two operations required by Tuxupdate.
+polkit.addRule(function(action, subject) {
+    if (!subject.isInGroup("sudo"))
+        return polkit.Result.NOT_HANDLED;
+
+    var targetClass = action.lookup("class");
+    var targetName = action.lookup("name");
+    if (targetClass !== "host" || targetName !== "host")
+        return polkit.Result.NOT_HANDLED;
+
+    if (action.id === "org.freedesktop.sysupdate1.vacuum" ||
+        action.id === "org.freedesktop.sysupdate1.update-to-version")
+        return polkit.Result.YES;
+
+    return polkit.Result.NOT_HANDLED;
+});
