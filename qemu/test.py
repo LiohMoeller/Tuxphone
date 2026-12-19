@@ -1218,9 +1218,11 @@ def ota_update(path, pin, vm):
                 test "$(''' + OWNER_SCHEME + r''')" = BreezeLight
                 mkdir -p /run/tuxphone-feed /etc/sysupdate.d
                 mount -o ro /dev/vdb /run/tuxphone-feed
+                systemctl is-active tuxupdate-provider.socket
+                grep -Fx 'http://127.0.0.1:8080' /usr/lib/tuxupdate/feed
                 for config in /usr/lib/sysupdate.d/*.transfer; do
-                    sed 's|^Path=https://tuxphone-test.invalid/feed/|Path=http://127.0.0.1:8080/|' "$config" \
-                        >"/etc/sysupdate.d/${config##*/}"
+                    grep -Fx 'Path=provider:[/run/tuxupdate-provider.sock]/feed' "$config"
+                    grep -Fx 'Verify=yes' "$config"
                 done
                 systemd-run --unit=tuxphone-test-feed --service-type=exec \
                     /usr/bin/python3 -m http.server --bind 127.0.0.1 --directory /run/tuxphone-feed 8080
@@ -1240,6 +1242,8 @@ else:
                 printf '%s\n' "$candidate"
                 printf '%s\n' "$candidate" | grep -F -- "$2"
                 owner /usr/bin/updatectl update
+                systemctl is-active tuxupdate-provider.socket
+                test -z "$(find /home/tuxcheck/.cache/tuxupdate -name 'ota-*.part' -print -quit 2>/dev/null)"
                 bootctl list --no-pager
             '''
             print(f"Installing signed OTA {old_version} -> {new_version}.", flush=True)

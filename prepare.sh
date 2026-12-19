@@ -176,6 +176,12 @@ arch=$(dpkg --print-architecture)
 test -s "$deb" || { echo "Missing staged update package: $deb" >&2; exit 1; }
 dpkg -i "$deb"
 rm -f "$deb"
+if test -s /usr/lib/tuxupdate/feed; then
+    test -f /usr/lib/tuxupdate/provider.py
+    systemd-analyze verify --man=no tuxupdate-provider.socket tuxupdate-provider@check.service
+    mkdir -p /usr/lib/systemd/system/sockets.target.wants
+    ln -sfn ../tuxupdate-provider.socket /usr/lib/systemd/system/sockets.target.wants/tuxupdate-provider.socket
+fi
 test -s /usr/share/icons/hicolor/scalable/apps/ch.spacefun.tuxupdate.svg
 test -x /usr/bin/tuxupdate
 dpkg-query -W -f='${Status} ${Version} ${Architecture}' tuxupdate | grep -Fx "install ok installed $version $arch"

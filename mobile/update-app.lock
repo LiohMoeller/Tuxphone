@@ -1,5 +1,5 @@
-# Tuxupdate alpha13 handles persistent job status failures without a pull override.
-version=0.1.0~alpha13
+# Tuxupdate alpha14 uses the systemd 263 resource provider interface.
+version=0.1.0~alpha14
 repository=https://github.com/LiohMoeller/Tuxupdate
-commit=975313f19c95aaa4be95facc6c8b437d1fa61c2e
-release_tag=v0.1.0-alpha13
+commit=84a58201dca29852f034b45aa4b16293a4c2dd5f
+release_tag=v0.1.0-alpha14
