@@ -229,12 +229,3 @@ PreviewImage=file:///usr/lib/tuxphone/lockscreen.png
 LOCK
 mkdir -p "$lib/systemd/system-preset"
 printf 'enable greetd.service\nenable systemd-homed.service\ndisable ssh.service\ndisable ssh.socket\n' > "$lib/systemd/system-preset/01-tuxphone.preset"
-bash "$project/tools/build-pull.sh"
-install -Dm644 "$mobile/ota-pull.conf" "$lib/systemd/system/systemd-sysupdated.service.d/30-tuxphone-pull.conf"
-cat >mkosi.postinst.d/097-check-pull.chroot <<'CHECK'
-#!/bin/bash
-set -eu
-test "$(dpkg-query -W -f='${Version}' systemd-container)" = "$(cat /usr/lib/tuxphone/systemd-container.version)"
-LD_BIND_NOW=1 /usr/lib/tuxphone/systemd-pull --help >/dev/null
-CHECK
-chmod 755 mkosi.postinst.d/097-check-pull.chroot
