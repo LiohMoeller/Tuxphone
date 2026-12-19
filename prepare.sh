@@ -154,7 +154,10 @@ mkdir -p "$prefs"
 {
   while IFS='|' read -r packages rest; do
     [[ -n "$packages" && "$packages" != '#'* && "$packages" != tuxupdate ]] || continue
-    printf 'Package: %s\nPin: origin "deb.phosh.mobi"\nPin-Priority: 100\n\n' "$packages"
+    # Keep the Qualcomm extractor matched to the BengalOS kernel until Sid is validated.
+    priority=100
+    [[ "$packages" != droid-juicer ]] || priority=991
+    printf 'Package: %s\nPin: origin "deb.phosh.mobi"\nPin-Priority: %s\n\n' "$packages" "$priority"
   done < "$mobile/package-exceptions"
   printf 'Package: *\nPin: origin "deb.phosh.mobi"\nPin-Priority: -1\n'
 } > "$prefs/tuxphone"
@@ -191,6 +194,13 @@ test -L /usr/lib/systemd/user/timers.target.wants/tuxupdate-check.timer
 systemd-analyze verify /usr/lib/systemd/user/tuxupdate-check.service /usr/lib/systemd/user/tuxupdate-check.timer
 cd /usr/lib/tuxphone
 test "$(dpkg-query -W -f='${Version}' systemd)" = "$(cat sid-version)"
+# Reject a silent fallback to the incompatible Debian extractor in phone images.
+if dpkg-query -W -f='${db:Status-Status}' droid-juicer 2>/dev/null | grep -qx installed; then
+    case "$(dpkg-query -W -f='${Version}' droid-juicer)" in
+        *bengalos*) ;;
+        *) echo "Expected BengalOS droid-juicer for device firmware extraction" >&2; exit 1 ;;
+    esac
+fi
 python3 audit-packages.py sid-index package-exceptions > packages.tsv
 awk '$NF == "exception" || $4 == "systemd"' packages.tsv
 rm sid-index audit-packages.py
