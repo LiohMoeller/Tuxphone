@@ -14,12 +14,12 @@
    registration and actual libflatpak/GPG key persistence are checked in
    the guest; successful/interrupted online catalog updates are simulated
    separately in preflight. Do not wait for an online result in an offline VM.
-3. A full release starts SDM845, SDM670 and SC7280 builds only after both
-   VM jobs succeed. Their signing, partition audits, image verification,
-   SHA256 and artifact checks remain mandatory. QEMU snapshot checksums are
-   verified before and after testing. OTA publishing requires a separate
-   manual dispatch with a successful full main run ID and remains subject
-   to the existing platform quarantine.
+3. SDM845, SDM670 and SC7280 build alongside both VMs. All five
+   jobs must pass before the public Preview. Signing, partition audits,
+   SHA256, GPG and artifact checks remain mandatory. Both QEMU snapshots
+   are checked before and after testing. The Monday full run can promote
+   itself after the weekly checks. Other runs require a separate
+   [OTA request](ota-promotion.md).
 
 Use the signed preview workflow's **Run workflow** menu:
 `full` (default), `qemu`, or one of the three development devices.
@@ -29,7 +29,7 @@ corresponding devices; shared or unknown source changes conservatively
 require the complete release path. Documentation/website changes do not
 need image builds. Legacy OnePlus and standalone QEMU workflows are
 manual to avoid duplicate builds. A development validation cannot be
-promoted into an OTA. Scheduled builds never publish OTA automatically.
+promoted into an OTA. Daily upstream checks do not publish OTA.
 
 QEMU test-only jobs may reuse an artifact from a completed main push
 within 24 hours, including a run where the image build succeeded and a
@@ -118,6 +118,29 @@ The available workflow logs combine package download, unpack, image
 assembly and signing in the build step; do not infer a separate precise
 duration for every sub-operation from these aggregate figures.
 
+## Parallel work and KVM
+
+The release job downloads the three flash images and the Preview VM
+in separate directories with one artifact action. Each worker checks
+its manifest before splitting. Any missing or damaged input blocks
+the upload. The OTA request separately checks the four published
+downloads in parallel and verifies all three feeds concurrently. The
+parts of each image are still hashed in order. Only one job dispatches.
+
+In the OTA VM build, the initial disk conversion and comparison run
+alongside the second mkosi build. Both must finish before packaging.
+The guest still performs setup, update, reboot and data persistence
+checks in order on the same snapshot.
+
+The default runner is `ubuntu-24.04-arm`. An operator with two isolated,
+ephemeral Linux ARM64 workers can assign them the `tuxphone-arm64-kvm`
+label and set repository variable `TUXPHONE_QEMU_KVM=true`. Restrict
+the runner group to this trusted main workflow, with no access from
+untrusted branches or PRs. The workers need Docker, the existing build
+dependencies and working KVM access. Verify `accelerator=kvm` in the
+boot log. Without a matching worker, opted-in jobs queue. Unset the
+variable to use hosted runners for future runs.
+
 ## Optimization and measurement
 
 * Preserve mkosi's existing in-job incremental cache for the second OTA
@@ -146,5 +169,4 @@ duration for every sub-operation from these aggregate figures.
   restored prefix hits, artifact sizes and total runner-minutes.
   Record post-change results only after the respective jobs run.
   The target is a 50% shorter average development cycle, not fewer tests.
-  A gated full release can take longer in wall time than the old parallel
-  workflow; the benefit is avoiding all device builds when VM checks fail.
+  Each job runs its checks independently. Publication waits for them all.

@@ -37,26 +37,35 @@ mkosi "${mkosi_args[@]}" build
 raw="$PWD/preview/mkosi.output/Tuxphone_${version}.raw"
 test -s "$raw"
 python3 "$project/tools/audit-ssh.py" "$raw"
-cd "$out"
-# Leave room for /home and the writable root created by systemd-repart.
-disk=Tuxphone-qemu-arm64.qcow2
-qemu-img convert -c -f raw -O qcow2 "$raw" "$disk"
-qemu-img compare -f raw -F qcow2 "$raw" "$disk"
-qemu-img resize -f qcow2 "$disk" 40G
-qemu-img check -f qcow2 "$disk"
-printf '%s\n' "$version" >version.txt
-sha256sum "$disk" start.sh version.txt > SHA256SUMS
-chmod 644 "$disk" SHA256SUMS version.txt
+# The initial disk is independent of the second mkosi build. Keep it
+# outside mkosi.output until both conversion and comparison finish.
+prepare_disk() (
+  cd "$out"
+  disk=Tuxphone-qemu-arm64.qcow2
+  qemu-img convert -c -f raw -O qcow2 "$raw" "$disk"
+  qemu-img compare -f raw -F qcow2 "$raw" "$disk"
+  # Leave room for /home and the writable root created by systemd-repart.
+  qemu-img resize -f qcow2 "$disk" 40G
+  qemu-img check -f qcow2 "$disk"
+  printf '%s\n' "$version" >version.txt
+  sha256sum "$disk" start.sh version.txt > SHA256SUMS
+  chmod 644 "$disk" SHA256SUMS version.txt
+)
 
 if [[ ${1:-} == --ota ]]; then
-  cd "$project/work/base"
+  mv "$raw" "$project/work/initial-$version.raw"
+  raw="$project/work/initial-$version.raw"
   rm -rf preview/mkosi.output
+  prepare_disk &
+  disk_pid=$!
   next=$(date -u +%Y%m%d%H%M%S)
   if [[ "$next" == "$version" ]]; then
     next=$(date -u -d '+1 second' +%Y%m%d%H%M%S)
   fi
   printf '%s\n' "$next" > preview/mkosi.version
   mkosi "${mkosi_args[@]}" build
+  wait "$disk_pid"
+  rm -f "$raw"
   python3 "$project/tools/audit-ssh.py" "preview/mkosi.output/Tuxphone_${next}.raw"
   feed=$(mktemp -d "$PWD/ota-feed.XXXXXXXX")
   for suffix in usr.raw usr-verity.raw usr-verity-sig.raw efi; do
@@ -75,4 +84,6 @@ if [[ ${1:-} == --ota ]]; then
   chmod 644 "$out/ota-feed.ext4"
   printf '%s\n' "$next" >"$out/ota-version.txt"
   (cd "$out" && sha256sum ota-feed.ext4 ota-version.txt >> SHA256SUMS)
+else
+  prepare_disk
 fi

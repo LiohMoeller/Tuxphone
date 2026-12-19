@@ -370,22 +370,13 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/download-artifact@v7
+      - name: Download the four release artifacts in parallel
+        uses: actions/download-artifact@v7
         with:
-          name: Tuxphone-Plasma-sdm845-OTA-flash
-          path: phone-test/
-      - uses: actions/download-artifact@v7
-        with:
-          name: Tuxphone-Plasma-sdm670-OTA-flash
-          path: pixel-test/
-      - uses: actions/download-artifact@v7
-        with:
-          name: Tuxphone-Plasma-sc7280-OTA-flash
-          path: sc7280-test/
-      - uses: actions/download-artifact@v7
-        with:
-          name: Tuxphone-qemu-arm64
-          path: qemu-release/
+          pattern: '{Tuxphone-Plasma-sdm845-OTA-flash,Tuxphone-Plasma-sdm670-OTA-flash,Tuxphone-Plasma-sc7280-OTA-flash,Tuxphone-qemu-arm64}'
+          path: release-inputs
+      - name: Verify and split the four images
+        run: bash ci/prepare-release.sh
       - name: Publish the verified phone and QEMU images
         env:
           GH_TOKEN: ${{ github.token }}
@@ -397,39 +388,8 @@ jobs:
           if [[ -n "$latest" ]] && (( latest >= GITHUB_RUN_NUMBER )); then
             exit 0
           fi
-          (cd qemu-release && sha256sum -c SHA256SUMS)
-          # Stream the archive directly into the release parts and hash their exact bytes.
-          tar -cf - -C qemu-release Tuxphone-qemu-arm64.qcow2 start.sh version.txt SHA256SUMS |
-            split -b 1900M -d -a 2 - Tuxphone-qemu-arm64.tar.part-
-          cat Tuxphone-qemu-arm64.tar.part-* | sha256sum | sed 's/  -$/  Tuxphone-qemu-arm64.tar/' > qemu-archive.sha256
-          printf '%s\n' Tuxphone-qemu-arm64.tar.part-* > qemu-parts.txt
-          cp qemu/download.sh start-qemu.sh
-          (
-            cd pixel-test
-            sha256sum -c SHA256SUMS
-            pixel=Tuxphone-Pixel3a.img.xz
-            mv Tuxphone_[0-9]*.img.xz "$pixel"
-            sha256sum "$pixel" >Pixel3a-SHA256SUMS
-            split -b 1900M -d -a 2 "$pixel" "$pixel.part-"
-            printf '%s\n' "$pixel".part-* > Pixel3a-parts.txt
-          )
-          (
-            cd sc7280-test
-            sha256sum -c SHA256SUMS
-            image=Tuxphone-SC7280.img.xz
-            mv Tuxphone_[0-9]*.img.xz "$image"
-            sha256sum "$image" > SC7280-SHA256SUMS
-            split -b 1900M -d -a 2 "$image" "$image.part-"
-            printf '%s\n' "$image".part-* > SC7280-parts.txt
-          )
-          # Keep the historical tag and OP6 asset names for existing clients.
           cd phone-test
-          sha256sum -c SHA256SUMS
           image=Tuxphone-OnePlus6.img.xz
-          mv Tuxphone_[0-9]*.img.xz "$image"
-          sha256sum "$image" > SHA256SUMS
-          split -b 1900M -d -a 2 "$image" "$image.part-"
-          printf '%s\n' "$image".part-* > parts.txt
           tag="oneplus6-preview-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
           python3 ../tools/release-notes.py "$tag" "$GITHUB_SHA" >"$RUNNER_TEMP/release-notes.md"
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
