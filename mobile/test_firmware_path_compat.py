@@ -17,7 +17,7 @@ class FirmwarePathCompatTests(unittest.TestCase):
             (root / "qca/oneplus6").mkdir(parents=True)
             (root / "qca/oneplus6/crnv21.bin").write_text("fixture")
 
-            subprocess.run([str(SCRIPT), str(root)], check=True)
+            subprocess.run(["sh", str(SCRIPT), str(root)], check=True)
 
             self.assertTrue((root / "qcom/sdm845/OnePlus/enchilada/adsp.mbn").is_file())
             self.assertTrue((root / "qca/OnePlus/enchilada/crnv21.bin").is_file())
