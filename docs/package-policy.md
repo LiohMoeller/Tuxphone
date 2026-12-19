@@ -94,3 +94,20 @@ a test file hash before and after update and rollback. Interrupt acquisition, re
 signatures and validate Vacuum, power loss and failed boot fallback. Check the original and
 new slot can both unlock the same home. A same-build QEMU pair does not prove this transition.
 Keep hardware and OTA approval separate.
+
+## Device tests
+
+The [ARM64 builds](https://github.com/LiohMoeller/Tuxphone/actions/runs/50467082284) also moved droid-juicer to Debian 0.4.3-1 (a thirteenth lower revision).
+Each retained bengalos-base, bengalos-firmware-qcom, both Qualcomm support packages, the board kernel and its metapackage. The separate initrd uses bengalos-initramfs. Tuxupdate alpha13 does not implement user cache resume.
+
+Leave TUXPHONE_SID_MIGRATION_VALIDATED unset until old-image upgrade, home unlock, rollback and hardware qualification are complete. Weekly builds continue without automatic promotion. Do not manually promote unqualified builds.
+
+## Downstream differences (packaging/forky)
+
+See the [package tracker](https://bengalos-team.pages.debian.net/bengalos-package-tracker/) and the [base package definitions](https://salsa.debian.org/BengalOS-team/pkgs/bengalos/-/blob/main/debian/control).
+
+* [systemd 262.2 packaging](https://salsa.debian.org/BengalOS-team/pkgs/systemd/-/commit/860b8b39df052954ffcd4274ab17d1946424f212) enabled the upstream sysupdated interface. Sid 263-1 still required our matching-source interface build. [python3-pefile](https://salsa.debian.org/BengalOS-team/pkgs/systemd/-/commit/e64a9bfeddc4c5410513541091fce012cb8d9371) was a packaging build dependency. [Debian #1140568 workaround](https://salsa.debian.org/BengalOS-team/pkgs/systemd/-/commit/7b03133c43a35fb536f29600aad7db5cafe41920) suppressed tmpfiles errors during package installation. Neither adjustment was required to configure Sid here. Do not carry the suppression.
+* [GdkPixbuf](https://salsa.debian.org/BengalOS-team/pkgs/gdk-pixbuf/-/commit/94eafe49801dae1fd9064d3e85538b2c62f117e3) avoided glycin for SVG for Phosh performance. Validate Plasma icons with Debian. [feedbackd](https://gitlab.freedesktop.org/feedbackd/feedbackd) and [gmobile](https://gitlab.gnome.org/World/Phosh/gmobile) were upstream nightlies selected by priority. Test haptics and cutout handling. An exact nightly delta is unverified.
+* [Camera ISP sizing and quad Bayer](https://salsa.debian.org/BengalOS-team/pkgs/libcamera/-/commit/2f4a55d9644355784cbfb0c486130cbd8d908ef5) and [additional sensor profiles](https://salsa.debian.org/BengalOS-team/pkgs/libcamera/-/commit/02bd5e1f4dc46614a61bb2e201249c4329d736fa) were downstream additions. Require front and rear capture on each board, especially IMX519 and IMX376, before OTA. Restore only confirmed missing functionality.
+* [Droid Juicer](https://salsa.debian.org/BengalOS-team/pkgs/droid-juicer/-/commit/c6c4cba97559b0f9566e19c74db8e289c172e25f) contains a Pixel 3 / 3 XL firmware change. Do not infer Pixel 3a coverage. Verify extraction, audio and modem on actual hardware.
+* Base and initramfs packages supply files as well as dependencies. Qualcomm support covers UCM, firmware, remote processors and early userspace. Keep per-board kernels until equivalent DTBs, boot and devices are verified. The full downstream kernel series has not been independently reviewed.

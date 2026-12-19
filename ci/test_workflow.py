@@ -56,6 +56,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("github.event_name == 'workflow_dispatch' && inputs.run_id != ''", condition)
         self.assertIn("github.event_name == 'schedule' && github.event.schedule == '27 3 * * 1'", condition)
         self.assertIn("github.ref == 'refs/heads/main'", condition)
+        self.assertIn("vars.TUXPHONE_SID_MIGRATION_VALIDATED == 'true'", condition)
         for job in promotion["needs"]:
             self.assertIn(f"needs.{job}.result == 'success'", condition)
         script = next(step["run"] for step in promotion["steps"] if step.get("id") == "validate")

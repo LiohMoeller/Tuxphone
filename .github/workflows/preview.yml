@@ -251,6 +251,7 @@ jobs:
       !cancelled() && github.repository == 'LiohMoeller/Tuxphone' && github.ref == 'refs/heads/main' &&
       ((github.event_name == 'workflow_dispatch' && inputs.run_id != '') ||
        (github.event_name == 'schedule' && github.event.schedule == '27 3 * * 1' &&
+        vars.TUXPHONE_SID_MIGRATION_VALIDATED == 'true' &&
         needs.upstream.result == 'success' && needs.upstream.outputs.mode == 'full' &&
         needs.phone.result == 'success' && needs.qemu-preview.result == 'success' &&
         needs.qemu-ota.result == 'success' && needs.release.result == 'success'))
@@ -432,7 +433,10 @@ jobs:
           split -b 1900M -d -a 2 "$image" "$image.part-"
           printf '%s\n' "$image".part-* > parts.txt
           tag="oneplus6-preview-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          python3 ../tools/release-notes.py "$tag" "$GITHUB_SHA" >"$RUNNER_TEMP/release-notes.md"
+          if [[ "${{ vars.TUXPHONE_SID_MIGRATION_VALIDATED == 'true' }}" != true ]]; then
+            printf '%s\n\n' '**Sid migration test only.** Hardware and upgrades from earlier images are unverified. Flashing can erase user data. Do not use as an OTA.' >"$RUNNER_TEMP/release-notes.md"
+          fi
+          python3 ../tools/release-notes.py "$tag" "$GITHUB_SHA" >>"$RUNNER_TEMP/release-notes.md"
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
             --title "Tuxphone · OnePlus 6 + Pixel 3a + SC7280 Preview $GITHUB_RUN_NUMBER" \
             --notes-file "$RUNNER_TEMP/release-notes.md"
