@@ -5,6 +5,17 @@ cd "$(dirname "$0")/.."
 test "$(uname -m)" = aarch64
 project=$PWD
 ./prepare.sh
+# The phone-only droid-juicer assertion does not apply to the generic QEMU guest.
+audit=work/base/mkosi.conf.d/mkosi.profiles/tuxphone/mkosi.postinst.d/096-tuxupdate.chroot
+python3 - "$audit" <<'PYTHON'
+from pathlib import Path
+import sys
+p = Path(sys.argv[1])
+s = p.read_text()
+lines = [line for line in s.splitlines(keepends=True) if line.startswith("dpkg-query -W") and " droid-juicer | grep -Fx installed" in line]
+assert len(lines) == 1, "Expected exactly one phone-only assertion"
+p.write_text(s.replace(lines[0], ""))
+PYTHON
 ./tools/build-update-app.sh
 mkdir -p "$project/work-cache/packages"
 mkosi_args=(-C preview --hostname tuxphone --profile image-immutable,device-qemu,tuxphone
