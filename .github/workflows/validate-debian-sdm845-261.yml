@@ -1,0 +1,135 @@
+name: Validate and promote Debian-only SDM845 experiment 261
+on:
+  push:
+    branches: [experiment/debian-only-sdm845]
+    paths: ['.github/workflows/validate-debian-sdm845-261.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preflight:
+    uses: ./.github/workflows/preflight.yml
+
+  provenance:
+    needs: preflight
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_RUN: '50541491489'
+      SOURCE_SHA: ae6777ef29efaaa3934975b3b0789f9a8a744d84
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact source, artifact identity and unchanged phone inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == LiohMoeller/Tuxphone && "$GITHUB_REF" == refs/heads/experiment/debian-only-sdm845 ]]
+          git merge-base --is-ancestor "$SOURCE_SHA" "$GITHUB_SHA"
+          git diff --name-only "$SOURCE_SHA" "$GITHUB_SHA" | sort | diff -u <(printf '%s\n' .github/workflows/validate-debian-sdm845-261.yml qemu/build.sh) -
+          [[ "$(sed -n 's/^pin=//p' prepare.sh)" == 151051e208a9a488e008310164f1912cab713869 ]]
+          base="repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN"
+          gh api "$base" | jq -e --arg sha "$SOURCE_SHA" --arg repo "$GITHUB_REPOSITORY" '
+            .head_repository.full_name == $repo and .head_branch == "experiment/debian-only-sdm845" and
+            .head_sha == $sha and .path == ".github/workflows/preview.yml" and
+            .event == "workflow_dispatch" and .run_number == 261 and .run_attempt == 1 and
+            .status == "completed" and .conclusion == "success"'
+          gh api "$base/jobs?per_page=100" | jq -e '
+            ([.jobs[] | select(.conclusion=="success") | .name] |
+              contains(["preflight / checks", "upstream", "phone (sdm845, TUXPHONE_PLASMA_OTA_SIGNING_V1)"])) and
+            ([.jobs[] | select(.name=="phone (sdm845, TUXPHONE_PLASMA_OTA_SIGNING_V1)" and .conclusion=="success" and
+              any(.steps[]; .name=="Build, sign and audit phone image" and .conclusion=="success") and
+              any(.steps[]; .name=="Verify and stage flash and OTA artifacts" and .conclusion=="success"))] | length==1)'
+          gh api "$base/artifacts?per_page=100" | jq -e '
+            ([.artifacts[] | select(.name=="Tuxphone-Plasma-sdm845-OTA-assets" and .id==17331789219 and
+            .digest=="sha256:f5803a0382788cc9a338b37a95cbfc6f52acb6cdee6f453520881a97b45ea546" and .expired==false)] | length==1) and
+            ([.artifacts[] | select(.name=="Tuxphone-Plasma-sdm845-OTA-flash" and .id==17331478985 and
+            .digest=="sha256:a890f6e59987c5f57f78c508ffd0370379d0806c7a7c493b97a40b1f72511768" and .expired==false)] | length==1)'
+          gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" -n resolved-recipe-pin -D "$RUNNER_TEMP/source-pin"
+          [[ "$(cat "$RUNNER_TEMP/source-pin/resolved-pin.txt")" == 151051e208a9a488e008310164f1912cab713869 ]]
+
+  qemu-preview:
+    needs: provenance
+    uses: ./.github/workflows/qemu.yml
+    with:
+      validated: true
+      recipe_pin: 151051e208a9a488e008310164f1912cab713869
+
+  qemu-ota:
+    needs: provenance
+    uses: ./.github/workflows/qemu.yml
+    with:
+      ota: true
+      validated: true
+      recipe_pin: 151051e208a9a488e008310164f1912cab713869
+
+  publish-sdm845:
+    needs: [provenance, qemu-preview, qemu-ota]
+    if: >-
+      github.repository == 'LiohMoeller/Tuxphone' &&
+      github.ref == 'refs/heads/experiment/debian-only-sdm845' &&
+      needs.provenance.result == 'success' &&
+      needs.qemu-preview.result == 'success' && needs.qemu-ota.result == 'success'
+    runs-on: ubuntu-latest
+    concurrency: ota-plasma-sdm845
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ae6777ef29efaaa3934975b3b0789f9a8a744d84
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: Tuxphone-Plasma-sdm845-OTA-assets
+          path: ota-feed/
+          github-token: ${{ github.token }}
+          run-id: 50541491489
+      - uses: actions/download-artifact@v7
+        with:
+          name: Tuxphone-Plasma-sdm845-OTA-flash
+          path: phone-test/
+          github-token: ${{ github.token }}
+          run-id: 50541491489
+      - name: Verify signed OTA payload and stage separate recovery release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          (cd ota-feed && bash ../ota/verify-platform.sh sdm845 && gpgv --keyring "$PWD/public.gpg" SHA256SUMS.gpg SHA256SUMS && sha256sum -c SHA256SUMS)
+          (cd phone-test && sha256sum -c SHA256SUMS)
+          cd phone-test
+          image=Tuxphone-OnePlus6.img.xz
+          mv Tuxphone_20261219212857.img.xz "$image"
+          sha256sum "$image" > SHA256SUMS
+          split -b 1900M -d -a 2 "$image" "$image.part-"
+          printf '%s\n' "$image".part-* > parts.txt
+          tag=oneplus6-test-261-1
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Recovery tag already exists; inspect it before retrying publication"
+            exit 1
+          fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target ae6777ef29efaaa3934975b3b0789f9a8a744d84 --draft --prerelease --latest=false \
+            --title "Tuxphone · OnePlus 6 Debian-only test 261" \
+            --notes "Experimental signed SDM845 image. Automated build and QEMU preview/OTA validation passed; physical device boot, display, WLAN, modem and audio are not yet verified. Flashing may erase all user data. Keep a working recovery image. Not the regular Preview release."
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" ../tools/flash-oneplus6.sh "$image".part-* parts.txt SHA256SUMS upstream.txt
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+      - name: Publish only the signed SDM845 OTA feed and verify served bytes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash ota/publish-plasma.sh ota-feed sdm845
+          cd ota-feed
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/ota-plasma-sdm845"
+          while read -r hash file; do
+            curl -fsSL --retry 4 --retry-all-errors --proto '=https' "$base/$file" -o "$RUNNER_TEMP/payload"
+            echo "$hash  $RUNNER_TEMP/payload" | sha256sum -c -
+            rm "$RUNNER_TEMP/payload"
+          done < SHA256SUMS
+          printf 'Build 261 SDM845 OTA verified. Other feeds untouched. Physical hardware remains unverified.\n' >> "$GITHUB_STEP_SUMMARY"
