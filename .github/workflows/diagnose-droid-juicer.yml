@@ -1,0 +1,115 @@
+name: Inspect Debian-only hardware feasibility (diagnostic only)
+on:
+  push:
+    branches: [diagnostics/droid-juicer-package-diff]
+    paths: ['.github/workflows/diagnose-droid-juicer.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Compare authenticated packages without installing or executing them
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/juicer"
+          cd "$RUNNER_TEMP/juicer"
+          cat > phosh.sources <<'SOURCE'
+          Types: deb
+          URIs: http://deb.phosh.mobi/nightly/
+          Suites: forky-nightly
+          Components: main non-free-firmware
+          Signed-By:
+            -----BEGIN PGP PUBLIC KEY BLOCK-----
+           
+            mQINBGXoHOYBEAC/893ifemxPCa3l+46Vtpjiew4Eu+c3kXEj6sEOQZS8+ZvJ93O
+            So3cEe7tqPM8AjqPjO6GsBjqr86swk5bbZ70GIqo1H2p9JdBaiQWqTDXxXRDvel5
+            0SaxbUQvLm880pjS/gcsBezRv8vb9dxDsPMzap6GuJnF5QqagfOX8B1aQKCywJNo
+            QoFc3RL7c3j2hLRpI4kdfcjo2j3GtjKb+ojWja9dng/gsMlrHYEqS+aWg+eVFnLM
+            XkwJXS/4AQjooH9qC+swtVNYYzt7wQdCm1mNFfrXDHSLse0ugyESqZ8AN5d9bUlB
+            fAae7xv/lV3QfozSolFODvXlBjNaCDYb1r8Rag01eM83b1Wv/R23enFO18p/UW9k
+            +/wk+kOqUfEd+0NBkXdRQiCrvwxHs51IqMFH5aAhM9lHmaHYmdPjETdeYPeKlA22
+            CYLCkApEazGNPZGt6Kv7XeBwiI+6DScbHxr+j9S/j9+7BuMs6MItE4J9EtavkFtr
+            aw/ijGsifCKJWpkD28uZ3h83qi8diUwRde0zrX4SJAUi/T2UXPywep1z6bQ70Vaf
+            YrciSOndw5zWiTYMUDl6q7iZR6vloiZMoGf7psLx1y0Vg4Sq8DPldXAMpaNPh8+Z
+            UhqD94pBGg+iVaYII8MeWHaqtHc0ewQAKAq121rulOuZgaRbl/5LuQp8rQARAQAB
+            tD1QaG9zaCBEZWJpYW4gUGFja2FnZXMgKEFyY2hpdmUgU2lnbmluZyBLZXkpIDxk
+            ZWJzQHBob3NoLm1vYmk+iQJUBBMBCgA+AhsDBQsJCAcDBRUKCQgLBRYCAwEAAh4B
+            AheAFiEEeHJPmfZ/wlY1lpbHLf0ViOUfQ7IFAmXoV34FCQlmPBgACgkQLf0ViOUf
+            Q7JWNxAApMQeEKSto6LGZkdqoKXCZgaXg//2UeAnkhK9+Z1hZ2Do7RYhoOW994yi
+            FqtZ92WVMqzbK0EqfEnFX8yVzM1cXo3PgouCDCgTy060YmH0OV2XxThr8fJ4uZfW
+            vib9HE+W4o/dgoMSy3BlPtpB1y/gevgJGoHAtQbV6Ex4bRL89i8pOQJYPYRx5Xj0
+            4SADUWWjOnY9AZbykUlMuRFSOMBWITn8yqUCYPpw8bGbtFignfvK1iRcW5LIkrtY
+            XsOlQCK5+ttNAMUkCeI93LGYhSZUqbpt87tdkbCP5qfV7o7Vkv8iObKw8fxKh2o1
+            oijY8S6ZqEl/CZjDtKcdvsQrEvY3Z1KX0xUNn01PFrHGzRiTn7eieXF4O3PCM2zJ
+            1TGva0gliKUgdN4y8W6Ul1H74T3rhZWpNO10rotfnvyX6AP/bLlkdMdSpL85mcqt
+            PfSROQGcKOU6WmF1G2MvwzBY6sjP3IN95qqnaBKa1IJGBPFt5IsY8eoqdNuNkeRT
+            W3OFcBQas+1RQdDzOZ7svJIX9fNBubebtnB20mRYIwESkhQMO2VpjyrBPzUP+bum
+            kg/7Lx/Gr+OdH2SzNfeTr+28foyKExf2wdhbICErm+eRq1Bh4dFe6ljN/YBUVdEq
+            MHjCZ4GQaiw5Uq+5sQTUWYkFeb/j3NeRadmSTshinPgTISGNYBo=
+            =lIij
+            -----END PGP PUBLIC KEY BLOCK-----
+          SOURCE
+          cat > compare.sh <<'SCRIPT'
+          set -eu
+          dpkg --add-architecture arm64
+          cp /compare/phosh.sources /etc/apt/sources.list.d/phosh.sources
+          apt-get update -o Acquire::Retries=2
+          apt-cache policy droid-juicer:arm64
+          echo "=== BengalOS hardware package dependencies and shipped files ==="
+          mkdir -p /compare/hardware
+          cd /compare/hardware
+          for pkg in bengalos-base bengalos-initramfs bengalos-firmware-qcom bengalos-hw-support-qcom bengalos-hw-support-qcom-initramfs bengalos-kernel-sdm845; do
+            echo "=== $pkg ==="
+            apt-cache show "$pkg:arm64" | sed -n '/^Package:/p; /^Version:/p; /^Depends:/p; /^Recommends:/p; /^Pre-Depends:/p; /^Description:/p'
+            apt-get download "$pkg:arm64"
+          done
+          for deb in ./*.deb; do
+            echo "=== $deb file inventory ==="
+            dpkg-deb -c "$deb"
+            dpkg-deb -x "$deb" "${deb%.deb}"
+          done
+          echo "=== Debian kernel DTB and modules ==="
+          kpkg=$(apt-cache depends linux-image-arm64:arm64 | awk '/Depends: linux-image-[0-9]/{print $2;exit}')
+          test -n "$kpkg"
+          apt-get download "$kpkg:arm64"
+          kerneldeb=$(find . -maxdepth 1 -name 'linux-image-*.deb' -print -quit)
+          dpkg-deb -c "$kerneldeb" > kernel-files
+          grep -Ei 'sdm845-oneplus-enchilada\.dtb|ath10k_(snoc|core)\.ko|qcom_q6v5|phy-qcom|panel-samsung' kernel-files || true
+          dpkg-deb -x "$kerneldeb" debian-kernel
+          grep -Ei 'CONFIG_(ARCH_QCOM|QCOM_SCM|ARM64_4K_PAGES|ATH10K|QCOM_Q6V5|QCOM_SMEM|SCSI_UFS_QCOM|DRM_MSM|DRM_PANEL_SAMSUNG)' debian-kernel/boot/config-* || true
+          mkdir -p /compare/debian /compare/bengalos
+          cd /compare/debian
+          apt-get download droid-juicer:arm64=0.4.3-1
+          cd /compare/bengalos
+          apt-get download droid-juicer:arm64=0.4.3+bengalos1+nb20261219.12420741
+          cd /compare
+          for side in debian bengalos; do
+            echo "=== $side ==="
+            deb=$(find "$side" -maxdepth 1 -name '*.deb' -print -quit)
+            test -n "$deb"
+            sha256sum "$deb"
+            dpkg-deb -I "$deb"
+            dpkg-deb -x "$deb" "$side/root"
+            dpkg-deb -e "$deb" "$side/control"
+            echo "=== $side changelog ==="
+            find "$side/root/usr/share/doc" -name 'changelog*.gz' -type f -exec sh -c 'echo "$1"; zcat "$1" | head -100' sh {} \;
+          done
+          echo "=== configuration and maintainer script diff ==="
+          for path in etc usr/share/droid-juicer usr/lib/systemd lib/systemd usr/lib/udev usr/share/initramfs-tools usr/lib/dracut; do
+            if [ -e "debian/root/$path" ] || [ -e "bengalos/root/$path" ]; then
+              diff -ruN "debian/root/$path" "bengalos/root/$path" || test "$?" -eq 1
+            fi
+          done
+          diff -ruN debian/control bengalos/control || test "$?" -eq 1
+          echo "=== file inventory delta ==="
+          (cd debian/root && find . -type f -o -type l | sort) > debian.files
+          (cd bengalos/root && find . -type f -o -type l | sort) > bengalos.files
+          diff -u debian.files bengalos.files || test "$?" -eq 1
+          echo "=== executable hashes ==="
+          sha256sum */root/usr/bin/droid-juicer
+          SCRIPT
+          docker run --rm -v "$PWD:/compare" debian:sid bash /compare/compare.sh
