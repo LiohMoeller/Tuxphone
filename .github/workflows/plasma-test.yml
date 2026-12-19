@@ -1,10 +1,24 @@
-name: Plasma Mobile · OnePlus 6 test
+name: Plasma Mobile · hardware tests
 on:
+  pull_request:
+    paths: ['ci/sysupdated', 'ci/sid-index', 'ci/audit-packages.py', 'mobile/package-exceptions', 'prepare.sh']
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
-  sdm845:
+  ota:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/qemu.yml
+    with:
+      ota: true
+  device:
+    strategy:
+      fail-fast: false
+      matrix:
+        soc: [sdm845, sdm670, sc7280]
+    env:
+      SOC: ${{ matrix.soc }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     steps:
@@ -15,19 +29,22 @@ jobs:
         run: |
           bash ci/load-builder.sh
           docker run --pull=never --rm -v "$PWD:/src" -w /src tuxphone-builder:forky bash ci/sysupdated
-          docker run --rm --privileged -v "$PWD:/src" -w /src debian:forky bash -euc '
+          docker run --pull=never --rm --privileged -e SOC -v "$PWD:/src" -w /src tuxphone-builder:forky bash -euc '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update
             apt-get install -y git curl ca-certificates python3-cairosvg imagemagick gnupg gpgv openssl mkosi make gettext xz-utils android-sdk-libsparse-utils
             git clone --depth 1 --branch v27.1 https://github.com/systemd/mkosi /opt/mkosi
             rm -f /opt/mkosi/mkosi/resources/mkosi-tools/mkosi.profiles/package-manager/mkosi.conf.d/debian-kali-ubuntu/mkosi.conf.d/dnf5.conf
             export PATH=/opt/mkosi/bin:$PATH XDG_CACHE_HOME=/src/work-cache
-            XZ_LEVEL=0 ./build.sh sdm845
+            XZ_LEVEL=0 ./build.sh "$SOC"
           '
       - name: Verify test image and hashes
         run: |
-          bash tools/check-enchilada.sh out/sdm845
-          cd out/sdm845
+          case "$SOC" in
+            sdm845|sc7280) bash tools/check-enchilada.sh "out/$SOC" ;;
+            sdm670) python3 tools/check-sargo.py out/sdm670/Tuxphone_*.img.xz ;;
+          esac
+          cd "out/$SOC"
           sha256sum -c SHA256SUMS
           # A test install needs only the sparse image, not the separate OTA partitions.
           mkdir ../../phone-test
@@ -38,7 +55,7 @@ jobs:
           sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@v6
         with:
-          name: Tuxphone-Plasma-sdm845-test
+          name: Tuxphone-Plasma-${{ matrix.soc }}-test
           path: phone-test/
           if-no-files-found: error
           retention-days: 5

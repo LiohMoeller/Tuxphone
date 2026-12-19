@@ -34,20 +34,15 @@ def audit(index, installed, allowed):
 
 if __name__ == "__main__":
     index, policy = map(Path, sys.argv[1:])
-    for path in [Path("/etc/apt/sources.list"), *Path("/etc/apt/sources.list.d").glob("*")]:
-        if path.suffix not in (".list", ".sources") or not path.is_file():
-            continue
-        for line in path.read_text().splitlines():
-            line = line.split("#")[0].strip()
-            if line.startswith(("deb ", "deb-src ", "URIs:", "Suites:")):
-                fields = line.split()
-                if not line.startswith("Suites:") and not any(
-                    u.rstrip("/") in ("http://deb.debian.org/debian", "https://deb.debian.org/debian")
-                    for u in fields
-                ):
-                    raise SystemExit(f"Unexpected APT mirror: {line}")
-                if not line.startswith("URIs:") and "sid" not in fields:
-                    raise SystemExit(f"Unexpected APT suite: {line}")
+    # Let APT interpret both one-line and deb822 entries, including disabled ones.
+    # mkosi configures sid-debug. No debug package is accepted by the Sid index.
+    roots = tuple(f"{proto}://deb.debian.org/{archive}/dists/{suite}/"
+                  for proto in ("https", "http")
+                  for archive, suite in (("debian", "sid"), ("debian-debug", "sid-debug")))
+    targets = read(["apt-get", "indextargets", "--no-release-info", "--format", "$(URI)"])
+    for uri in targets.splitlines():
+        if not uri.startswith(roots):
+            raise SystemExit("Unexpected APT index: " + uri)
     allowed = []
     for row in policy.read_text().splitlines():
         if not row or row.startswith("#"):
@@ -61,8 +56,9 @@ if __name__ == "__main__":
                     "source:Package", "source:Version"))
     rows = read(["dpkg-query", "-W", "-f=" + fmt + "\\n"])
     audit(index.read_text().splitlines(), rows.splitlines(), allowed)
-    if read(["dpkg", "--audit"]).strip():
-        raise SystemExit("Incomplete dpkg transaction")
+    report = read(["dpkg", "--audit"]).strip()
+    if report:
+        raise SystemExit("Incomplete dpkg transaction: " + report)
     subprocess.run(["apt-get", "-s", "check"], check=True, stdout=sys.stderr)
     for exe in ("/usr/bin/updatectl", "/usr/lib/systemd/systemd-sysupdated",
                 "/usr/lib/systemd/systemd-sysupdate", "/usr/lib/systemd/systemd-pull"):

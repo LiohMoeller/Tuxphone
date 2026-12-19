@@ -1,5 +1,5 @@
-# Tuxupdate alpha11 waits for running sysupdate jobs before offering a reboot.
-version=0.1.0~alpha11
+# Tuxupdate alpha13 handles persistent job status failures without a pull override.
+version=0.1.0~alpha13
 repository=https://github.com/LiohMoeller/Tuxupdate
-commit=86a1630eefee9adf8d95f0fd876600d949ba2cd1
-release_tag=v0.1.0-alpha11
+commit=975313f19c95aaa4be95facc6c8b437d1fa61c2e
+release_tag=v0.1.0-alpha13
