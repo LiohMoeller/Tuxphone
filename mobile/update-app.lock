@@ -1,5 +1,5 @@
-# Tuxupdate alpha14 uses the systemd 263 resource provider interface.
-version=0.1.0~alpha14
+# Tuxupdate alpha15 adds reliable offline and reconnect update-check states.
+version=0.1.0~alpha15
 repository=https://github.com/LiohMoeller/Tuxupdate
-commit=84a58201dca29852f034b45aa4b16293a4c2dd5f
-release_tag=v0.1.0-alpha14
+commit=44c5370aac283ae679383104c4d5173fa53fb55b
+release_tag=v0.1.0-alpha15
