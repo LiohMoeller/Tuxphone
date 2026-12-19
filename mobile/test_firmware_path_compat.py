@@ -34,7 +34,7 @@ class FirmwarePathCompatTests(unittest.TestCase):
             (root / "qca/OnePlus/enchilada").mkdir(parents=True)
             (root / "qca/OnePlus/enchilada/crnv21.bin").write_text("fixture")
 
-            subprocess.run([str(SCRIPT), str(root)], check=True)
+            subprocess.run(["sh", str(SCRIPT), str(root)], check=True)
 
             self.assertTrue((root / "qcom/sdm845/oneplus6/adsp.mbn").is_file())
             self.assertTrue((root / "qca/oneplus6/crnv21.bin").is_file())
@@ -43,7 +43,7 @@ class FirmwarePathCompatTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "firmware"
             root.mkdir()
-            subprocess.run([str(SCRIPT), str(root)], check=True)
+            subprocess.run(["sh", str(SCRIPT), str(root)], check=True)
             self.assertFalse((root / "qcom/sdm845/OnePlus/enchilada").exists())
             self.assertFalse((root / "qca/OnePlus/enchilada").exists())
 
