@@ -41,4 +41,4 @@ jobs:
       - name: Validate installed systemd unit definitions
         run: |
           systemd-analyze verify --user --man=no mobile/tuxphone-flathub.service mobile/tuxphone-sync.{path,service} mobile/tuxphone-logout.service
-          systemd-analyze verify --man=no mobile/tuxphone-{account,locale}{.socket,@.service}
+          systemd-analyze verify --man=no mobile/tuxphone-{account,locale}{.socket,@.service} mobile/tuxphone-firmware-path-compat.service
