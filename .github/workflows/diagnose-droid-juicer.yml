@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   compare:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 12
     steps:
       - name: Compare authenticated packages without installing or executing them
@@ -55,37 +55,14 @@ jobs:
           SOURCE
           cat > compare.sh <<'SCRIPT'
           set -eu
-          dpkg --add-architecture arm64
           cp /compare/phosh.sources /etc/apt/sources.list.d/phosh.sources
           apt-get update -o Acquire::Retries=2
-          apt-cache policy droid-juicer:arm64
-          echo "=== BengalOS hardware package dependencies and shipped files ==="
-          mkdir -p /compare/hardware
-          cd /compare/hardware
-          for pkg in bengalos-base bengalos-initramfs bengalos-firmware-qcom bengalos-hw-support-qcom bengalos-hw-support-qcom-initramfs bengalos-kernel-sdm845; do
-            echo "=== $pkg ==="
-            apt-cache show "$pkg:arm64" | sed -n '/^Package:/p; /^Version:/p; /^Depends:/p; /^Recommends:/p; /^Pre-Depends:/p; /^Description:/p'
-            apt-get download "$pkg:arm64"
-          done
-          for deb in ./*.deb; do
-            echo "=== $deb file inventory ==="
-            dpkg-deb -c "$deb"
-            dpkg-deb -x "$deb" "${deb%.deb}"
-          done
-          echo "=== Debian kernel DTB and modules ==="
-          kpkg=$(apt-cache depends linux-image-arm64:arm64 | awk '/Depends: linux-image-[0-9]/{print $2;exit}')
-          test -n "$kpkg"
-          apt-get download "$kpkg:arm64"
-          kerneldeb=$(find . -maxdepth 1 -name 'linux-image-*.deb' -print -quit)
-          dpkg-deb -c "$kerneldeb" > kernel-files
-          grep -Ei 'sdm845-oneplus-enchilada\.dtb|ath10k_(snoc|core)\.ko|qcom_q6v5|phy-qcom|panel-samsung' kernel-files || true
-          dpkg-deb -x "$kerneldeb" debian-kernel
-          grep -Ei 'CONFIG_(ARCH_QCOM|QCOM_SCM|ARM64_4K_PAGES|ATH10K|QCOM_Q6V5|QCOM_SMEM|SCSI_UFS_QCOM|DRM_MSM|DRM_PANEL_SAMSUNG)' debian-kernel/boot/config-* || true
+          apt-cache policy droid-juicer
           mkdir -p /compare/debian /compare/bengalos
           cd /compare/debian
-          apt-get download droid-juicer:arm64=0.4.3-1
+          apt-get download droid-juicer=0.4.3-1
           cd /compare/bengalos
-          apt-get download droid-juicer:arm64=0.4.3+bengalos1+nb20261219.12420741
+          apt-get download droid-juicer=0.4.3+bengalos1+nb20261219.12420741
           cd /compare
           for side in debian bengalos; do
             echo "=== $side ==="
@@ -111,5 +88,31 @@ jobs:
           diff -u debian.files bengalos.files || test "$?" -eq 1
           echo "=== executable hashes ==="
           sha256sum */root/usr/bin/droid-juicer
+          echo "=== BengalOS hardware package dependencies and shipped files ==="
+          mkdir -p /compare/hardware
+          cd /compare/hardware
+          for pkg in bengalos-base bengalos-initramfs bengalos-firmware-qcom bengalos-hw-support-qcom bengalos-hw-support-qcom-initramfs bengalos-kernel-sdm845; do
+            echo "=== $pkg ==="
+            apt-cache show "$pkg" | sed -n '/^Package:/p; /^Version:/p; /^Depends:/p; /^Recommends:/p; /^Pre-Depends:/p; /^Description:/p'
+            apt-get download "$pkg" || continue
+          done
+          for deb in ./*.deb; do
+            [ -f "$deb" ] || continue
+            echo "=== $deb file inventory ==="
+            dpkg-deb -c "$deb"
+            dpkg-deb -x "$deb" "${deb%.deb}"
+            find "${deb%.deb}" -type f \( -path '*/etc/*' -o -path '*/systemd/*' -o -path '*/udev/*' -o -path '*/dracut/*' -o -path '*/tmpfiles.d/*' -o -path '*/modprobe.d/*' \) | while read -r file; do
+              if grep -Iq . "$file"; then echo "=== $file ==="; head -100 "$file"; fi
+            done
+          done
+          echo "=== Debian kernel DTB and modules ==="
+          kpkg=$(apt-cache depends linux-image-arm64 | awk '/Depends: linux-image-[0-9]/{print $2;exit}')
+          test -n "$kpkg"
+          apt-get download "$kpkg"
+          kerneldeb=$(find . -maxdepth 1 -name 'linux-image-*.deb' -print -quit)
+          dpkg-deb -c "$kerneldeb" > kernel-files
+          grep -Ei 'sdm845-oneplus-enchilada\.dtb|ath10k_(snoc|core)\.ko|qcom_q6v5|phy-qcom|panel-samsung' kernel-files || true
+          dpkg-deb -x "$kerneldeb" debian-kernel
+          grep -Ei 'CONFIG_(ARCH_QCOM|QCOM_SCM|ARM64_4K_PAGES|ATH10K|QCOM_Q6V5|QCOM_SMEM|SCSI_UFS_QCOM|DRM_MSM|DRM_PANEL_SAMSUNG)' $(find debian-kernel -name "config-*" -type f) || true
           SCRIPT
           docker run --rm -v "$PWD:/compare" debian:sid bash /compare/compare.sh
