@@ -1,0 +1,52 @@
+#!/bin/bash
+# Compile only the interfaces omitted by Debian's systemd release profile.
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive DEB_BUILD_OPTIONS="nocheck nodoc"
+out=$PWD/work/sid
+mkdir -p "$out"
+if [[ -e "$out/version" ]]; then exit 1; fi
+cat > /etc/apt/sources.list.d/debian.sources <<'EOF'
+Types: deb deb-src
+URIs: http://deb.debian.org/debian
+Suites: sid
+Components: main
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+EOF
+bash ci/sid-index > "$out/index"
+apt-get update
+apt-get install -y --no-install-recommends dpkg-dev systemd systemd-container patchelf
+version=$(dpkg-query -W -f='${Version}' systemd)
+echo "$version" > "$out/version"
+cd /tmp
+# systemd-boot is installed normally on the phone.
+mkdir -p "$out/usr"
+if command -v updatectl && test -x /usr/lib/systemd/systemd-sysupdated; then exit 0; fi
+apt-get build-dep -y --no-install-recommends --build-profiles=nocheck,nodoc "systemd=$version"
+mkdir /tmp/source
+cd /tmp/source
+apt-get source "systemd=$version"
+cd systemd-*/
+sed -i 's/-Dsysupdate=enabled$/-Dsysupdate=enabled -Dsysupdated=enabled/' debian/rules
+DEB_BUILD_PROFILES="nocheck nodoc noinsttest" debian/rules override_dh_auto_configure
+obj=obj-$(dpkg-architecture -qDEB_HOST_GNU_TYPE)
+ninja -C "$obj" -j3 updatectl systemd-sysupdated
+install -Ds "$obj/updatectl" "$out/usr/bin/updatectl"
+install -Ds "$obj/systemd-sysupdated" "$out/usr/lib/systemd/systemd-sysupdated"
+unit=units/systemd-sysupdated.service
+if [[ ! -s "$obj/$unit" ]]; then ninja -C "$obj" "$unit"; fi
+install -Dm644 "$obj/$unit" "$out/usr/lib/systemd/system/systemd-sysupdated.service"
+ln -s systemd-sysupdated.service "$out/usr/lib/systemd/system/dbus-org.freedesktop.sysupdate1.service"
+bus=org.freedesktop.sysupdate1
+for spec in conf:dbus-1/system.d service:dbus-1/system-services policy:polkit-1/actions; do
+    name=$bus.${spec%:*}
+    install -Dm644 src/sysupdate/"$name" "$out/usr/share/${spec#*:}/$name"
+done
+# ninja produces a build-tree RUNPATH. Use the same private ABI directory as Debian bootctl.
+patchelf --set-rpath "/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)/systemd" "$out/usr/bin/updatectl" "$out/usr/lib/systemd/systemd-sysupdated"
+"$out/usr/bin/updatectl" --version
+"$out/usr/lib/systemd/systemd-sysupdated" --version
+for f in "$out/usr/bin/updatectl" "$out/usr/lib/systemd/systemd-sysupdated"; do
+    ldd -r "$f" > /tmp/linked
+    cat /tmp/linked
+    if grep -E 'not found|undefined symbol' /tmp/linked; then exit 1; fi
+done

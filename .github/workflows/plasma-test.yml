@@ -13,6 +13,8 @@ jobs:
           persist-credentials: false
       - name: Build Debian phone image
         run: |
+          bash ci/load-builder.sh
+          docker run --pull=never --rm -v "$PWD:/src" -w /src tuxphone-builder:forky bash ci/sysupdated
           docker run --rm --privileged -v "$PWD:/src" -w /src debian:forky bash -euc '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update

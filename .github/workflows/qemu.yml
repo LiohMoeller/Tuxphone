@@ -1,5 +1,7 @@
 name: QEMU Preview
 on:
+  pull_request:
+    paths: ['ci/sysupdated', 'ci/sid-index', 'ci/audit-packages.py', 'mobile/package-exceptions', 'prepare.sh']
   workflow_call:
     inputs:
       ota:
@@ -96,6 +98,7 @@ jobs:
         run: |
           sed -i "s/^pin=.*/pin=$PIN/" prepare.sh
           bash ci/load-builder.sh
+          docker run --pull=never --rm -v "$PWD:/src" -w /src tuxphone-builder:forky bash ci/sysupdated
           time docker run --pull=never --rm --privileged -e OTA_TEST="${{ inputs.ota }}" -v "$PWD:/src" -w /src tuxphone-builder:forky bash -euc '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update

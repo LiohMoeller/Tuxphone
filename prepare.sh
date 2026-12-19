@@ -141,18 +141,29 @@ for tree in mkosi.extra mkosi.initrd.conf/mkosi.extra; do
   python3 "$mobile/spinner.py" "$tree/usr/share/plymouth/themes/spinner"
 done
 # Reuse BengalOS' authenticated hardware archive, without its UI metapackage.
+rm mkosi.sandbox/etc/apt/preferences.d/00-phosh-priority
 cp -a mkosi.profiles/phosh mkosi.profiles/tuxphone
 cd mkosi.profiles/tuxphone
 cp "$mobile/profile" mkosi.conf
-mkdir -p mkosi.pkgmngr/etc/apt/preferences.d
-# The BengalOS build of systemd-container includes updatectl and sysupdated.
-# Keep the entire systemd family on a consistent version.
-cat >mkosi.pkgmngr/etc/apt/preferences.d/tuxphone <<'PIN'
-Package: *
-Pin: origin "deb.phosh.mobi"
-Pin-Priority: 990
-
-PIN
+rm mkosi.sandbox/etc/apt/sources.list.d/experimental.list
+# mkosi v27 accepts the old pkgmngr name. Use only the canonical directory.
+mv mkosi.pkgmngr/etc/apt/sources.list.d/phosh-nightly.sources mkosi.sandbox/etc/apt/sources.list.d/
+rmdir -p mkosi.pkgmngr/etc/apt/sources.list.d
+prefs=mkosi.sandbox/etc/apt/preferences.d
+mkdir -p "$prefs"
+{
+  while IFS='|' read -r packages rest; do
+    [[ -n "$packages" && "$packages" != '#'* && "$packages" != tuxupdate ]] || continue
+    printf 'Package: %s\nPin: origin "deb.phosh.mobi"\nPin-Priority: 100\n\n' "$packages"
+  done < "$mobile/package-exceptions"
+  printf 'Package: *\nPin: origin "deb.phosh.mobi"\nPin-Priority: -1\n'
+} > "$prefs/tuxphone"
+mkdir -p mkosi.extra/usr
+cp -a "$project/work/sid/usr/." mkosi.extra/usr/
+install -Dm644 "$project/work/sid/version" mkosi.extra/usr/lib/tuxphone/sid-version
+install -Dm644 "$project/work/sid/index" mkosi.extra/usr/lib/tuxphone/sid-index
+install -Dm644 "$project/ci/audit-packages.py" mkosi.extra/usr/lib/tuxphone/audit-packages.py
+install -Dm644 "$mobile/package-exceptions" mkosi.extra/usr/lib/tuxphone/package-exceptions
 mkdir -p mkosi.postinst.d
 install -Dm755 "$mobile/install.chroot" mkosi.postinst.d/095-session.chroot
 # Install the separately version-pinned native update client in every device image.
@@ -172,6 +183,11 @@ test -s /usr/share/applications/ch.spacefun.tuxupdate.desktop
 test -s /usr/share/metainfo/ch.spacefun.tuxupdate.metainfo.xml
 test -L /usr/lib/systemd/user/timers.target.wants/tuxupdate-check.timer
 systemd-analyze verify /usr/lib/systemd/user/tuxupdate-check.service /usr/lib/systemd/user/tuxupdate-check.timer
+cd /usr/lib/tuxphone
+test "$(dpkg-query -W -f='${Version}' systemd)" = "$(cat sid-version)"
+python3 audit-packages.py sid-index package-exceptions > packages.tsv
+awk '$NF == "exception" || $4 == "systemd"' packages.tsv
+rm sid-index audit-packages.py
 UPDATE
 chmod 755 mkosi.postinst.d/096-tuxupdate.chroot
 share=mkosi.extra/usr/share/tuxphone

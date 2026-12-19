@@ -190,6 +190,7 @@ jobs:
       - name: Build, sign and audit phone image
         run: |
           bash ci/load-builder.sh
+          docker run --pull=never --rm -v "$PWD:/src" -w /src tuxphone-builder:forky bash ci/sysupdated
           time docker run --pull=never --rm --privileged -e SOC -v "$RUNNER_TEMP/plasma-keys:/run/signing:ro" -v "$PWD:/src" -w /src tuxphone-builder:forky bash -euc '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update

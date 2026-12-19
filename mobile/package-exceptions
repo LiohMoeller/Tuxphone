@@ -1,0 +1,7 @@
+# Binary names|Upstream|Reason|Remove when
+tuxupdate|https://github.com/LiohMoeller/Tuxupdate|Shared Kirigami OTA client, release checksum verified separately|Debian packages the client with the required job tracking
+bengalos-base bengalos-initramfs plymouth-theme-phosh|https://salsa.debian.org/BengalOS-team/bengalos-recipes|Recipe dependency closure for immutable boot and initrd, spinner selected separately|Replace with verified explicit package sets after UKI and fallback tests
+bengalos-firmware-qcom bengalos-hw-support-qcom bengalos-hw-support-qcom-initramfs droid-juicer|https://salsa.debian.org/BengalOS-team/bengalos-recipes|Qualcomm firmware extraction and early device setup|Sid covers firmware loading and peripheral tests on all boards
+bengalos-kernel-sdm845 linux-image-*-sdm845+|https://salsa.debian.org/BengalOS-team/bengalos-recipes|OnePlus 6 DTB and panel boot|Sid kernel passes UFS display modem and power tests
+bengalos-kernel-sdm670 linux-image-*-sdm670+|https://salsa.debian.org/BengalOS-team/bengalos-recipes|Pixel 3a DTB and panel boot|Sid kernel passes storage display modem and power tests
+bengalos-kernel-sc7280 linux-image-*-sc7280+|https://salsa.debian.org/BengalOS-team/bengalos-recipes|QCM6490 DTBs and board drivers|Sid kernel boots each supported board with working peripherals

@@ -1,0 +1,19 @@
+#!/bin/bash
+# Run in the separate Debian build container before mkosi. Never trust the
+# target status database as an index of official packages.
+set -euo pipefail
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+chmod 755 "$dir"
+mkdir "$dir/lists"
+echo 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] http://deb.debian.org/debian sid main contrib non-free-firmware' >"$dir/sid.list"
+opts=(-o Dir::Etc::sourcelist="$dir/sid.list" -o Dir::Etc::sourceparts=-
+      -o Dir::State::lists="$dir/lists" -o Dir::State::status=/dev/null
+      -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache=)
+apt-get "${opts[@]}" --error-on=any update >&2
+apt-cache "${opts[@]}" dumpavail | awk '
+    /^Package: / {pkg=$2}
+    /^Architecture: / {arch=$2}
+    /^Version: / {ver=$2}
+    /^$/ && pkg && arch && ver {print pkg,ver,arch; pkg=arch=ver=""}
+    END {if (pkg && arch && ver) print pkg,ver,arch}'
