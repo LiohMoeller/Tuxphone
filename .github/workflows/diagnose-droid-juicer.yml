@@ -108,11 +108,27 @@ jobs:
           echo "=== Debian kernel DTB and modules ==="
           kpkg=$(apt-cache depends linux-image-arm64 | awk '/Depends: linux-image-[0-9]/{print $2;exit}')
           test -n "$kpkg"
-          apt-get download "$kpkg"
-          kerneldeb=$(find . -maxdepth 1 -name 'linux-image-*.deb' -print -quit)
-          dpkg-deb -c "$kerneldeb" > kernel-files
-          grep -Ei 'sdm845-oneplus-enchilada\.dtb|ath10k_(snoc|core)\.ko|qcom_q6v5|phy-qcom|panel-samsung' kernel-files || true
-          dpkg-deb -x "$kerneldeb" debian-kernel
-          grep -Ei 'CONFIG_(ARCH_QCOM|QCOM_SCM|ARM64_4K_PAGES|ATH10K|QCOM_Q6V5|QCOM_SMEM|SCSI_UFS_QCOM|DRM_MSM|DRM_PANEL_SAMSUNG)' $(find debian-kernel -name "config-*" -type f) || true
+          apt-cache show "$kpkg" | grep -E '^(Package|Version|Depends):'
+          apt-cache depends "$kpkg"
+          for pkg in "$kpkg" $(apt-cache depends "$kpkg" | awk '/Depends: linux-/{print $2}' | tr -d '<>'); do
+            echo "=== Debian kernel component $pkg ==="
+            apt-get download "$pkg"
+          done
+          for deb in linux-*.deb; do
+            dpkg-deb -c "$deb" > "$deb.files"
+            grep -Ei 'sdm845-oneplus-enchilada\.dtb|ath10k_(snoc|core)\.ko|qcom_q6v5|phy-qcom|panel-samsung' "$deb.files" || true
+            dpkg-deb -x "$deb" debian-kernel
+          done
+          find debian-kernel -name 'config-*' -type f -exec grep -Ei 'CONFIG_(ARCH_QCOM|QCOM_SCM|ARM64_4K_PAGES|ATH10K|QCOM_Q6V5|QCOM_SMEM|SCSI_UFS_QCOM|DRM_MSM|DRM_PANEL_SAMSUNG)' {} \;
+          find debian-kernel -iname '*enchilada*'
+          echo "=== official Debian-only dependency availability ==="
+          rm /etc/apt/sources.list.d/phosh.sources
+          sed -i 's/^Components: main$/Components: main contrib non-free-firmware/' /etc/apt/sources.list.d/debian.sources
+          apt-get update -o Acquire::Retries=2
+          apt-cache policy 81voltd hexagonrpcd qcom-phone-utils make-dynpart-mappings firmware-qcom-soc firmware-atheros alsa-ucm-conf
+          apt-get download firmware-qcom-soc alsa-ucm-conf
+          for deb in firmware-qcom-soc*.deb alsa-ucm-conf*.deb; do
+            dpkg-deb -c "$deb" | grep -Ei 'oneplus|enchilada|sdm845' || true
+          done
           SCRIPT
           docker run --rm -v "$PWD:/compare" debian:sid bash /compare/compare.sh
