@@ -7,7 +7,7 @@ if [[ -n ${TUXPHONE_RELEASE_KEYS:-} ]]; then
   export TUXPHONE_KEYRING=$(realpath "${TUXPHONE_KEYRING:?}")
 fi
 soc=${1:?Specify a profile from devices.tsv}
-case "$soc" in sdm670|sdm845|sc7280) ;; *) exit 2;; esac
+[[ "$soc" = sdm845 ]] || { echo "This Debian-only experiment supports only SDM845" >&2; exit 2; }
 test "$(uname -m)" = aarch64
 ./prepare.sh
 ./tools/build-update-app.sh
