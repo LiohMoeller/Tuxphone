@@ -13,7 +13,7 @@ else
        ! tr '\000' '\n' </proc/device-tree/compatible | grep -Fxq 'oneplus,enchilada'; then
         exit 0
     fi
-    roots="/var/lib/firmware /usr/lib/firmware"
+    roots="/var/lib/firmware"
 fi
 
 ensure_compat_link() {
