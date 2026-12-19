@@ -8,7 +8,7 @@ ConditionPathExists=/var/lib/droid-juicer/status.json
 
 [Service]
 Type=oneshot
-ExecStart=/usr/lib/tuxphone/firmware-path-compat
+ExecStart=/bin/sh /usr/lib/tuxphone/firmware-path-compat
 RemainAfterExit=yes
 
 [Install]
