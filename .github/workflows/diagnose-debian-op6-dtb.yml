@@ -33,7 +33,7 @@ jobs:
             echo "=== Debian firmware package file inventory ==="
             find firmware -iname "*a630*" -o -iname "*wlanmdsp*" -o -iname "*oneplus*" -o -iname "*enchilada*"
             echo "=== Expected firmware exists in package? ==="
-            grep -oE "qcom/sdm845/[^\\" ]+\.mbn" enchilada.dts | sort -u | while read -r fw; do
+            grep -oE "qcom/sdm845/[A-Za-z0-9_./-]+[.]mbn" enchilada.dts | sort -u | while read -r fw; do
               if test -e "firmware/usr/lib/firmware/$fw"; then echo "PRESENT $fw"; else echo "MISSING $fw"; fi
             done
           '
