@@ -1,0 +1,5 @@
+# Binary names|Upstream|Reason|Remove when
+tuxupdate|https://github.com/LiohMoeller/Tuxupdate|Shared Kirigami OTA client, release checksum verified separately|Debian packages the client with the required job tracking
+droid-juicer|https://salsa.debian.org/BengalOS-team/bengalos-recipes|Extracts OnePlus vendor firmware at the canonical case-sensitive DTB paths|Debian droid-juicer matches the kernel DTB paths
+bengalos-firmware-qcom|https://salsa.debian.org/BengalOS-team/bengalos-recipes|Provides OnePlus GPU firmware for early boot before extraction|Debian firmware package provides the same board-specific paths
+bengalos-kernel-sdm845 linux-image-*-sdm845+|https://salsa.debian.org/BengalOS-team/bengalos-recipes|Control test after Debian generic kernel with identical hardware firmware failed to display graphical boot on OP6|Debian kernel passes hardware boot display and connectivity tests
