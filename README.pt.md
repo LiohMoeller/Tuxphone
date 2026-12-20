@@ -58,7 +58,9 @@ Digite “OnePlus 6”. O modelo OnePlus 6T não é compatível. Desmarque apena
 
 ### 5. Baixando o sistema
 
-**Avançar** · O instalador baixa e verifica a imagem no computador. O Linux usa o cache do usuário ou a pasta temporária. Mantenha o cabo USB conectado.
+Clique em **Avançar**. O instalador baixa o sistema no seu computador, verifica a soma de verificação e extrai a imagem. Mantenha o cabo USB conectado. Dependendo da conexão, o download pode levar alguns minutos. Nesta etapa, nada é gravado no celular.
+
+No Linux, os arquivos são armazenados temporariamente em `~/.cache/tuxphone-installer` (ou `$XDG_CACHE_HOME/tuxphone-installer`, se configurado). Se não houver espaço suficiente ou a pasta não puder ser usada, o instalador usa a pasta temporária do sistema, geralmente `/tmp`. Ao fechar o instalador normalmente, os arquivos baixados e extraídos são excluídos.
 
 ![Baixando o sistema](docs/installer/pt/5.png)
 

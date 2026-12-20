@@ -58,7 +58,9 @@ Saisissez « OnePlus 6 ». Le modèle OnePlus 6T n’est pas pris en charge. Dé
 
 ### 5. Téléchargement du système
 
-**Suivant** · Le programme télécharge et vérifie l’image sur l’ordinateur. Sous Linux, il utilise le cache utilisateur ou le dossier temporaire. Laissez le câble USB branché.
+Cliquez sur **Suivant**. L’installateur télécharge le système sur votre ordinateur, vérifie sa somme de contrôle, puis extrait l’image. Laissez le câble USB branché. Le téléchargement peut prendre quelques minutes selon votre connexion. À cette étape, aucune donnée n’est écrite sur votre téléphone.
+
+Sous Linux, les fichiers sont stockés temporairement dans `~/.cache/tuxphone-installer` (ou `$XDG_CACHE_HOME/tuxphone-installer` si configuré). Si l’espace disponible est insuffisant ou si le dossier est inutilisable, l’installateur utilise le dossier temporaire du système, généralement `/tmp`. Les fichiers téléchargés et extraits sont supprimés lorsque vous quittez normalement l’installateur.
 
 ![Téléchargement du système](docs/installer/fr/5.png)
 

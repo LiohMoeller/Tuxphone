@@ -77,7 +77,9 @@ The installer selects the latest compatible preview by default. Your version num
 
 ### 5. Download and verify the system
 
-Click **Next**. The installer downloads the files to your computer and verifies them. Keep the USB cable connected. The download may take several minutes. **The installer does not write to your phone during this step.**
+Click **Next**. The installer downloads the system to your computer, verifies the checksum and extracts the image. Please keep the USB cable connected. Depending on your internet connection, the download may take several minutes. Nothing is written to your phone at this stage.
+
+On Linux, the installer temporarily stores the files in `~/.cache/tuxphone-installer` (or `$XDG_CACHE_HOME/tuxphone-installer` if configured). If there is not enough space there or the folder cannot be used, it uses the system's temporary directory, usually `/tmp`. When you quit the installer normally, the downloaded and extracted files are removed.
 
 ![Progress bar while the installer downloads the system](docs/installer/en/5.png)
 
@@ -89,7 +91,7 @@ If the bootloader is locked, enable OEM unlocking in Android developer options f
 
 Review the version, model and, if installing U-Boot, the target slot. Stop if any details are unclear or Fastboot reports an error. If the bootloader was already unlocked, you can review this summary without writing to the phone.
 
-Select **Data backed up and phone verified**, type `FLASH` and click **Review installation**. Installation starts only after the final confirmation. Keep the USB cable connected until the phone restarts.
+Select **Data backed up and phone verified**, type `FLASH` and click **Start installation**. Installation starts only after the final confirmation. Keep the USB cable connected until the phone restarts.
 
 <details>
 <summary>Fastboot hangs on Linux with TLP</summary>

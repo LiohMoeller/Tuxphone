@@ -77,7 +77,9 @@ Der Installer wählt die neueste passende Preview aus. Die Versionsnummer kann v
 
 ### 5. System herunterladen und prüfen
 
-Klicke auf **Weiter**. Der Installer lädt die Dateien auf deinen Computer und prüft sie. Lass das USB-Kabel angeschlossen. Der Download kann mehrere Minuten dauern. **In diesem Schritt schreibt der Installer noch nichts auf das Telefon.**
+Klicke auf **Weiter**. Der Installer lädt das System auf deinen Computer herunter, prüft die Prüfsumme und entpackt das Image. Lass bitte das USB-Kabel angeschlossen. Der Download kann je nach Internetverbindung mehrere Minuten dauern. In diesem Schritt wird noch nichts auf dein Telefon geschrieben.
+
+Unter Linux speichert der Installer die Dateien vorübergehend in `~/.cache/tuxphone-installer` (oder unter `$XDG_CACHE_HOME/tuxphone-installer`, falls dieses Verzeichnis konfiguriert ist). Wenn dort nicht genügend Platz ist oder der Ordner nicht genutzt werden kann, verwendet er das temporäre Verzeichnis des Systems, meist `/tmp`. Beim normalen Beenden des Installers werden die heruntergeladenen und entpackten Dateien wieder gelöscht.
 
 ![Fortschrittsbalken beim Herunterladen des Systems](docs/installer/de/5.png)
 
@@ -89,7 +91,7 @@ Falls der Bootloader gesperrt ist, aktiviere zuerst die OEM-Entsperrung in den A
 
 Prüfe in der Zusammenfassung die Version, das Modell und bei einer U-Boot-Installation den Zielslot. Bei unklaren Angaben oder Fastboot-Fehlern brich ab. Bis hierhin kannst du bei bereits entsperrtem Bootloader alles prüfen, ohne auf das Telefon zu schreiben.
 
-Bestätige «Daten gesichert und Gerät geprüft», gib `FLASH` ein und klicke auf «Installation prüfen». Erst mit der letzten Bestätigung startet die Installation. Lass das USB-Kabel bis zum Neustart angeschlossen.
+Bestätige «Daten gesichert und Gerät geprüft», gib `FLASH` ein und klicke auf «Installation starten». Erst mit der letzten Bestätigung startet die Installation. Lass das USB-Kabel bis zum Neustart angeschlossen.
 
 <details>
 <summary>Fastboot hängt unter Linux mit TLP</summary>
