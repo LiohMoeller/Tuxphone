@@ -1,0 +1,59 @@
+name: Make Debian-only build 261 visible in graphical flasher
+on:
+  push:
+    branches: [experiment/debian-only-sdm845]
+    paths: ['.github/workflows/flasher-debian-261.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    concurrency: oneplus6-flash-release
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ae6777ef29efaaa3934975b3b0789f9a8a744d84
+          persist-credentials: false
+      - name: Confirm exact validated build and artifact
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == LiohMoeller/Tuxphone && "$GITHUB_REF" == refs/heads/experiment/debian-only-sdm845 ]]
+          base="repos/$GITHUB_REPOSITORY/actions/runs"
+          gh api "$base/50541491489" | jq -e '.head_sha=="ae6777ef29efaaa3934975b3b0789f9a8a744d84" and .head_branch=="experiment/debian-only-sdm845" and .conclusion=="success"'
+          gh api "$base/50545601717/jobs?per_page=100" | jq -e '[.jobs[] | select(.conclusion=="success") | .name] | contains(["provenance","qemu-preview / vm","qemu-ota / vm","publish-sdm845"])'
+          gh api "$base/50541491489/artifacts?per_page=100" | jq -e '[.artifacts[] | select(.id==17331478985 and .name=="Tuxphone-Plasma-sdm845-OTA-flash" and .digest=="sha256:a890f6e59987c5f57f78c508ffd0370379d0806c7a7c493b97a40b1f72511768" and .expired==false)] | length==1'
+      - uses: actions/download-artifact@v7
+        with:
+          name: Tuxphone-Plasma-sdm845-OTA-flash
+          path: phone-test/
+          github-token: ${{ github.token }}
+          run-id: 50541491489
+      - name: Publish same image in installer-compatible preview format
+        run: |
+          set -euo pipefail
+          cd phone-test
+          sha256sum -c SHA256SUMS
+          image=Tuxphone-OnePlus6.img.xz
+          mv Tuxphone_20261219212857.img.xz "$image"
+          sha256sum "$image" > SHA256SUMS
+          split -b 1900M -d -a 2 "$image" "$image.part-"
+          printf '%s\n' "$image".part-* > parts.txt
+          tag=oneplus6-preview-261-1
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release tag already exists; refusing overwrite"
+            exit 1
+          fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target ae6777ef29efaaa3934975b3b0789f9a8a744d84 --draft --latest=false \
+            --title "Tuxphone · OnePlus 6 Debian-only test 261" \
+            --notes "Experimental OnePlus 6 (enchilada) only. Official Debian Sid kernel and packages; Tuxupdate alpha15. Identical to OTA build 261. QEMU preview and OTA checks passed; physical hardware still unverified. Flashing erases user data. Keep an external backup and a working recovery image. Other devices are not included."
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" ../tools/flash-oneplus6.sh "$image".part-* parts.txt SHA256SUMS upstream.txt
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false --latest=false
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" | jq -e '
+            .tag_name=="oneplus6-preview-261-1" and .draft==false and .prerelease==false and .published_at!=null and
+            ([.assets[]|select(.state=="uploaded" and .size>0)|.name]|contains(["parts.txt","SHA256SUMS","Tuxphone-OnePlus6.img.xz.part-00","Tuxphone-OnePlus6.img.xz.part-01"]))'
+          for file in parts.txt SHA256SUMS; do
+            curl -fsSL --retry 4 "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$file" | cmp "$file" -
+          done
