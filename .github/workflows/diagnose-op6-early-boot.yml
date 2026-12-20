@@ -1,0 +1,76 @@
+name: Diagnose early OnePlus 6 boot using exact signed images
+on:
+  push:
+    branches: [diagnostics/droid-juicer-package-diff]
+    paths: ['.github/workflows/diagnose-op6-early-boot.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: Tuxphone-Plasma-sdm845-OTA-assets
+          run-id: 50465589771
+          github-token: ${{ github.token }}
+          path: old
+      - uses: actions/download-artifact@v7
+        with:
+          name: Tuxphone-Plasma-sdm845-OTA-assets
+          run-id: 50541491489
+          github-token: ${{ github.token }}
+          path: new
+      - name: Inspect exact signed UKI sections, firmware paths and early drivers
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends device-tree-compiler binutils initramfs-tools-core zstd xz-utils file
+          for side in old new; do
+            (
+              cd "$side"
+              echo "=== $side signed image ==="
+              sha256sum -c SHA256SUMS
+              gpgv --keyring "$PWD/public.gpg" SHA256SUMS.gpg SHA256SUMS
+              xz -dc ./*.efi.xz > uki.efi
+              file uki.efi
+              objdump -h uki.efi
+              mkdir -p sections
+              for s in linux initrd dtb dtbauto cmdline uname osrel splash; do
+                if objdump -h uki.efi | awk '{print $2}' | grep -Fxq ".$s"; then
+                  objcopy --dump-section ".$s=sections/$s" uki.efi
+                  stat -c '%n: %s bytes' "sections/$s"
+                fi
+              done
+              for s in uname cmdline osrel; do
+                if [[ -s sections/$s ]]; then echo "=== $side $s ==="; tr '\000' '\n' <"sections/$s"; fi
+              done
+              for s in dtb dtbauto; do
+                if [[ -s sections/$s ]]; then
+                  dtc -I dtb -O dts -o "sections/$s.dts" "sections/$s"
+                  echo "=== $side $s firmware names, GPU, display, storage ==="
+                  grep -nEi 'firmware-name|panel@|samsung,sofe|gpu@|adreno|remoteproc@|wifi@|ufshc@|ufs@|compatible = "oneplus' "sections/$s.dts" || true
+                fi
+              done
+              if [[ -s sections/initrd ]]; then
+                echo "=== $side initrd ==="
+                file sections/initrd
+                lsinitramfs sections/initrd >initrd-list.txt
+                echo "=== $side relevant firmware, modules, units ==="
+                grep -Ei 'a630|wlanmdsp|oneplus|enchilada|drm/msm|panel-|ufs|qcom.*(clk|phy)|phy-qcom|remoteproc|systemd-loop|subpartitions|plymouth|droid-juicer' initrd-list.txt | head -180 || true
+              fi
+            )
+          done
+          echo "=== Relevant initrd delta ==="
+          for side in old new; do
+            grep -Ei 'a630|wlanmdsp|oneplus|enchilada|drm/msm|panel-|ufs|qcom.*(clk|phy)|phy-qcom|remoteproc|systemd-loop|subpartitions|plymouth|droid-juicer' "$side/initrd-list.txt" | sed -E 's@[0-9]+\.[0-9]+\.[0-9]+[^/]+/@KERNEL/@g' | sort -u > "$side/relevant.txt" || true
+          done
+          diff -u old/relevant.txt new/relevant.txt || test "$?" -eq 1
+          for dt in dtb dtbauto; do
+            if [[ -s old/sections/$dt.dts && -s new/sections/$dt.dts ]]; then
+              diff -u <(grep -Ei 'firmware-name|compatible = "oneplus|compatible = "samsung|compatible = "qcom,sdm845' "old/sections/$dt.dts") <(grep -Ei 'firmware-name|compatible = "oneplus|compatible = "samsung|compatible = "qcom,sdm845' "new/sections/$dt.dts") || test "$?" -eq 1
+            fi
+          done
