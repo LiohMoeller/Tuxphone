@@ -23,22 +23,9 @@ on:
     - cron: '27 3 * * 1'
     - cron: '47 2 * * *'
   push:
-    branches: [main, plasma-mobile]
+    branches: [experiment/debian-kernel-bengal-firmware]
     paths:
-      - 'mobile/**'
-      - 'qemu/**'
-      - 'ota/**'
-      - 'prepare.sh'
-      - 'build.sh'
-      - 'channel.sh'
-      - 'tools/**'
-      - 'tests/**'
-      - 'ci/**'
-      - 'devices.tsv'
       - '.github/workflows/preview.yml'
-      - '.github/workflows/qemu.yml'
-      - '.github/workflows/preflight.yml'
-      - '.github/workflows/upstream-hardware.yml'
 permissions:
   contents: read
   actions: read
@@ -80,7 +67,11 @@ jobs:
           pin="$current"
           build=true
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            MODE=$(python3 ci/plan.py classify "$BEFORE" "$GITHUB_SHA")
+            if [[ "$GITHUB_REF" == refs/heads/experiment/debian-kernel-bengal-firmware ]]; then
+              MODE=sdm845
+            else
+              MODE=$(python3 ci/plan.py classify "$BEFORE" "$GITHUB_SHA")
+            fi
             if [[ "$MODE" == docs ]]; then build=false; fi
           fi
           if [[ "$DAILY" == true ]]; then
@@ -122,7 +113,7 @@ jobs:
 
   qemu-ota:
     needs: upstream
-    if: ${{ needs.upstream.outputs.build == 'true' && (needs.upstream.outputs.mode == 'full' || needs.upstream.outputs.mode == 'qemu') }}
+    if: ${{ needs.upstream.outputs.build == 'true' && (needs.upstream.outputs.mode == 'full' || needs.upstream.outputs.mode == 'qemu' || (github.ref == 'refs/heads/experiment/debian-kernel-bengal-firmware' && needs.upstream.outputs.mode == 'sdm845')) }}
     uses: ./.github/workflows/qemu.yml
     with:
       ota: true
@@ -133,7 +124,7 @@ jobs:
 
   qemu-preview:
     needs: upstream
-    if: ${{ needs.upstream.outputs.build == 'true' && (needs.upstream.outputs.mode == 'full' || needs.upstream.outputs.mode == 'qemu') }}
+    if: ${{ needs.upstream.outputs.build == 'true' && (needs.upstream.outputs.mode == 'full' || needs.upstream.outputs.mode == 'qemu' || (github.ref == 'refs/heads/experiment/debian-kernel-bengal-firmware' && needs.upstream.outputs.mode == 'sdm845')) }}
     uses: ./.github/workflows/qemu.yml
     with:
       validated: true
@@ -493,3 +484,47 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 ci/timing.py "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+
+  experiment-flash-release:
+    needs: [upstream, phone, qemu-preview, qemu-ota]
+    if: >-
+      github.repository == 'LiohMoeller/Tuxphone' &&
+      github.ref == 'refs/heads/experiment/debian-kernel-bengal-firmware' &&
+      needs.upstream.outputs.mode == 'sdm845' &&
+      needs.phone.result == 'success' && needs.qemu-preview.result == 'success' &&
+      needs.qemu-ota.result == 'success'
+    runs-on: ubuntu-latest
+    concurrency: oneplus6-flash-release
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: Tuxphone-Plasma-sdm845-OTA-flash
+          path: phone-test/
+      - name: Publish validated flash image for the existing graphical installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd phone-test
+          sha256sum -c SHA256SUMS
+          image=Tuxphone-OnePlus6.img.xz
+          mv Tuxphone_[0-9]*.img.xz "$image"
+          sha256sum "$image" >SHA256SUMS
+          split -b 1900M -d -a 2 "$image" "$image.part-"
+          printf '%s\n' "$image".part-* >parts.txt
+          tag="oneplus6-preview-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --latest=false \
+            --title "Tuxphone · OnePlus 6 Debian kernel + BengalOS firmware test $GITHUB_RUN_NUMBER" \
+            --notes "Experimental OnePlus 6 only. Debian Sid generic kernel, BengalOS Qualcomm firmware and Droid-Juicer, Tuxupdate alpha15. QEMU preview and OTA validation completed; physical hardware has not been tested. Flashing erases user data. Back up first and keep a known working recovery image. Signed OTA artifacts are available from the CI run; regular OTA feed unchanged pending hardware validation."
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" ../tools/flash-oneplus6.sh "$image".part-* parts.txt SHA256SUMS upstream.txt
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false --latest=false
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" | jq -e '.draft==false and .prerelease==false and .published_at!=null and ([.assets[] | select(.state=="uploaded" and .size>0) | .name] | contains(["parts.txt","SHA256SUMS","Tuxphone-OnePlus6.img.xz.part-00"]))'
+          for file in parts.txt SHA256SUMS; do
+            curl -fsSL --retry 4 "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$file" | cmp "$file" -
+          done
