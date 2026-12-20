@@ -1,7 +1,7 @@
 name: Plasma Mobile · hardware tests
 on:
   pull_request:
-    paths: ['ci/sysupdated', 'ci/sid-index', 'ci/audit-packages.py', 'mobile/package-exceptions', 'prepare.sh']
+    paths: ['ci/sysupdated', 'ci/sid-index', 'ci/audit-packages.py', 'mobile/package-exceptions', 'prepare.sh', 'channel.sh', 'ci/test_uki_patterns.py']
   workflow_dispatch:
 permissions:
   contents: read
