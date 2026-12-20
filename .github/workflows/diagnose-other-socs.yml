@@ -1,0 +1,208 @@
+name: Compare SDM670 and SC7280 Debian hardware compatibility
+on:
+  push:
+    branches: [diagnostics/droid-juicer-package-diff]
+    paths: ['.github/workflows/diagnose-other-socs.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - name: Compare authenticated device trees, firmware and extraction configs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/juicer"
+          cd "$RUNNER_TEMP/juicer"
+          cat > phosh.sources <<'SOURCE'
+          Types: deb
+          URIs: http://deb.phosh.mobi/nightly/
+          Suites: forky-nightly
+          Components: main non-free-firmware
+          Signed-By:
+            -----BEGIN PGP PUBLIC KEY BLOCK-----
+           
+            mQINBGXoHOYBEAC/893ifemxPCa3l+46Vtpjiew4Eu+c3kXEj6sEOQZS8+ZvJ93O
+            So3cEe7tqPM8AjqPjO6GsBjqr86swk5bbZ70GIqo1H2p9JdBaiQWqTDXxXRDvel5
+            0SaxbUQvLm880pjS/gcsBezRv8vb9dxDsPMzap6GuJnF5QqagfOX8B1aQKCywJNo
+            QoFc3RL7c3j2hLRpI4kdfcjo2j3GtjKb+ojWja9dng/gsMlrHYEqS+aWg+eVFnLM
+            XkwJXS/4AQjooH9qC+swtVNYYzt7wQdCm1mNFfrXDHSLse0ugyESqZ8AN5d9bUlB
+            fAae7xv/lV3QfozSolFODvXlBjNaCDYb1r8Rag01eM83b1Wv/R23enFO18p/UW9k
+            +/wk+kOqUfEd+0NBkXdRQiCrvwxHs51IqMFH5aAhM9lHmaHYmdPjETdeYPeKlA22
+            CYLCkApEazGNPZGt6Kv7XeBwiI+6DScbHxr+j9S/j9+7BuMs6MItE4J9EtavkFtr
+            aw/ijGsifCKJWpkD28uZ3h83qi8diUwRde0zrX4SJAUi/T2UXPywep1z6bQ70Vaf
+            YrciSOndw5zWiTYMUDl6q7iZR6vloiZMoGf7psLx1y0Vg4Sq8DPldXAMpaNPh8+Z
+            UhqD94pBGg+iVaYII8MeWHaqtHc0ewQAKAq121rulOuZgaRbl/5LuQp8rQARAQAB
+            tD1QaG9zaCBEZWJpYW4gUGFja2FnZXMgKEFyY2hpdmUgU2lnbmluZyBLZXkpIDxk
+            ZWJzQHBob3NoLm1vYmk+iQJUBBMBCgA+AhsDBQsJCAcDBRUKCQgLBRYCAwEAAh4B
+            AheAFiEEeHJPmfZ/wlY1lpbHLf0ViOUfQ7IFAmXoV34FCQlmPBgACgkQLf0ViOUf
+            Q7JWNxAApMQeEKSto6LGZkdqoKXCZgaXg//2UeAnkhK9+Z1hZ2Do7RYhoOW994yi
+            FqtZ92WVMqzbK0EqfEnFX8yVzM1cXo3PgouCDCgTy060YmH0OV2XxThr8fJ4uZfW
+            vib9HE+W4o/dgoMSy3BlPtpB1y/gevgJGoHAtQbV6Ex4bRL89i8pOQJYPYRx5Xj0
+            4SADUWWjOnY9AZbykUlMuRFSOMBWITn8yqUCYPpw8bGbtFignfvK1iRcW5LIkrtY
+            XsOlQCK5+ttNAMUkCeI93LGYhSZUqbpt87tdkbCP5qfV7o7Vkv8iObKw8fxKh2o1
+            oijY8S6ZqEl/CZjDtKcdvsQrEvY3Z1KX0xUNn01PFrHGzRiTn7eieXF4O3PCM2zJ
+            1TGva0gliKUgdN4y8W6Ul1H74T3rhZWpNO10rotfnvyX6AP/bLlkdMdSpL85mcqt
+            PfSROQGcKOU6WmF1G2MvwzBY6sjP3IN95qqnaBKa1IJGBPFt5IsY8eoqdNuNkeRT
+            W3OFcBQas+1RQdDzOZ7svJIX9fNBubebtnB20mRYIwESkhQMO2VpjyrBPzUP+bum
+            kg/7Lx/Gr+OdH2SzNfeTr+28foyKExf2wdhbICErm+eRq1Bh4dFe6ljN/YBUVdEq
+            MHjCZ4GQaiw5Uq+5sQTUWYkFeb/j3NeRadmSTshinPgTISGNYBo=
+            =lIij
+            -----END PGP PUBLIC KEY BLOCK-----
+          SOURCE
+          cat > compare.sh <<'SCRIPT'
+          set -euo pipefail
+          sed -i 's/^Components: main$/Components: main contrib non-free-firmware/' /etc/apt/sources.list.d/debian.sources
+          cp /compare/phosh.sources /etc/apt/sources.list.d/phosh.sources
+          cat >/etc/apt/preferences.d/diagnostic <<'PREF'
+          Package: *
+          Pin: origin "deb.phosh.mobi"
+          Pin-Priority: 100
+          PREF
+          apt-get update -o Acquire::Retries=2
+          apt-get install -y --no-install-recommends device-tree-compiler python3 kmod
+          cd /compare
+          mkdir -p debian/kernel debian/firmware debian/juicer bengal/firmware bengal/juicer bengal/sdm670 bengal/sc7280 downloads
+          cd downloads
+          echo '=== Active package candidates ==='
+          apt-cache policy linux-image-arm64 droid-juicer firmware-qcom-soc firmware-atheros bengalos-firmware-qcom bengalos-kernel-sdm670 bengalos-kernel-sc7280
+          kpkg=$(apt-cache depends linux-image-arm64 | awk '/Depends: linux-image-[0-9]/{print $2;exit}')
+          test -n "$kpkg"
+          echo "Debian kernel: $kpkg"
+          for pkg in "$kpkg" $(apt-cache depends "$kpkg" | awk '/Depends: linux-(base|binary|modules)-[0-9]/{print $2}' | sort -u); do
+            apt-get download "$pkg"
+          done
+          for deb in linux-*.deb; do
+            dpkg-deb -f "$deb" Package Version
+            dpkg-deb -x "$deb" ../debian/kernel
+          done
+          for pkg in firmware-qcom-soc firmware-atheros; do
+            apt-get download "$pkg"
+          done
+          for deb in firmware-*.deb; do
+            dpkg-deb -f "$deb" Package Version
+            dpkg-deb -x "$deb" ../debian/firmware
+          done
+          apt-get download droid-juicer=0.4.3-1 droid-juicer=0.4.3+bengalos1+nb20261219.12420741 bengalos-firmware-qcom
+          dpkg-deb -x droid-juicer_0.4.3-1_*.deb ../debian/juicer
+          dpkg-deb -x droid-juicer_0.4.3+bengalos1+nb20261219.12420741_*.deb ../bengal/juicer
+          dpkg-deb -x bengalos-firmware-qcom*.deb ../bengal/firmware
+          for soc in sdm670 sc7280; do
+            kp=$(apt-cache depends "bengalos-kernel-$soc" | awk '/Depends: linux-image-/{print $2;exit}')
+            echo "BengalOS $soc kernel: $kp"
+            test -n "$kp"
+            mkdir "$soc"
+            (cd "$soc"; apt-get download "$kp"; dpkg-deb -f ./*.deb Package Version; dpkg-deb -x ./*.deb "../../bengal/$soc")
+          done
+          cd /compare
+          python3 /compare/inspect.py
+          SCRIPT
+          cat > inspect.py <<'PY'
+          from pathlib import Path
+          import re, subprocess, tomllib
+          base = Path("/compare")
+          devices = [
+              ("SDM670 Google Pixel 3a", "sdm670", "sargo", "google,sargo"),
+              ("SC7280 Fairphone 5", "sc7280", "fp5", "fairphone,fp5"),
+              ("SC7280 SHIFTphone 8", "sc7280", "otter", "shift,otter"),
+          ]
+          def fw_files(root):
+              fw = root / "usr/lib/firmware"
+              return {str(p.relative_to(fw)) for p in fw.rglob("*") if p.is_file() or p.is_symlink()}
+          debfw = fw_files(base/"debian/firmware")
+          bosfw = fw_files(base/"bengal/firmware")
+          def extraction(side, config):
+              p = base/side/"juicer/usr/share/droid-juicer/configs"/(config+".toml")
+              if not p.is_file():
+                  print(side, "DROID-JUICER CONFIG ABSENT", config)
+                  return set()
+              cfg = tomllib.loads(p.read_text())
+              print(side, "DROID-JUICER CONFIG", config)
+              print(p.read_text())
+              files = set()
+              for src in cfg.get("juicer", {}).get("firmware", []):
+                  dest = src.get("destination", "")
+                  for f in src["files"]:
+                      name = f.get("rename") or f["name"]
+                      if name.endswith(".mdt"):
+                          name = name[:-4] + ".mbn"
+                      files.add(str(Path(dest)/name))
+              return files
+          def dtb_info(root, board):
+              files = list(root.rglob(f"*{board}*.dtb"))
+              print("DTB candidates:", [str(p.relative_to(root)) for p in files])
+              # Packages can provide the same DTB through two paths. Deduplicate by real path.
+              if not files:
+                  return set(), set()
+              p = files[0]
+              ts = subprocess.check_output(["dtc", "-q", "-I", "dtb", "-O", "dts", str(p)], text=True)
+              fw = set()
+              for m in re.findall(r"firmware-name\s*=\s*(.*?);",ts, re.S):
+                  for part in re.findall(r'"([^"]+)"',m):
+                      fw.update(part.split(r"\0"))
+              print("Firmware names:", sorted(fw))
+              panels = set()
+              for m in re.finditer(r"panel(?:@[^\s{]+)?\s*\{",ts):
+                  chunk=ts[m.end():m.end()+2500]
+                  compat=re.search(r'compatible\s*=\s*(.*?);',chunk,re.S)
+                  if compat:
+                      panels.update(re.findall(r'"([^"]+)"',compat.group(1)))
+              print("Panel compatibles:", sorted(panels))
+              for line in ts.splitlines():
+                  if re.search(r"compatible = .*?(adreno|sofef|samsung|boe|novatek|dsi|sdhci|ufs|dwc3|wcn3990|wcn6750)",line,re.I):
+                      print(line.strip())
+              return fw, panels
+          def modules(root, panels):
+              mods = [p.name for p in root.rglob("*.ko*")]
+              for expr in ("panel-", "msm.ko", "ufshcd", "ufs-qcom", "sdhci-msm", "ath10k_snoc", "ath11k", "qcom_q6v5", "qrtr", "dwc3-qcom", "phy-qcom"):
+                  found=[x for x in mods if expr in x]
+                  print("MODULE",expr,found[:25])
+              # Report built-in support as well as separate module files, where kernel metadata exists.
+              for p in root.rglob("modules.builtin.modinfo"):
+                  raw=p.read_bytes().decode(errors="replace").split("\0")
+                  for item in raw:
+                      if ".alias=of:" in item and any(comp.replace(",","C") in item or comp in item for comp in panels):
+                          print("BUILTIN PANEL ALIAS",item)
+              for p in root.rglob("panel-*.ko*"):
+                  out=subprocess.run(["modinfo","-F","alias",str(p)],text=True,capture_output=True)
+                  for alias in out.stdout.splitlines():
+                      if any(comp in alias for comp in panels):
+                          print("PANEL DRIVER",p.name,alias)
+              for p in root.rglob("*"):
+                  if p.is_file() and (p.name.startswith("config-") or p.name == "config") and p.stat().st_size < 2000000:
+                      data=p.read_text(errors="ignore")
+                      if "CONFIG_ARM64" not in data:
+                          continue
+                      for line in data.splitlines():
+                          if re.search(r"^(# )?CONFIG_(ARM64_4K_PAGES|ARM64_16K_PAGES|ARM64_64K_PAGES|DRM_MSM|SCSI_UFS_QCOM|MMC_SDHCI_MSM|ATH10K_SNOC|ATH11K|QCOM_Q6V5_PAS|QRTR|USB_DWC3_QCOM)([= _]|$)",line):
+                              print("CONFIG",line)
+          for label, soc, board, config in devices:
+              print("\n======",label,"======")
+              print("=== Debian device tree and kernel ===")
+              df,dp=dtb_info(base/"debian/kernel",board)
+              modules(base/"debian/kernel",dp)
+              print("=== BengalOS device tree and kernel ===")
+              bf,bp=dtb_info(base/"bengal"/soc,board)
+              modules(base/"bengal"/soc,bp)
+              print("DEBIAN ONLY FIRMWARE NAMES",sorted(df-bf))
+              print("BENGAL ONLY FIRMWARE NAMES",sorted(bf-df))
+              de=extraction("debian",config)
+              be=extraction("bengal",config)
+              print("DEBIAN EXTRACTED PATHS ONLY", sorted(de-be))
+              print("BENGAL EXTRACTED PATHS ONLY", sorted(be-de))
+              print("=== Firmware availability and destination matching ===")
+              for name in sorted(df|bf):
+                  # Bluetooth drivers use qca/ relative firmware names.
+                  paths={name, "qca/"+name} if not name.startswith(("qca/","qcom/","ath")) else {name}
+                  def present(s): return any(p in s or p+".xz" in s or p+".zst" in s for p in paths)
+                  print(name, "DTB-Debian",name in df, "DTB-Bengal",name in bf,
+                        "Debian static",present(debfw), "Bengal supplement",present(bosfw),
+                        "Debian extraction",present(de), "Bengal extraction",present(be))
+              print("=== Board-related firmware files in both packages ===")
+              for side, inventory in (("Debian",debfw),("Bengal",bosfw)):
+                  print(side,sorted(x for x in inventory if board in x.lower() or re.search(r"sdm670|sc7280|qcm6490", x, re.I)))
+          PY
+          docker run --rm -v "$PWD:/compare" debian:sid bash /compare/compare.sh
