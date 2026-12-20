@@ -24,4 +24,22 @@ for part in 10-usr-verity-sig 11-usr-verity 12-usr 20-uki; do
     sed -e "s|^Path=https://.*|Path=$source_url|" \
         -e '/^\[Transfer\]/a Verify=yes' -e 's/^MatchPattern=%M-/MatchPattern=tp-/' >"work/base/$file"
   grep -Fqx "Path=$source_url" "work/base/$file"
+  # systemd-boot changes the UKI +tries filename after a boot.
+  # The inherited recipe matches +@l but not _arm64+@l-@d after
+  # a successful boot attempt. That makes a fully installed update
+  # look incomplete to upstream updatectl check.
+  if [[ $part == 20-uki ]]; then
+    python3 - "work/base/$file" <<'PATTERN'
+from pathlib import Path
+import sys
+p = Path(sys.argv[1])
+data = p.read_text()
+before = "%M_@v_%a+@l.efi \\\n             %M_@v_%a.efi"
+after = "%M_@v_%a+@l.efi \\\n             %M_@v_%a+@l-@d.efi \\\n             %M_@v_%a.efi"
+if data.count(before) != 1:
+    raise SystemExit("Unexpected upstream UKI boot-assessment patterns")
+p.write_text(data.replace(before, after))
+PATTERN
+    grep -Fq '%M_@v_%a+@l-@d.efi' "work/base/$file"
+  fi
 done
