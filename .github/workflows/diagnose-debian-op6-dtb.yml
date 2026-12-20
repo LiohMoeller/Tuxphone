@@ -1,0 +1,39 @@
+name: Check Debian SDM845 DTB firmware requirements
+on:
+  push:
+    branches: [diagnostics/droid-juicer-package-diff]
+    paths: ['.github/workflows/diagnose-debian-op6-dtb.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - name: Inspect exact Debian packages from build 261
+        run: |
+          set -euo pipefail
+          docker run --rm debian:sid bash -euc '
+            sed -i "s/^Components: main$/Components: main contrib non-free-firmware/" /etc/apt/sources.list.d/debian.sources
+            apt-get update -qq
+            apt-get install -y --no-install-recommends device-tree-compiler
+            mkdir /diagnostic; cd /diagnostic
+            apt-get download linux-base-7.3.9+deb14-arm64=7.3.9-1 droid-juicer=0.4.3-1 firmware-qcom-soc=20261124-1 firmware-atheros=20261124-1
+            mkdir kernel juicer firmware
+            dpkg-deb -x linux-base*.deb kernel
+            dpkg-deb -x droid-juicer*.deb juicer
+            for pkg in firmware-*.deb; do dpkg-deb -x "$pkg" firmware; done
+            dtb=$(find kernel -name sdm845-oneplus-enchilada.dtb -print -quit)
+            test -s "$dtb"
+            dtc -q -I dtb -O dts -o enchilada.dts "$dtb"
+            echo "=== Actual Debian OnePlus 6 device tree ==="
+            grep -nEi "firmware-name|panel@|samsung,sofe|gpu@|adreno|remoteproc@|wifi@|ufshc@|compatible = \"oneplus" enchilada.dts
+            echo "=== Droid Juicer OnePlus 6 config ==="
+            cat juicer/usr/share/droid-juicer/configs/oneplus,enchilada.toml
+            echo "=== Debian firmware package file inventory ==="
+            find firmware -iname "*a630*" -o -iname "*wlanmdsp*" -o -iname "*oneplus*" -o -iname "*enchilada*"
+            echo "=== Expected firmware exists in package? ==="
+            grep -oE "qcom/sdm845/[^\\" ]+\.mbn" enchilada.dts | sort -u | while read -r fw; do
+              if test -e "firmware/usr/lib/firmware/$fw"; then echo "PRESENT $fw"; else echo "MISSING $fw"; fi
+            done
+          '
