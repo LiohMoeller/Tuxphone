@@ -364,6 +364,40 @@ curl -fsSL --retry 3 https://dl.flathub.org/repo/flathub.flatpakrepo -o "$share/
 echo "3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a  $share/flathub.flatpakrepo" | sha256sum -c -
 install -m644 "$mobile/flathub.py" "$lib/tuxphone/"
 install -m644 "$mobile/tuxphone-flathub.service" "$units/"
+# Use KDE's supported module configuration rather than patching Plasma itself.
+install -Dm755 "$mobile/donation.py" "$lib/tuxphone/donation.py"
+cat >mkosi.postinst.d/098-tuxphone-donation.chroot <<'DONATION_CONFIG'
+#!/bin/sh
+set -eu
+mkdir -p /etc/xdg
+kwriteconfig6 --file /etc/xdg/kded5rc --group Module-donationmessage --key autoload false
+test "$(kreadconfig6 --file /etc/xdg/kded5rc --group Module-donationmessage --key autoload)" = false
+DONATION_CONFIG
+chmod 755 mkosi.postinst.d/098-tuxphone-donation.chroot
+cat >"$units/tuxphone-donation.service" <<'DONATION_SERVICE'
+[Unit]
+Description=Tuxphone annual donation notification
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I /usr/lib/tuxphone/donation.py
+DONATION_SERVICE
+cat >"$units/tuxphone-donation.timer" <<'DONATION_TIMER'
+[Unit]
+Description=Check whether a Tuxphone donation reminder is due
+PartOf=graphical-session.target
+
+[Timer]
+OnActiveSec=2min
+OnCalendar=daily
+AccuracySec=1min
+
+[Install]
+WantedBy=graphical-session.target
+DONATION_TIMER
+ln -sfn ../tuxphone-donation.timer "$units/graphical-session.target.wants/tuxphone-donation.timer"
 install -m644 "$mobile"/{test_regional.py,regional.py,keyboards.json,messages.json,account.py,palette.py,welcome.py,Welcome.qml,languages.json,greeter-powerdevilrc,patch_lockscreen.py,solar-system.jpg,greeter_components.py,CREDITS} "$lib/tuxphone/"
 install -m755 "$mobile/greeter" "$mobile/run-welcome" "$mobile/wizard" "$mobile/session" "$lib/tuxphone/"
 # KDE 6.8 ships an empty Japanese initial-start catalogue. Keep our
