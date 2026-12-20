@@ -157,6 +157,10 @@ sed -i '/^        podman-toolbox$/d' "$immutable"
 # Keep the timestamp and both verity partitions with a short label prefix.
 grep -Fq 'systemd.image_filter=usr=%i-%v:usr-verity=%i-%v-v:usr-verity-sig=%i-%v-vs:' "$immutable"
 sed -i '/systemd\.image_filter=/s/=%i-%v/=tp-%v/g' "$immutable"
+# Enforce one signed image policy: Qualcomm's inherited unprotected
+# override must not supersede the immutable profile's usr=signed policy.
+qcom_conf=mkosi.profiles/device-qcom/mkosi.conf
+python3 "$project/ci/normalize_kernel_policy.py" "$qcom_conf" "$immutable"
 for dir in mkosi.repart mkosi.extra/usr/lib/repart.d; do
   sed -i 's/^Label=%M-%A/Label=tp-%A/' \
     "mkosi.profiles/image-immutable/$dir/"{10-usr-verity-sig,11-usr-verity,12-usr}.conf

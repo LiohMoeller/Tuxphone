@@ -1,5 +1,5 @@
-# Tuxupdate alpha16: active manual connectivity check and bounded download retries.
-version=0.1.0~alpha16
+# Tuxupdate alpha17: fresh upstream check, logged failures, equal-version regression guards.
+version=0.1.0~alpha17
 repository=https://github.com/LiohMoeller/Tuxupdate
-commit=16c55c9bddd5c9545c3e2bbaeb692295e3d3fd68
-release_tag=v0.1.0-alpha16
+commit=898c477704f08f78b5d45d97c4fbc28d565292e0
+release_tag=v0.1.0-alpha17
