@@ -135,7 +135,7 @@ jobs:
                       files.add(str(Path(dest)/name))
               return files
           def dtb_info(root, board):
-              files = list(root.rglob(f"*{board}*.dtb"))
+              files = list(root.rglob(f"*-{board}.dtb"))
               print("DTB candidates:", [str(p.relative_to(root)) for p in files])
               # Packages can provide the same DTB through two paths. Deduplicate by real path.
               if not files:
@@ -163,6 +163,7 @@ jobs:
               for expr in ("panel-", "msm.ko", "ufshcd", "ufs-qcom", "sdhci-msm", "ath10k_snoc", "ath11k", "qcom_q6v5", "qrtr", "dwc3-qcom", "phy-qcom"):
                   found=[x for x in mods if expr in x]
                   print("MODULE",expr,found[:25])
+              print("PANEL MODULE FILES", [x for x in mods if re.search(r"s6e3fa7|rm692e5|otter|shift",x)])
               # Report built-in support as well as separate module files, where kernel metadata exists.
               for p in root.rglob("modules.builtin.modinfo"):
                   raw=p.read_bytes().decode(errors="replace").split("\0")
@@ -200,7 +201,7 @@ jobs:
               for name in sorted(df|bf):
                   # Bluetooth drivers use qca/ relative firmware names.
                   paths={name, "qca/"+name} if not name.startswith(("qca/","qcom/","ath")) else {name}
-                  def present(s): return any(p in s or p+".xz" in s or p+".zst" in s for p in paths)
+                  def present(s): return any(p in s or p+".xz" in s or p+".zst" in s for path in paths for p in (path, "updates/"+path))
                   print(name, "DTB-Debian",name in df, "DTB-Bengal",name in bf,
                         "Debian static",present(debfw), "Bengal supplement",present(bosfw),
                         "Debian extraction",present(de), "Bengal extraction",present(be))
