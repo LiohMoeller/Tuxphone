@@ -7,9 +7,9 @@ if [[ -n ${TUXPHONE_RELEASE_KEYS:-} ]]; then
   export TUXPHONE_KEYRING=$(realpath "${TUXPHONE_KEYRING:?}")
 fi
 soc=${1:?Specify a profile from devices.tsv}
-case "$soc" in sdm670|sdm845|sc7280) ;; *) exit 2;; esac
+case "$soc" in sdm845|sdm670|sc7280) ;; *) echo "Unsupported phone profile: $soc" >&2; exit 2;; esac
 test "$(uname -m)" = aarch64
-./prepare.sh
+./prepare.sh "$soc"
 ./tools/build-update-app.sh
 if [[ -n ${TUXPHONE_RELEASE_KEYS:-} ]]; then
   ./channel.sh

@@ -1,0 +1,54 @@
+#!/bin/sh
+# Build-time check of the actual installed kernel, DTBs and firmware.
+set -eu
+soc=$(cat /usr/lib/tuxphone/target-soc)
+installed() {
+    dpkg-query -W -f='${db:Status-Status}\n' "$1" | grep -Fx installed
+}
+fail() { echo "Hardware audit ($soc): $*" >&2; exit 1; }
+[ "$soc" != qemu ] || { installed linux-image-arm64; exit 0; }
+installed bengalos-firmware-qcom
+version=$(dpkg-query -W -f='${Version}' droid-juicer)
+case "$soc:$version" in
+    sdm845:*bengalos*) ;;
+    sdm670:*bengalos*|sc7280:*bengalos*|sdm845:*) fail "Wrong Droid-Juicer origin: $version" ;;
+    sdm670:*|sc7280:*) ;;
+    *) fail "Unknown target or package version" ;;
+esac
+check_board() {
+    board=$1; firmware=$2; config=$3; panel=$4; module=$5
+    dest=${firmware%/*}
+    found=false
+    for prefix in /usr/lib/firmware/updates /usr/lib/firmware; do
+        for suffix in '' .xz .zst; do
+            if test -s "$prefix/$firmware$suffix"; then found=true; fi
+        done
+    done
+    "$found" || fail "Missing early GPU firmware $firmware"
+    grep -Fq "destination = \"$dest\"" "/usr/share/droid-juicer/configs/$config.toml" ||
+        fail "Droid-Juicer destination mismatch: $config"
+    dtb=$(find /usr/lib -name "$board.dtb" -print -quit 2>/dev/null || true)
+    test -n "$dtb" && grep -aFq "$firmware" "$dtb" ||
+        fail "DTB absent or missing expected firmware-name: $board"
+    if test -n "$panel"; then
+        grep -aFq "$panel" "$dtb" || fail "Missing panel compatible $panel"
+        driver=$(find /usr/lib/modules -name "$module.ko*" -print -quit)
+        test -n "$driver" || fail "Missing expected display driver $module"
+    fi
+    echo "Hardware audit: $board firmware, extraction path and DTB verified (panel: ${panel:-not asserted})"
+}
+case "$soc" in
+    sdm845)
+        installed linux-image-arm64
+        check_board sdm845-oneplus-enchilada qcom/sdm845/OnePlus/enchilada/a630_zap.mbn oneplus,enchilada '' ''
+        ;;
+    sdm670)
+        installed bengalos-kernel-sdm670
+        check_board sdm670-google-sargo qcom/sdm670/sargo/a615_zap.mbn google,sargo samsung,s6e3fa7-ams559nk06 panel-samsung-s6e3fa7
+        ;;
+    sc7280)
+        installed bengalos-kernel-sc7280
+        check_board qcm6490-fairphone-fp5 qcom/qcm6490/fairphone5/a660_zap.mbn fairphone,fp5 fairphone,fp5-rm692e5-boe panel-raydium-rm692e5
+        check_board qcm6490-shift-otter qcom/qcm6490/SHIFT/otter/a660_zap.mbn shift,otter shift,sh8804b panel-shift-sh8804b
+        ;;
+esac

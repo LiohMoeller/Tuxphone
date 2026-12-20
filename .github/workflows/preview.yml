@@ -23,22 +23,13 @@ on:
     - cron: '27 3 * * 1'
     - cron: '47 2 * * *'
   push:
-    branches: [main, plasma-mobile]
+    branches: [experiment/debian-qualcomm-platform-policy]
     paths:
-      - 'mobile/**'
-      - 'qemu/**'
-      - 'ota/**'
+      - '.github/workflows/preview.yml'
       - 'prepare.sh'
       - 'build.sh'
-      - 'channel.sh'
-      - 'tools/**'
-      - 'tests/**'
+      - 'mobile/**'
       - 'ci/**'
-      - 'devices.tsv'
-      - '.github/workflows/preview.yml'
-      - '.github/workflows/qemu.yml'
-      - '.github/workflows/preflight.yml'
-      - '.github/workflows/upstream-hardware.yml'
 permissions:
   contents: read
   actions: read
@@ -80,7 +71,11 @@ jobs:
           pin="$current"
           build=true
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            MODE=$(python3 ci/plan.py classify "$BEFORE" "$GITHUB_SHA")
+            if [[ "$GITHUB_REF" == refs/heads/experiment/debian-qualcomm-platform-policy ]]; then
+              MODE=full
+            else
+              MODE=$(python3 ci/plan.py classify "$BEFORE" "$GITHUB_SHA")
+            fi
             if [[ "$MODE" == docs ]]; then build=false; fi
           fi
           if [[ "$DAILY" == true ]]; then
@@ -122,7 +117,7 @@ jobs:
 
   qemu-ota:
     needs: upstream
-    if: ${{ needs.upstream.outputs.build == 'true' && (needs.upstream.outputs.mode == 'full' || needs.upstream.outputs.mode == 'qemu') }}
+    if: ${{ needs.upstream.outputs.build == 'true' && (needs.upstream.outputs.mode == 'full' || needs.upstream.outputs.mode == 'qemu' || (github.ref == 'refs/heads/experiment/debian-qualcomm-platform-policy' && needs.upstream.outputs.mode == 'sdm845')) }}
     uses: ./.github/workflows/qemu.yml
     with:
       ota: true
@@ -133,7 +128,7 @@ jobs:
 
   qemu-preview:
     needs: upstream
-    if: ${{ needs.upstream.outputs.build == 'true' && (needs.upstream.outputs.mode == 'full' || needs.upstream.outputs.mode == 'qemu') }}
+    if: ${{ needs.upstream.outputs.build == 'true' && (needs.upstream.outputs.mode == 'full' || needs.upstream.outputs.mode == 'qemu' || (github.ref == 'refs/heads/experiment/debian-qualcomm-platform-policy' && needs.upstream.outputs.mode == 'sdm845')) }}
     uses: ./.github/workflows/qemu.yml
     with:
       validated: true
@@ -493,3 +488,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 ci/timing.py "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+
