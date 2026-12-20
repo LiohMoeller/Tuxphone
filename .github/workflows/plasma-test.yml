@@ -1,7 +1,7 @@
 name: Plasma Mobile · hardware tests
 on:
   pull_request:
-    paths: ['ci/sysupdated', 'ci/sid-index', 'ci/audit-packages.py', 'mobile/package-exceptions', 'prepare.sh', 'channel.sh', 'ci/test_uki_patterns.py']
+    paths: ['ci/sysupdated', 'ci/sid-index', 'ci/audit-packages.py', 'ci/reuse-qemu.sh', 'ci/test_uki_patterns.py', 'mobile/package-exceptions', 'mobile/update-app.lock', 'prepare.sh', 'channel.sh', 'qemu/**', '.github/workflows/plasma-test.yml', '.github/workflows/qemu.yml', '.github/workflows/preflight.yml']
   workflow_dispatch:
 permissions:
   contents: read
