@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Optional annual Tuxphone donation notification, using the desktop D-Bus API."""
+"""Optional monthly Tuxphone donation notification, using the desktop D-Bus API."""
 import datetime as dt
 import json
 import os
@@ -7,7 +7,8 @@ from pathlib import Path
 import subprocess
 import sys
 
-URL = "https://tuxphone.spacefun.ch/#support"
+URL = "https://tuxphone.spacefun.ch/{}/#support"
+INTERVAL_DAYS = 30
 MESSAGES = {
   "de": [
     "Tuxphone unterstützen",
@@ -59,13 +60,16 @@ MESSAGES = {
   ]
 }
 
-def messages(env):
+def language(env):
     for key in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
         for item in env.get(key, "").split(":"):
             lang = item.split(".")[0].replace("-", "_").split("_")[0].lower()
             if lang in MESSAGES:
-                return MESSAGES[lang]
-    return MESSAGES["en"]
+                return lang
+    return "en"
+
+def messages(env):
+    return MESSAGES[language(env)]
 
 def parse_date(value):
     try:
@@ -73,10 +77,11 @@ def parse_date(value):
     except (ValueError, TypeError):
         return None
 
-def eligible(today, first_seen, last_year):
-    return (today.year >= 2024 and today.month == 12
+def eligible(today, first_seen, last_shown):
+    return (today.year >= 2024
             and 14 <= (today - first_seen).days
-            and last_year != today.year)
+            and (last_shown is None or
+                 INTERVAL_DAYS <= (today - last_shown).days))
 
 def load_state(path):
     try:
@@ -113,7 +118,14 @@ def main():
             first = today
         state["first_seen"] = first.isoformat()
         save_state(path, state)
-    if not eligible(today, first, state.get("last_year")):
+    last = parse_date(state.get("last_shown"))
+    # Migrate any annual reminder state conservatively and handle clock changes.
+    if (last is None and state.get("last_year") == today.year) or (last and last > today):
+        last = today
+        state["last_shown"] = today.isoformat()
+        state.pop("last_year", None)
+        save_state(path, state)
+    if not eligible(today, first, last):
         return
     # If the user explicitly re-enables the KDE module, avoid duplicate prompts.
     config = subprocess.run(["kreadconfig6", "--file", "kded5rc", "--group",
@@ -136,7 +148,7 @@ def main():
             return
         if key in ("donate", "default"):
             subprocess.run(["systemd-run", "--user", "--collect", "--quiet",
-                            "/usr/bin/xdg-open", URL], check=False)
+                            "/usr/bin/xdg-open", URL.format(language(os.environ))], check=False)
         try:
             api.CloseNotification(dbus.UInt32(id_))
         finally:
@@ -155,7 +167,8 @@ def main():
     notification_id = api.Notify("Tuxphone", dbus.UInt32(0), "help-donate",
         title, body, ["default", donate, "donate", donate, "dismiss", dismiss],
         dbus.Dictionary({"urgency": dbus.Byte(1)}, signature="sv"), dbus.Int32(0))
-    state["last_year"] = today.year
+    state["last_shown"] = today.isoformat()
+    state.pop("last_year", None)
     save_state(path, state)
     # Keep action handling alive without holding the graphical session indefinitely.
     def expire():

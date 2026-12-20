@@ -376,7 +376,7 @@ DONATION_CONFIG
 chmod 755 mkosi.postinst.d/098-tuxphone-donation.chroot
 cat >"$units/tuxphone-donation.service" <<'DONATION_SERVICE'
 [Unit]
-Description=Tuxphone annual donation notification
+Description=Tuxphone monthly donation notification
 PartOf=graphical-session.target
 After=graphical-session.target
 
