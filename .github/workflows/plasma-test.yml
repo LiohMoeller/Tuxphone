@@ -6,6 +6,11 @@ on:
 permissions:
   contents: read
   actions: read
+
+# Keep only the newest validation for each PR/ref; never cancel main release jobs.
+concurrency:
+  group: tuxphone-plasma-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   ota:
     if: github.event_name == 'pull_request'
