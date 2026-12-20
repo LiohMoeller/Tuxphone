@@ -34,11 +34,14 @@ from pathlib import Path
 import sys
 p = Path(sys.argv[1])
 data = p.read_text()
-before = "%M_@v_%a+@l.efi \\\n             %M_@v_%a.efi"
-after = "%M_@v_%a+@l.efi \\\n             %M_@v_%a+@l-@d.efi \\\n             %M_@v_%a.efi"
-if data.count(before) != 1:
+lines = data.splitlines(keepends=True)
+matches = [i for i, line in enumerate(lines) if line.strip().startswith("%M_@v_%a.efi")]
+if len(matches) != 1:
     raise SystemExit("Unexpected upstream UKI boot-assessment patterns")
-p.write_text(data.replace(before, after))
+i = matches[0]
+assert lines[i - 1].strip().startswith("%M_@v_%a+@l.efi"), "Unexpected UKI pattern order"
+lines.insert(i, "             %M_@v_%a+@l-@d.efi " + chr(92) + "\n")
+p.write_text("".join(lines))
 PATTERN
     grep -Fq '%M_@v_%a+@l-@d.efi' "work/base/$file"
   fi
