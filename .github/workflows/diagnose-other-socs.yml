@@ -86,9 +86,12 @@ jobs:
             dpkg-deb -f "$deb" Package Version
             dpkg-deb -x "$deb" ../debian/firmware
           done
-          apt-get download droid-juicer=0.4.3-1 droid-juicer=0.4.3+bengalos1+nb20261219.12420741 bengalos-firmware-qcom
+          bosver=$(apt-cache madison droid-juicer | awk -F'|' '$2 ~ /bengalos/ {gsub(/ /,"",$2); print $2; exit}')
+          test -n "$bosver"
+          echo "BengalOS Droid-Juicer: $bosver"
+          apt-get download droid-juicer=0.4.3-1 "droid-juicer=$bosver" bengalos-firmware-qcom
           dpkg-deb -x droid-juicer_0.4.3-1_*.deb ../debian/juicer
-          dpkg-deb -x droid-juicer_0.4.3+bengalos1+nb20261219.12420741_*.deb ../bengal/juicer
+          dpkg-deb -x droid-juicer_*bengalos*.deb ../bengal/juicer
           dpkg-deb -x bengalos-firmware-qcom*.deb ../bengal/firmware
           for soc in sdm670 sc7280; do
             kp=$(apt-cache depends "bengalos-kernel-$soc" | awk '/Depends: linux-image-/{print $2;exit}')
