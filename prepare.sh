@@ -92,7 +92,7 @@ for dir in "$root/sensors/registry" "$root/dsp/sdsp"; do
 done
 CHECK
 chmod 755 "$device/mkosi.postinst.d/096-tuxphone-sensors.chroot"
-# Fail closed if the two phone-specific exceptions or canonical GPU blob are missing.
+# Fail closed if the phone-specific exceptions or canonical GPU blob are missing.
 cat >"$device/mkosi.postinst.d/097-tuxphone-firmware.chroot" <<'CHECK'
 #!/bin/sh
 set -eu
@@ -101,7 +101,8 @@ case "$version" in *bengalos*) ;; *) echo "Wrong droid-juicer version: $version"
 dpkg-query -W -f='${db:Status-Status}\n' bengalos-firmware-qcom | grep -Fx installed
 test -s /usr/lib/firmware/qcom/sdm845/OnePlus/enchilada/a630_zap.mbn
 grep -Fq 'destination = "qcom/sdm845/OnePlus/enchilada"' /usr/share/droid-juicer/configs/oneplus,enchilada.toml
-echo "SDM845: official Debian kernel, BengalOS extraction config and early GPU firmware verified"
+dpkg-query -W -f='${db:Status-Status}\n' bengalos-kernel-sdm845 | grep -Fx installed
+echo "SDM845: BengalOS kernel, extraction config and early GPU firmware verified"
 CHECK
 chmod 755 "$device/mkosi.postinst.d/097-tuxphone-firmware.chroot"
 # Matrix from postmarketOS device-oneplus-enchilada (MR 4050).
@@ -152,7 +153,7 @@ echo "45fb299eed093c5eeb232e723221bc72fd5db989ac01a49274279b6d74332d0c  $mobile/
 for tree in mkosi.extra mkosi.initrd.conf/mkosi.extra; do
   python3 "$mobile/spinner.py" "$tree/usr/share/plymouth/themes/spinner"
 done
-# This experiment uses the Debian kernel and userspace with two Qualcomm exceptions.
+# Control experiment: same Debian userspace and firmware as build 263; use the BengalOS SDM845 kernel.
 # Retain the existing disk/boot recipe; replace the audited metapackage dependencies.
 python3 - <<'PYTHON'
 from pathlib import Path
@@ -220,7 +221,6 @@ replace(p, "        bengalos-firmware-qcom\n        bengalos-hw-support-qcom\n",
         systemd-container
 """)
 replace(p, "        bengalos-firmware-qcom\n        bengalos-hw-support-qcom-initramfs\n", "        bengalos-firmware-qcom\n        systemd-container\n")
-replace("mkosi.profiles/device-sdm845/mkosi.conf", "        bengalos-kernel-sdm845\n", "        linux-image-arm64\n")
 PYTHON
 # Keep the existing nested-GPT discovery rule while systemd issue 42667 remains
 # unverified on real hardware. No firmware symlinks.
@@ -246,7 +246,7 @@ rmdir -p mkosi.pkgmngr/etc/apt/sources.list.d
 prefs=mkosi.sandbox/etc/apt/preferences.d
 mkdir -p "$prefs"
 cat >"$prefs/tuxphone" <<'PREFS'
-Package: droid-juicer bengalos-firmware-qcom
+Package: droid-juicer bengalos-firmware-qcom bengalos-kernel-sdm845 linux-image-*-sdm845+
 Pin: origin "deb.phosh.mobi"
 Pin-Priority: 991
 
@@ -288,8 +288,12 @@ systemd-analyze verify /usr/lib/systemd/user/tuxupdate-check.service /usr/lib/sy
 cd /usr/lib/tuxphone
 test "$(dpkg-query -W -f='${Version}' systemd)" = "$(cat sid-version)"
 python3 audit-packages.py sid-index package-exceptions > packages.tsv
-# The official ARM64 kernel is required in both the phone and generic QEMU image.
-dpkg-query -W -f='${db:Status-Status}\n' linux-image-arm64 | grep -Fx installed
+# The phone hook requires BengalOS; the QEMU image still requires the official ARM64 kernel.
+if dpkg-query -W -f='${db:Status-Status}\n' bengalos-kernel-sdm845 2>/dev/null | grep -Fxq installed; then
+    echo "SDM845 kernel exception present"
+else
+    dpkg-query -W -f='${db:Status-Status}\n' linux-image-arm64 | grep -Fx installed
+fi
 awk '$NF == "exception" || $4 == "systemd"' packages.tsv
 rm sid-index audit-packages.py
 UPDATE
