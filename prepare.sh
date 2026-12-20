@@ -4,6 +4,14 @@ trap 'rc=$?; echo "prepare.sh: failed at line ${LINENO}: ${BASH_COMMAND} (exit $
 set -x
 cd "$(dirname "$0")"
 project=$PWD
+# Build 267's hardware-validated SDM845 policy is also used for QEMU.
+# Other phone targets retain their existing recipe and package exceptions.
+target=${1:-qemu}
+case "$target" in
+  sdm845|qemu) control=true ;;
+  sdm670|sc7280) control=false ;;
+  *) echo "Unknown preparation target: $target" >&2; exit 2 ;;
+esac
 pin=151051e208a9a488e008310164f1912cab713869
 mkdir -p work
 recipes=${RECIPES:-https://github.com/LiohMoeller/bengalos-recipes.git}
@@ -92,6 +100,21 @@ for dir in "$root/sensors/registry" "$root/dsp/sdsp"; do
 done
 CHECK
 chmod 755 "$device/mkosi.postinst.d/096-tuxphone-sensors.chroot"
+if [[ "$control" == true ]]; then
+# Fail closed if the phone-specific exceptions or canonical GPU blob are missing.
+cat >"$device/mkosi.postinst.d/097-tuxphone-firmware.chroot" <<'CHECK'
+#!/bin/sh
+set -eu
+version=$(dpkg-query -W -f='${Version}' droid-juicer)
+case "$version" in *bengalos*) ;; *) echo "Wrong droid-juicer version: $version" >&2; exit 1;; esac
+dpkg-query -W -f='${db:Status-Status}\n' bengalos-firmware-qcom | grep -Fx installed
+test -s /usr/lib/firmware/qcom/sdm845/OnePlus/enchilada/a630_zap.mbn
+grep -Fq 'destination = "qcom/sdm845/OnePlus/enchilada"' /usr/share/droid-juicer/configs/oneplus,enchilada.toml
+dpkg-query -W -f='${db:Status-Status}\n' bengalos-kernel-sdm845 | grep -Fx installed
+echo "SDM845: BengalOS kernel, extraction config and early GPU firmware verified"
+CHECK
+chmod 755 "$device/mkosi.postinst.d/097-tuxphone-firmware.chroot"
+fi
 # Matrix from postmarketOS device-oneplus-enchilada (MR 4050).
 cat >"$device/mkosi.extra/usr/lib/udev/rules.d/81-libssc-oneplus-enchilada.rules" <<'RULE'
 SUBSYSTEM=="misc", KERNEL=="fastrpc-*", ENV{ACCEL_MOUNT_MATRIX}+="-1, 0, 0; 0, -1, 0; 0, 0, -1"
@@ -132,7 +155,7 @@ mv mkosi.images ../../unused-images
 grep -qx '        waydroid' mkosi.conf
 grep -qx 'ImageId=Tuxphone' mkosi.conf
 test -s ../splash/tuxphone.bmp
-# Sid for the target. Keep the known mkosi toolchain and the hardware archive.
+# Sid for the target. Keep the known mkosi toolchain.
 sed -i 's/^Release=forky$/Release=sid/' mkosi.conf
 sed -i 's/^VERSION_CODENAME=roaming/VERSION_CODENAME=sid/' mkosi.postinst.d/004-os-release.sh.chroot
 mobile=$project/mobile
@@ -140,17 +163,112 @@ echo "45fb299eed093c5eeb232e723221bc72fd5db989ac01a49274279b6d74332d0c  $mobile/
 for tree in mkosi.extra mkosi.initrd.conf/mkosi.extra; do
   python3 "$mobile/spinner.py" "$tree/usr/share/plymouth/themes/spinner"
 done
-# Reuse BengalOS' authenticated hardware archive, without its UI metapackage.
+if [[ "$control" == true ]]; then
+# Build 267 control policy: audited Debian userspace and BengalOS SDM845 kernel.
+# Retain the existing disk/boot recipe; replace the audited metapackage dependencies.
+python3 - <<'PYTHON'
+from pathlib import Path
+def replace(path, old, new):
+    p = Path(path)
+    s = p.read_text()
+    assert old in s, (path, old)
+    p.write_text(s.replace(old, new))
+replace("mkosi.conf", "        bengalos-base\n", """        btrfs-progs
+        busybox
+        ca-certificates
+        dosfstools
+        e2fsprogs
+        file
+        hwdata
+        inetutils-ping
+        iptables
+        iw
+        kbd
+        kitty-terminfo
+        less
+        locales
+        login
+        mmc-utils
+        mount
+        nano
+        neard
+        network-manager
+        openssh-client
+        openssh-server
+        openssl
+        passwd
+        pulseaudio-utils
+        rfkill
+        rtkit
+        screen
+        systemd
+        systemd-boot
+        systemd-resolved
+        systemd-tpm
+        systemd-zram-generator
+        usb-modeswitch
+        usbutils
+        wireless-regdb
+        wireless-tools
+        wpasupplicant
+""")
+replace("mkosi.conf", "        bengalos-initramfs\n", "        mount\n        plymouth-themes\n        systemd-tpm\n")
+p = "mkosi.profiles/device-qcom/mkosi.conf"
+replace(p, "        bengalos-firmware-qcom\n        bengalos-hw-support-qcom\n", """        81voltd
+        alsa-ucm-conf
+        droid-juicer
+        bengalos-firmware-qcom
+        firmware-atheros
+        firmware-qcom-soc
+        hexagonrpcd
+        libdrm-freedreno1
+        libqmi-utils
+        make-dynpart-mappings
+        protection-domain-mapper
+        qcom-phone-utils
+        qrtr-tools
+        rmtfs
+        tqftpserv
+        systemd-container
+""")
+replace(p, "        bengalos-firmware-qcom\n        bengalos-hw-support-qcom-initramfs\n", "        bengalos-firmware-qcom\n        systemd-container\n")
+PYTHON
+# Keep the existing nested-GPT discovery rule while systemd issue 42667 remains
+# unverified on real hardware. No firmware symlinks.
+for tree in mkosi.extra mkosi.initrd.conf/mkosi.extra; do
+  install -d "$tree/usr/lib/udev/rules.d"
+  cat >"$tree/usr/lib/udev/rules.d/98-mark-subpartitions-workaround.rules" <<'RULE'
+# Existing Android subpartition discovery compatibility (systemd issue 42667).
+SUBSYSTEM=="block", ENV{ID_CDROM}!="1", ENV{ID_PART_GPT_AUTO_ROOT_DISK_NEEDS_LOOP}=="1", ENV{SYSTEMD_WANTS}+="systemd-loop@.service"
+RULE
+done
+# Preserve the previous homed filesystem and zram settings as local configuration.
+install -d mkosi.extra/usr/lib/systemd/homed.conf.d mkosi.extra/usr/lib/systemd/zram-generator.conf.d
+printf '[Home]\nDefaultFileSystemType=ext4\n' >mkosi.extra/usr/lib/systemd/homed.conf.d/90-tuxphone.conf
+printf '[zram0]\nzram-fraction = 2.0\nmax-zram-size = none\n' >mkosi.extra/usr/lib/systemd/zram-generator.conf.d/90-tuxphone.conf
+fi
 rm mkosi.sandbox/etc/apt/preferences.d/00-phosh-priority
 cp -a mkosi.profiles/phosh mkosi.profiles/tuxphone
 cd mkosi.profiles/tuxphone
 cp "$mobile/profile" mkosi.conf
 rm mkosi.sandbox/etc/apt/sources.list.d/experimental.list
-# mkosi v27 accepts the old pkgmngr name. Use only the canonical directory.
+# Authenticate the original archive, but only two named packages may come from it.
 mv mkosi.pkgmngr/etc/apt/sources.list.d/phosh-nightly.sources mkosi.sandbox/etc/apt/sources.list.d/
 rmdir -p mkosi.pkgmngr/etc/apt/sources.list.d
 prefs=mkosi.sandbox/etc/apt/preferences.d
 mkdir -p "$prefs"
+if [[ "$control" == true ]]; then
+cat >"$prefs/tuxphone" <<'PREFS'
+Package: droid-juicer bengalos-firmware-qcom bengalos-kernel-sdm845 linux-image-*-sdm845+
+Pin: origin "deb.phosh.mobi"
+Pin-Priority: 991
+
+Package: *
+Pin: origin "deb.phosh.mobi"
+Pin-Priority: -1
+PREFS
+  policy="$mobile/package-exceptions-sdm845"
+else
 {
   while IFS='|' read -r packages rest; do
     [[ -n "$packages" && "$packages" != '#'* && "$packages" != tuxupdate ]] || continue
@@ -158,12 +276,14 @@ mkdir -p "$prefs"
   done < "$mobile/package-exceptions"
   printf 'Package: *\nPin: origin "deb.phosh.mobi"\nPin-Priority: -1\n'
 } > "$prefs/tuxphone"
+  policy="$mobile/package-exceptions"
+fi
 mkdir -p mkosi.extra/usr
 cp -a "$project/work/sid/usr/." mkosi.extra/usr/
 install -Dm644 "$project/work/sid/version" mkosi.extra/usr/lib/tuxphone/sid-version
 install -Dm644 "$project/work/sid/index" mkosi.extra/usr/lib/tuxphone/sid-index
 install -Dm644 "$project/ci/audit-packages.py" mkosi.extra/usr/lib/tuxphone/audit-packages.py
-install -Dm644 "$mobile/package-exceptions" mkosi.extra/usr/lib/tuxphone/package-exceptions
+install -Dm644 "$policy" mkosi.extra/usr/lib/tuxphone/package-exceptions
 mkdir -p mkosi.postinst.d
 install -Dm755 "$mobile/install.chroot" mkosi.postinst.d/095-session.chroot
 # Install the separately version-pinned native update client in every device image.
@@ -195,6 +315,16 @@ python3 audit-packages.py sid-index package-exceptions > packages.tsv
 awk '$NF == "exception" || $4 == "systemd"' packages.tsv
 rm sid-index audit-packages.py
 UPDATE
+if [[ "$control" == true ]]; then
+cat >>mkosi.postinst.d/096-tuxupdate.chroot <<'KERNELCHECK'
+# The phone hook requires BengalOS; the QEMU image still requires the official ARM64 kernel.
+if dpkg-query -W -f='${db:Status-Status}\n' bengalos-kernel-sdm845 2>/dev/null | grep -Fxq installed; then
+    echo "SDM845 kernel exception present"
+else
+    dpkg-query -W -f='${db:Status-Status}\n' linux-image-arm64 | grep -Fx installed
+fi
+KERNELCHECK
+fi
 chmod 755 mkosi.postinst.d/096-tuxupdate.chroot
 share=mkosi.extra/usr/share/tuxphone
 lib=mkosi.extra/usr/lib
@@ -249,5 +379,16 @@ WallpaperPlugin=org.kde.image
 Image=file:///usr/lib/tuxphone/lockscreen.png
 PreviewImage=file:///usr/lib/tuxphone/lockscreen.png
 LOCK
+if [[ "$control" == true ]]; then
+# Keep boot diagnostics across reboots, including a forced reboot after first boot.
+install -d "$lib/systemd/journald.conf.d"
+cat >"$lib/systemd/journald.conf.d/90-tuxphone-persistent.conf" <<'JOURNAL'
+[Journal]
+Storage=persistent
+SystemMaxUse=100M
+RuntimeMaxUse=20M
+SyncIntervalSec=15s
+JOURNAL
+fi
 mkdir -p "$lib/systemd/system-preset"
 printf 'enable greetd.service\nenable systemd-homed.service\ndisable ssh.service\ndisable ssh.socket\n' > "$lib/systemd/system-preset/01-tuxphone.preset"
