@@ -1,5 +1,5 @@
 # Tuxupdate alpha16: active manual connectivity check and bounded download retries.
 version=0.1.0~alpha16
 repository=https://github.com/LiohMoeller/Tuxupdate
-commit=0bf3346e876af5e998edd95835330a19279a3b3c
+commit=16c55c9bddd5c9545c3e2bbaeb692295e3d3fd68
 release_tag=v0.1.0-alpha16
