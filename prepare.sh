@@ -351,5 +351,14 @@ WallpaperPlugin=org.kde.image
 Image=file:///usr/lib/tuxphone/lockscreen.png
 PreviewImage=file:///usr/lib/tuxphone/lockscreen.png
 LOCK
+# Keep boot diagnostics across reboots, including a forced reboot after first boot.
+install -d "$lib/systemd/journald.conf.d"
+cat >"$lib/systemd/journald.conf.d/90-tuxphone-persistent.conf" <<'JOURNAL'
+[Journal]
+Storage=persistent
+SystemMaxUse=100M
+RuntimeMaxUse=20M
+SyncIntervalSec=15s
+JOURNAL
 mkdir -p "$lib/systemd/system-preset"
 printf 'enable greetd.service\nenable systemd-homed.service\ndisable ssh.service\ndisable ssh.socket\n' > "$lib/systemd/system-preset/01-tuxphone.preset"
