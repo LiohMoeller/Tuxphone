@@ -1,4 +1,4 @@
-name: Compare SDM670 and SC7280 Debian hardware compatibility
+name: Compare Qualcomm Debian hardware compatibility
 on:
   push:
     branches: [diagnostics/droid-juicer-package-diff]
@@ -65,7 +65,7 @@ jobs:
           apt-get update -o Acquire::Retries=2
           apt-get install -y --no-install-recommends device-tree-compiler python3 kmod
           cd /compare
-          mkdir -p debian/kernel debian/firmware debian/juicer bengal/firmware bengal/juicer bengal/sdm670 bengal/sc7280 downloads
+          mkdir -p debian/kernel debian/firmware debian/juicer bengal/firmware bengal/juicer bengal/sdm670 bengal/sc7280 bengal/sdm845 downloads
           cd downloads
           echo '=== Active package candidates ==='
           apt-cache policy linux-image-arm64 droid-juicer firmware-qcom-soc firmware-atheros bengalos-firmware-qcom bengalos-kernel-sdm670 bengalos-kernel-sc7280
@@ -93,7 +93,7 @@ jobs:
           dpkg-deb -x droid-juicer_0.4.3-1_*.deb ../debian/juicer
           dpkg-deb -x droid-juicer_*bengalos*.deb ../bengal/juicer
           dpkg-deb -x bengalos-firmware-qcom*.deb ../bengal/firmware
-          for soc in sdm670 sc7280; do
+          for soc in sdm845; do
             kp=$(apt-cache depends "bengalos-kernel-$soc" | awk '/Depends: linux-image-/{print $2;exit}')
             echo "BengalOS $soc kernel: $kp"
             test -n "$kp"
@@ -108,9 +108,7 @@ jobs:
           import re, subprocess, tomllib
           base = Path("/compare")
           devices = [
-              ("SDM670 Google Pixel 3a", "sdm670", "sargo", "google,sargo"),
-              ("SC7280 Fairphone 5", "sc7280", "fp5", "fairphone,fp5"),
-              ("SC7280 SHIFTphone 8", "sc7280", "otter", "shift,otter"),
+              ("SDM845 OnePlus 6", "sdm845", "enchilada", "oneplus,enchilada"),
           ]
           def fw_files(root):
               fw = root / "usr/lib/firmware"
@@ -163,7 +161,7 @@ jobs:
               for expr in ("panel-", "msm.ko", "ufshcd", "ufs-qcom", "sdhci-msm", "ath10k_snoc", "ath11k", "qcom_q6v5", "qrtr", "dwc3-qcom", "phy-qcom"):
                   found=[x for x in mods if expr in x]
                   print("MODULE",expr,found[:25])
-              print("PANEL MODULE FILES", [x for x in mods if re.search(r"s6e3fa7|rm692e5|otter|shift",x)])
+              print("PANEL MODULE FILES", [x for x in mods if re.search(r"sofef|s6e3|enchilada|oneplus",x)])
               # Report built-in support as well as separate module files, where kernel metadata exists.
               for p in root.rglob("modules.builtin.modinfo"):
                   raw=p.read_bytes().decode(errors="replace").split("\0")
@@ -207,6 +205,6 @@ jobs:
                         "Debian extraction",present(de), "Bengal extraction",present(be))
               print("=== Board-related firmware files in both packages ===")
               for side, inventory in (("Debian",debfw),("Bengal",bosfw)):
-                  print(side,sorted(x for x in inventory if board in x.lower() or re.search(r"sdm670|sc7280|qcm6490", x, re.I)))
+                  print(side,sorted(x for x in inventory if board in x.lower() or re.search(r"sdm845|oneplus", x, re.I)))
           PY
           docker run --rm -v "$PWD:/compare" debian:sid bash /compare/compare.sh
