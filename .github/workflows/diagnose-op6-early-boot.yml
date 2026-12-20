@@ -37,14 +37,30 @@ jobs:
               gpgv --keyring "$PWD/public.gpg" SHA256SUMS.gpg SHA256SUMS
               xz -dc ./*.efi.xz > uki.efi
               file uki.efi
-              objdump -h uki.efi
-              mkdir -p sections
-              for s in linux initrd dtb dtbauto cmdline uname osrel splash; do
-                if objdump -h uki.efi | awk '{print $2}' | grep -Fxq ".$s"; then
-                  objcopy --dump-section ".$s=sections/$s" uki.efi
-                  stat -c '%n: %s bytes' "sections/$s"
-                fi
-              done
+              # Parse PE/COFF sections directly; host binutils may not support ARM64 EFI.
+              python3 - <<'PY'
+          import struct
+          from pathlib import Path
+          p = Path("sections")
+          p.mkdir(exist_ok=True)
+          with open("uki.efi", "rb") as f:
+              f.seek(0x3c)
+              pe = struct.unpack("<I", f.read(4))[0]
+              f.seek(pe)
+              assert f.read(4) == b"PE\0\0"
+              machine, count, _, _, _, optsize, _ = struct.unpack("<HHIIIHH", f.read(20))
+              assert machine == 0xaa64
+              f.seek(pe + 24 + optsize)
+              headers = [f.read(40) for _ in range(count)]
+              wanted = {"linux", "initrd", "dtb", "dtbauto", "cmdline", "uname", "osrel", "splash"}
+              for h in headers:
+                  name = h[:8].rstrip(b"\0").decode().lstrip(".")
+                  virtual_size, _, rawsize, offset = struct.unpack_from("<IIII", h, 8)
+                  print("Section", name, "virtual", virtual_size, "raw", rawsize)
+                  if name in wanted and not (p / name).exists():
+                      f.seek(offset)
+                      (p / name).write_bytes(f.read(min(virtual_size, rawsize)))
+          PY
               for s in uname cmdline osrel; do
                 if [[ -s sections/$s ]]; then echo "=== $side $s ==="; tr '\000' '\n' <"sections/$s"; fi
               done
