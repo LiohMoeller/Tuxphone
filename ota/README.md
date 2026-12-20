@@ -1,4 +1,4 @@
-# Signierte Plasma-Mobile-Testimages
+# Signierte Plasma-Mobile-Images und OTA-Updates
 
 Führe einmalig auf deinem Linux-Rechner im Checkout `bash ota/setup-plasma.sh` aus. Du brauchst GitHub CLI, GnuPG, OpenSSL und ein beschreibbares `/dev/shm`. Für GitHub genügt ein Fine-grained-Token für `LiohMoeller/Tuxphone` mit Lese- und Schreibzugriff auf «Secrets». Das Skript prüft die verschlüsselte Sicherung und lädt das Schlüsselbündel als `TUXPHONE_PLASMA_OTA_SIGNING_V1` hoch. Wenn das Secret bereits vorhanden ist, beendet es sich.
 
@@ -6,7 +6,7 @@ Die verschlüsselte Sicherung liegt unter `~/.config/tuxphone/plasma-sdm845-sign
 
 Der Workflow `preview.yml` erstellt für SDM845 ein Flash-Artefakt und separate OTA-Dateien. Vergleiche für die OTA-Dateien den Fingerabdruck von `public.gpg` mit dem bei der Schlüsselerstellung angezeigten Fingerabdruck. Prüfe anschliessend die Signatur von `SHA256SUMS` mit `gpgv --keyring "$PWD/public.gpg" SHA256SUMS.gpg SHA256SUMS` und dann die Dateien mit `sha256sum -c SHA256SUMS`. Die Flash-Anleitung steht in der [README](../README.md).
 
-Der Release-Tag für OTA-Testdateien lautet `ota-plasma-sdm845`. Montags baut der Workflow die Images, veröffentlicht jedoch kein OTA automatisch. Gib die ID eines erfolgreichen vollständigen main-Builds erst nach der Hardwareprüfung beim manuellen Workflow-Start als `run_id` an. Dazu müssen Vorabtests, QEMU-Preview, QEMU-OTA, alle drei Geräte-Builds und der Release erfolgreich sein. Eine bestehende OTA-Quarantäne bleibt verbindlich.
+Der Release-Tag für reguläre OTA-Dateien lautet `ota-plasma-sdm845`. Montags baut der Workflow die Images, veröffentlicht jedoch kein OTA automatisch. Gib die ID eines erfolgreichen vollständigen main-Builds erst nach der Hardwareprüfung beim manuellen Workflow-Start als `run_id` an. Dazu müssen Vorabtests, QEMU-Preview, QEMU-OTA, alle drei Geräte-Builds und der Release erfolgreich sein. Eine bestehende OTA-Quarantäne bleibt verbindlich.
 
 Der OTA-Hardwaretest steht aus. Für den ersten Test brauchst du ein signiertes Flash-Image und ein neueres Release im selben Kanal. Öffne auf dem Telefon als angemeldeter Benutzer ein Terminal und prüfe mit `updatectl check`, ob das Update angeboten wird. Installiere das angebotene Systemupdate mit `updatectl update` und starte danach manuell neu. Prüfe die neue Version sowie Anmeldung, Apps und persönliche Daten.
 

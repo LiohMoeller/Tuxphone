@@ -332,7 +332,7 @@ jobs:
           path: ota-feed/
           github-token: ${{ github.token }}
           run-id: ${{ needs.promotion.outputs.source }}
-      - name: Publish to the Plasma Mobile test channel
+      - name: Publish to the Plasma Mobile OTA channel
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash

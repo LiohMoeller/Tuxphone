@@ -55,8 +55,8 @@ if gh release view "$tag" -R "$repo" >/dev/null; then
   fi
 else
   gh release create "$tag" -R "$repo" --target "$GITHUB_SHA" --prerelease \
-    --title "Tuxphone Plasma Mobile · $soc OTA test" \
-    --notes "Signed Plasma Mobile test channel for $soc." \
+    --title "Tuxphone Plasma Mobile · $soc OTA" \
+    --notes "Signed Plasma Mobile OTA channel for $soc." \
     "${assets[@]}" SHA256SUMS SHA256SUMS.gpg public.gpg
 fi
 
