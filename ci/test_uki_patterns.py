@@ -39,17 +39,10 @@ class UKIBootAssessmentPatterns(unittest.TestCase):
         import subprocess
         import sys
         import tempfile
-        from textwrap import dedent
 
         body = CHANNEL.read_text().split("<<'PATTERN'\n", 1)[1].split("\nPATTERN", 1)[0]
-        upstream = dedent("""\
-            [Target]
-            MatchPattern=%M_@v_%a+@l.efi \\
-                         %M_@v_%a.efi \\
-                         %M_@v+@l-@d.efi \\
-                         %M_@v+@l.efi \\
-                         %M_@v.efi
-            """)
+        # Exact transfer file from pinned bengalos-recipes revision 151051e.
+        upstream = "[Transfer]\nProtectVersion=%A\n\n[Source]\nType=url-file\n# sysupdate doesn't allow for per version folders :(\n# https://github.com/systemd/systemd/issues/41977\nPath=https://bengalos.phosh.mobi/images/roaming/%a/%W/\nMatchPattern=%M_@v.efi.xz\n\n[Target]\nType=regular-file\nPath=/EFI/Linux\nPathRelativeTo=boot\nMatchPattern=%M_@v_%a+@l.efi \\\n             %M_@v_%a.efi \\\n             %M_@v+@l-@d.efi \\\n             %M_@v+@l.efi \\\n             %M_@v.efi\nMode=0600\nTriesLeft=3\nTriesDone=0\nInstancesMax=2\n"
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "20-uki.transfer"
             path.write_text(upstream)
