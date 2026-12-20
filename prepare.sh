@@ -5,7 +5,8 @@ set -x
 cd "$(dirname "$0")"
 project=$PWD
 # Build 267's hardware-validated SDM845 policy is also used for QEMU.
-# Other phone targets retain their existing recipe and package exceptions.
+# Other phone targets retain their existing recipe and package exceptions,
+# but all Qualcomm phones explicitly prefer the BengalOS hardware stack.
 target=${1:-qemu}
 case "$target" in
   sdm845|qemu) control=true ;;
@@ -114,6 +115,26 @@ dpkg-query -W -f='${db:Status-Status}\n' bengalos-kernel-sdm845 | grep -Fx insta
 echo "SDM845: BengalOS kernel, extraction config and early GPU firmware verified"
 CHECK
 chmod 755 "$device/mkosi.postinst.d/097-tuxphone-firmware.chroot"
+fi
+# Keep the other Qualcomm recipes intact, but require the same firmware origin.
+if [[ "$control" == false ]]; then
+  qcom=mkosi.profiles/device-qcom/mkosi.conf
+  # Explicitly request the extractor, independently of metapackage dependencies.
+  grep -qx '        bengalos-hw-support-qcom' "$qcom"
+  sed -i '/^        bengalos-hw-support-qcom$/a\        droid-juicer' "$qcom"
+  device_other="mkosi.profiles/device-$target"
+  mkdir -p "$device_other/mkosi.postinst.d"
+  hook="$device_other/mkosi.postinst.d/097-tuxphone-firmware.chroot"
+  printf '#!/bin/sh\nset -eu\nexpected_kernel=%s\n' "bengalos-kernel-$target" >"$hook"
+  cat >>"$hook" <<'CHECK'
+dpkg-query -W -f='${db:Status-Status}\n' "$expected_kernel" | grep -Fx installed
+dpkg-query -W -f='${db:Status-Status}\n' bengalos-firmware-qcom | grep -Fx installed
+version=$(dpkg-query -W -f='${Version}' droid-juicer)
+case "$version" in *bengalos*) ;; *) echo "Wrong droid-juicer version: $version" >&2; exit 1;; esac
+dpkg-query -W -f='${db:Status-Status}\n' droid-juicer | grep -Fx installed
+echo "$expected_kernel: BengalOS kernel, firmware and droid-juicer verified ($version)"
+CHECK
+  chmod 755 "$hook"
 fi
 # Matrix from postmarketOS device-oneplus-enchilada (MR 4050).
 cat >"$device/mkosi.extra/usr/lib/udev/rules.d/81-libssc-oneplus-enchilada.rules" <<'RULE'
@@ -252,7 +273,7 @@ cp -a mkosi.profiles/phosh mkosi.profiles/tuxphone
 cd mkosi.profiles/tuxphone
 cp "$mobile/profile" mkosi.conf
 rm mkosi.sandbox/etc/apt/sources.list.d/experimental.list
-# Authenticate the original archive, but only two named packages may come from it.
+# Authenticate the original archive; only explicitly allowed hardware/recipe packages may come from it.
 mv mkosi.pkgmngr/etc/apt/sources.list.d/phosh-nightly.sources mkosi.sandbox/etc/apt/sources.list.d/
 rmdir -p mkosi.pkgmngr/etc/apt/sources.list.d
 prefs=mkosi.sandbox/etc/apt/preferences.d
@@ -270,9 +291,17 @@ PREFS
   policy="$mobile/package-exceptions-sdm845"
 else
 {
+  # Prefer the same archive for the three hardware components on every phone.
+  printf 'Package: droid-juicer bengalos-firmware-qcom bengalos-kernel-%s linux-image-*-%s+\nPin: origin "deb.phosh.mobi"\nPin-Priority: 991\n\n' "$target" "$target"
   while IFS='|' read -r packages rest; do
     [[ -n "$packages" && "$packages" != '#'* && "$packages" != tuxupdate ]] || continue
-    printf 'Package: %s\nPin: origin "deb.phosh.mobi"\nPin-Priority: 100\n\n' "$packages"
+    read -r -a package_names <<< "$packages"
+    for pkg in "${package_names[@]}"; do
+      case "$pkg" in
+        droid-juicer|bengalos-firmware-qcom|"bengalos-kernel-$target"|"linux-image-*-$target+") continue ;;
+      esac
+      printf 'Package: %s\nPin: origin "deb.phosh.mobi"\nPin-Priority: 100\n\n' "$pkg"
+    done
   done < "$mobile/package-exceptions"
   printf 'Package: *\nPin: origin "deb.phosh.mobi"\nPin-Priority: -1\n'
 } > "$prefs/tuxphone"
