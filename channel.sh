@@ -46,7 +46,8 @@ new_pattern = "%M_@v_%a+@l-@d.efi"
 if new_pattern in tokens:
     raise SystemExit("UKI boot-assessment pattern already present")
 i = next(i for i, line in enumerate(lines)
-         if line.strip().split()[0].removeprefix("MatchPattern=") == expected[0])
+         if line.strip() and not line.lstrip().startswith("#")
+         and line.strip().split()[0].removeprefix("MatchPattern=") == expected[0])
 if not lines[i].rstrip().endswith(chr(92)):
     raise SystemExit("Unexpected upstream UKI MatchPattern continuation")
 lines.insert(i + 1, "             " + new_pattern + " " + chr(92) + "\n")
