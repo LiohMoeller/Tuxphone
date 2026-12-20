@@ -41,9 +41,11 @@ jobs:
   vm:
     needs: preflight
     if: ${{ !cancelled() && (needs.preflight.result == 'success' || (inputs.validated && needs.preflight.result == 'skipped')) }}
+    # Reuse the same PR/ref group across commits so stale QEMU work is cancelled.
+    # Keep preview and OTA validation separate because they exercise different paths.
     concurrency:
-      group: tuxphone-qemu-${{ inputs.ota && 'ota' || 'preview' }}-${{ github.workflow }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
-      cancel-in-progress: ${{ github.event_name == 'push' }}
+      group: tuxphone-qemu-${{ inputs.ota && 'ota' || 'preview' }}-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04-arm
     timeout-minutes: ${{ inputs.ota && 140 || 120 }}
     steps:
