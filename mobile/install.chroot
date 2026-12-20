@@ -6,6 +6,29 @@ for file in /usr/bin/{updatectl,plasma-discover,plasma-keyboard,startplasmamobil
             /usr/lib/aarch64-linux-gnu/libexec/plasma-dbus-run-session-if-needed; do
   test -x "$file" || { echo "Missing $file" >&2; exit 1; }
 done
+# Debian's keyboard-setup.service expects these conventional defaults.
+# Minimal US console defaults are used only when the distribution has none;
+# the user-selected Plasma/Maliit layout remains independent.
+install -d -m 0755 /etc/default
+if ! test -s /etc/default/keyboard; then
+  cat >/etc/default/keyboard <<'KEYBOARD'
+XKBMODEL="pc105"
+XKBLAYOUT="us"
+XKBVARIANT=""
+XKBOPTIONS=""
+BACKSPACE="guess"
+KEYBOARD
+fi
+if ! test -s /etc/default/console-setup; then
+  cat >/etc/default/console-setup <<'CONSOLE'
+ACTIVE_CONSOLES="/dev/tty[1-6]"
+CHARMAP="UTF-8"
+CODESET="Lat15"
+FONTFACE="Fixed"
+FONTSIZE="8x16"
+CONSOLE
+fi
+test -s /etc/default/keyboard && test -s /etc/default/console-setup
 test -f /usr/share/wayland-sessions/plasma-mobile.desktop
 test -f /usr/share/applications/org.kde.plasma.keyboard.desktop
 grep -q 'pam_systemd_home.so' /etc/pam.d/common-auth
