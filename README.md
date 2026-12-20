@@ -30,7 +30,7 @@ Verwende den grafischen [TuxPhone Installer](https://github.com/LiohMoeller/Tuxp
 
 Plane auf deinem Computer mindestens **7 GB freien Speicherplatz** ein. ADB und Fastboot sind bereits im Installer enthalten. Vergleiche vor dem Start die Prüfsumme der heruntergeladenen Datei mit der oben verlinkten Prüfsumme.
 
-- **Linux** (64-Bit, Intel oder AMD): Mache das AppImage ausführbar und öffne es direkt. Unter Debian oder Ubuntu kannst du alternativ das DEB-Paket installieren. Dafür sind gegebenenfalls Administratorrechte nötig. Starte den TuxPhone Installer anschliessend als normaler Benutzer, nicht mit `sudo`.
+- **Linux** (64-Bit, Intel oder AMD): Mache das AppImage ausführbar und starte es daraufhin. Unter Debian oder Ubuntu kannst du alternativ das DEB-Paket installieren. Dafür sind gegebenenfalls Administratorrechte nötig. Starte den TuxPhone Installer anschliessend als normaler Benutzer ohne `sudo`.
 - **Windows** (64-Bit, Intel oder AMD): Öffne die heruntergeladene EXE-Datei. Windows SmartScreen kann beim ersten Start eine Warnung anzeigen.
 - **macOS** (Intel-Mac): Entpacke die ZIP-Datei und öffne die App. macOS kann darauf hinweisen, dass der Entwickler nicht überprüft werden kann.
 
