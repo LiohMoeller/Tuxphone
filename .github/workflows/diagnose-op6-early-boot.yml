@@ -74,7 +74,7 @@ jobs:
               if [[ -s sections/initrd ]]; then
                 echo "=== $side initrd ==="
                 file sections/initrd
-                lsinitramfs sections/initrd >initrd-list.txt
+                lsinitramfs sections/initrd >initrd-list.txt || echo "::warning::lsinitramfs could not list the entire archive; retaining partial output"
                 echo "=== $side relevant firmware, modules, units ==="
                 grep -Ei 'a630|wlanmdsp|oneplus|enchilada|drm/msm|panel-|ufs|qcom.*(clk|phy)|phy-qcom|remoteproc|systemd-loop|subpartitions|plymouth|droid-juicer' initrd-list.txt | head -180 || true
               fi
