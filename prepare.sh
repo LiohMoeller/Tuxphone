@@ -157,6 +157,29 @@ sed -i '/^        podman-toolbox$/d' "$immutable"
 # Keep the timestamp and both verity partitions with a short label prefix.
 grep -Fq 'systemd.image_filter=usr=%i-%v:usr-verity=%i-%v-v:usr-verity-sig=%i-%v-vs:' "$immutable"
 sed -i '/systemd\.image_filter=/s/=%i-%v/=tp-%v/g' "$immutable"
+# Enforce one signed image policy: Qualcomm's inherited unprotected
+# override must not supersede the immutable profile's usr=signed policy.
+qcom_conf=mkosi.profiles/device-qcom/mkosi.conf
+python3 - "$qcom_conf" "$immutable" <<'POLICY'
+from pathlib import Path
+import sys
+
+qcom, immutable = map(Path, sys.argv[1:])
+weak = "        systemd.image_policy=esp=unprotected:xbootldr=unprotected+unused+absent:usr=unprotected:root=unprotected+absent:home=unprotected+absent:=ignore"
+strong = weak.replace("usr=unprotected:", "usr=signed:")
+q = qcom.read_text()
+i = immutable.read_text()
+assert q.count(weak) == 1, "Qualcomm policy changed upstream"
+assert i.count(strong) == 1, "Immutable signed policy changed upstream"
+assert i.count("        usrhash=\n") == 1, "Empty usrhash changed upstream"
+# A generated, nonempty usrhash already precedes these profile settings in
+# the resulting UKI. The empty override breaks the verity generator.
+qcom.write_text(q.replace(weak + "\n", ""))
+immutable.write_text(i.replace("        usrhash=\n", ""))
+assert sum("systemd.image_policy=" in x for x in
+           (qcom.read_text() + immutable.read_text()).splitlines()) == 1
+assert not any(x.strip() == "usrhash=" for x in immutable.read_text().splitlines())
+POLICY
 for dir in mkosi.repart mkosi.extra/usr/lib/repart.d; do
   sed -i 's/^Label=%M-%A/Label=tp-%A/' \
     "mkosi.profiles/image-immutable/$dir/"{10-usr-verity-sig,11-usr-verity,12-usr}.conf
