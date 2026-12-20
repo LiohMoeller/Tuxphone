@@ -22,7 +22,13 @@ Voor geplande modellen is nog geen installatiepakket goedgekeurd.
 
 [Linux AppImage](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-x86_64.AppImage) · [Debian / Ubuntu DEB](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/tuxphone-installer_amd64.deb) · [Windows EXE](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-Windows-x64.exe) · [macOS Intel ZIP](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-macOS-x64.zip)
 
-Controleer de controlesom en zorg voor 7 GB vrije ruimte. Maak het AppImage uitvoerbaar of installeer het DEB-pakket. Start zonder sudo. Open op Windows het EXE-bestand of pak op een Intel-Mac het ZIP-bestand uit. Deze twee versies zijn niet ondertekend.
+Zorg voor minimaal **7 GB vrije ruimte** op je computer. ADB en Fastboot zijn al bij het installatieprogramma inbegrepen. Vergelijk vóór het starten de controlesom van het gedownloade bestand met de hierboven vermelde controlesom.
+
+- **Linux** (64-bits Intel of AMD): maak de AppImage uitvoerbaar en open deze. Op Debian of Ubuntu kun je ook het DEB-pakket installeren; daarvoor zijn mogelijk beheerdersrechten nodig. Start het installatieprogramma daarna als gewone gebruiker, zonder `sudo`.
+- **Windows** (64-bits Intel of AMD): open het gedownloade EXE-bestand. Windows SmartScreen kan bij de eerste start een waarschuwing tonen.
+- **macOS** (Intel-Mac): pak het ZIP-bestand uit en open de app. macOS kan melden dat de ontwikkelaar niet kan worden geverifieerd.
+
+De versies voor Windows en macOS zijn nog niet digitaal ondertekend. Controleer daarom extra zorgvuldig de controlesom voordat je ze opent.
 
 *De afbeeldingen gebruiken gesimuleerde gegevens voor het toestel, de versie en de voortgang.*
 

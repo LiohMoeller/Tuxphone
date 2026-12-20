@@ -22,7 +22,13 @@ Los modelos previstos aún no tienen un paquete de instalación aprobado.
 
 [Linux AppImage](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-x86_64.AppImage) · [Debian / Ubuntu DEB](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/tuxphone-installer_amd64.deb) · [Windows EXE](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-Windows-x64.exe) · [macOS Intel ZIP](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-macOS-x64.zip)
 
-Comprueba la suma y deja 7 GB libres. Da permiso de ejecución al AppImage o instala el DEB. Abre el instalador sin sudo. En Windows abre el EXE y en Mac Intel descomprime el ZIP. Estas dos versiones no están firmadas.
+Asegúrate de tener al menos **7 GB de espacio libre** en tu ordenador. El instalador ya incluye ADB y Fastboot. Antes de abrirlo, compara la suma de comprobación del archivo descargado con la indicada arriba.
+
+- **Linux** (Intel o AMD de 64 bits): concede permisos de ejecución al AppImage y ábrelo. En Debian o Ubuntu también puedes instalar el paquete DEB; esto puede requerir permisos de administrador. Después, abre el instalador como usuario normal, sin `sudo`.
+- **Windows** (Intel o AMD de 64 bits): abre el archivo EXE descargado. Windows SmartScreen puede mostrar una advertencia al iniciarlo por primera vez.
+- **macOS** (Mac Intel): descomprime el ZIP y abre la aplicación. macOS puede avisar de que no puede verificar al desarrollador.
+
+Las versiones para Windows y macOS aún no están firmadas digitalmente. Verifica con especial cuidado la suma de comprobación antes de abrirlas.
 
 *Las capturas usan datos simulados de dispositivo, versión y progreso.*
 

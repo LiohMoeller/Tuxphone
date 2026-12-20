@@ -28,13 +28,13 @@ Verwende den grafischen [TuxPhone Installer](https://github.com/LiohMoeller/Tuxp
 
 [Linux AppImage](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-x86_64.AppImage) · [Debian / Ubuntu DEB](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/tuxphone-installer_amd64.deb) · [Windows EXE](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-Windows-x64.exe) · [macOS Intel ZIP](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-macOS-x64.zip)
 
-Plane mindestens **7 GB freien Speicherplatz** auf deinem Computer ein. Der Installer bringt ADB und Fastboot bereits mit. Du musst diese Programme nicht separat installieren.
+Plane auf deinem Computer mindestens **7 GB freien Speicherplatz** ein. ADB und Fastboot sind bereits im Installer enthalten. Vergleiche vor dem Start die Prüfsumme der heruntergeladenen Datei mit der oben verlinkten Prüfsumme.
 
-- **Linux** (64-Bit, Intel oder AMD) – Mach das AppImage ausführbar oder installiere das DEB-Paket. Starte den Installer ohne `sudo`.
-- **Windows** (64-Bit, Intel oder AMD) – Öffne die EXE-Datei. Windows SmartScreen kann beim Start eine Warnung anzeigen.
-- **macOS** (Intel-Mac) – Entpacke die ZIP-Datei und öffne die App. macOS kann beim ersten Öffnen melden, dass es den Entwickler nicht überprüfen kann.
+- **Linux** (64-Bit, Intel oder AMD): Mache das AppImage ausführbar und öffne es direkt. Unter Debian oder Ubuntu kannst du alternativ das DEB-Paket installieren. Dafür sind gegebenenfalls Administratorrechte nötig. Starte den TuxPhone Installer anschliessend als normaler Benutzer, nicht mit `sudo`.
+- **Windows** (64-Bit, Intel oder AMD): Öffne die heruntergeladene EXE-Datei. Windows SmartScreen kann beim ersten Start eine Warnung anzeigen.
+- **macOS** (Intel-Mac): Entpacke die ZIP-Datei und öffne die App. macOS kann darauf hinweisen, dass der Entwickler nicht überprüft werden kann.
 
-Die Versionen für Windows und macOS sind noch nicht digital signiert. Prüfe vor dem Start die Datei anhand der oben verlinkten Prüfsummen.
+Die Versionen für Windows und macOS sind noch nicht digital signiert. Prüfe deshalb besonders sorgfältig die Prüfsumme, bevor du den Installer öffnest.
 
 ### 1. Telefon verbinden
 

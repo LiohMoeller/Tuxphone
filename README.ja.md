@@ -22,7 +22,13 @@ Tuxphone は、読み取り専用の Debian Sid をベースに、Wayland 上で
 
 [Linux AppImage](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-x86_64.AppImage) · [Debian / Ubuntu DEB](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/tuxphone-installer_amd64.deb) · [Windows EXE](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-Windows-x64.exe) · [macOS Intel ZIP](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest/download/TuxPhone-Installer-macOS-x64.zip)
 
-チェックサムを照合し、7 GB 以上の空き容量を確保します。AppImage に実行権限を付けるか DEB をインストールし、一般ユーザーで起動します。Windows では EXE を開き、Intel Mac では ZIP を展開します。この 2 つの版は未署名です。
+コンピューターに **7 GB 以上の空き容量**を確保してください。ADB と Fastboot はインストーラーに含まれています。起動する前に、ダウンロードしたファイルのチェックサムを上記のチェックサムと照合してください。
+
+- **Linux**（64 ビットの Intel または AMD）：AppImage に実行権限を付けて開きます。Debian や Ubuntu では、代わりに DEB パッケージをインストールできます。このとき管理者権限が必要な場合があります。その後、インストーラーは `sudo` を使わず、通常のユーザーとして起動してください。
+- **Windows**（64 ビットの Intel または AMD）：ダウンロードした EXE ファイルを開きます。初回起動時に Windows SmartScreen の警告が表示される場合があります。
+- **macOS**（Intel Mac）：ZIP ファイルを展開し、アプリを開きます。開発元を確認できないという警告が表示される場合があります。
+
+Windows 版と macOS 版はまだデジタル署名されていません。起動前にチェックサムを念入りに確認してください。
 
 *画面例の端末情報、バージョン、進捗状況は説明用のサンプルです。*
 
