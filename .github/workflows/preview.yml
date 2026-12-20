@@ -23,7 +23,7 @@ on:
     - cron: '27 3 * * 1'
     - cron: '47 2 * * *'
   push:
-    branches: [experiment/debian-kernel-bengal-firmware]
+    branches: [experiment/bengal-sdm845-kernel-control]
     paths:
       - '.github/workflows/preview.yml'
 permissions:
@@ -67,7 +67,7 @@ jobs:
           pin="$current"
           build=true
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            if [[ "$GITHUB_REF" == refs/heads/experiment/debian-kernel-bengal-firmware ]]; then
+            if [[ "$GITHUB_REF" == refs/heads/experiment/bengal-sdm845-kernel-control ]]; then
               MODE=sdm845
             else
               MODE=$(python3 ci/plan.py classify "$BEFORE" "$GITHUB_SHA")
@@ -113,7 +113,7 @@ jobs:
 
   qemu-ota:
     needs: upstream
-    if: ${{ needs.upstream.outputs.build == 'true' && (needs.upstream.outputs.mode == 'full' || needs.upstream.outputs.mode == 'qemu' || (github.ref == 'refs/heads/experiment/debian-kernel-bengal-firmware' && needs.upstream.outputs.mode == 'sdm845')) }}
+    if: ${{ needs.upstream.outputs.build == 'true' && (needs.upstream.outputs.mode == 'full' || needs.upstream.outputs.mode == 'qemu' || (github.ref == 'refs/heads/experiment/bengal-sdm845-kernel-control' && needs.upstream.outputs.mode == 'sdm845')) }}
     uses: ./.github/workflows/qemu.yml
     with:
       ota: true
@@ -124,7 +124,7 @@ jobs:
 
   qemu-preview:
     needs: upstream
-    if: ${{ needs.upstream.outputs.build == 'true' && (needs.upstream.outputs.mode == 'full' || needs.upstream.outputs.mode == 'qemu' || (github.ref == 'refs/heads/experiment/debian-kernel-bengal-firmware' && needs.upstream.outputs.mode == 'sdm845')) }}
+    if: ${{ needs.upstream.outputs.build == 'true' && (needs.upstream.outputs.mode == 'full' || needs.upstream.outputs.mode == 'qemu' || (github.ref == 'refs/heads/experiment/bengal-sdm845-kernel-control' && needs.upstream.outputs.mode == 'sdm845')) }}
     uses: ./.github/workflows/qemu.yml
     with:
       validated: true
@@ -489,7 +489,7 @@ jobs:
     needs: [upstream, phone, qemu-preview, qemu-ota]
     if: >-
       github.repository == 'LiohMoeller/Tuxphone' &&
-      github.ref == 'refs/heads/experiment/debian-kernel-bengal-firmware' &&
+      github.ref == 'refs/heads/experiment/bengal-sdm845-kernel-control' &&
       needs.upstream.outputs.mode == 'sdm845' &&
       needs.phone.result == 'success' && needs.qemu-preview.result == 'success' &&
       needs.qemu-ota.result == 'success'
@@ -520,8 +520,8 @@ jobs:
           printf '%s\n' "$image".part-* >parts.txt
           tag="oneplus6-preview-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --latest=false \
-            --title "Tuxphone · OnePlus 6 Debian kernel + BengalOS firmware test $GITHUB_RUN_NUMBER" \
-            --notes "Experimental OnePlus 6 only. Debian Sid generic kernel, BengalOS Qualcomm firmware and Droid-Juicer, Tuxupdate alpha15. QEMU preview and OTA validation completed; physical hardware has not been tested. Flashing erases user data. Back up first and keep a known working recovery image. Signed OTA artifacts are available from the CI run; regular OTA feed unchanged pending hardware validation."
+            --title "Tuxphone · OnePlus 6 BengalOS kernel control test $GITHUB_RUN_NUMBER" \
+            --notes "Experimental OnePlus 6 only. Debian Sid userspace, BengalOS SDM845 kernel, Qualcomm firmware and Droid-Juicer (control against test 263). QEMU preview and OTA validation completed; physical hardware has not been tested. Flashing erases user data. Back up first and keep a known working recovery image. Signed OTA artifacts are available from the CI run; regular OTA feed unchanged pending hardware validation."
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" ../tools/flash-oneplus6.sh "$image".part-* parts.txt SHA256SUMS upstream.txt
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false --latest=false
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" | jq -e '.draft==false and .prerelease==false and .published_at!=null and ([.assets[] | select(.state=="uploaded" and .size>0) | .name] | contains(["parts.txt","SHA256SUMS","Tuxphone-OnePlus6.img.xz.part-00"]))'
