@@ -26,6 +26,10 @@ on:
     branches: [experiment/debian-qualcomm-platform-policy]
     paths:
       - '.github/workflows/preview.yml'
+      - 'prepare.sh'
+      - 'build.sh'
+      - 'mobile/**'
+      - 'ci/**'
 permissions:
   contents: read
   actions: read
