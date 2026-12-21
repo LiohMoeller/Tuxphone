@@ -1,6 +1,6 @@
 """Run from the repository root with Python 3.10+ and pandoc."""
 from pathlib import Path
-from html import escape as esc
+from html import escape as esc, unescape
 import json, re, shutil, subprocess, hashlib, urllib.parse
 
 src, out = Path('website'), Path('_site')
@@ -200,6 +200,15 @@ for code,label in names.items():
         source = src / 'video' / (prefix + filename)
         assert source.is_file() and source.stat().st_size, f'Missing tour asset: {source}'
         shutil.copy(source, out / video_dir / filename)
+    schema = json.dumps({
+        "@context": "https://schema.org", "@type": "SoftwareApplication",
+        "@id": base + "#software", "name": "Tuxphone", "url": base + code + "/",
+        "description": unescape(intro), "inLanguage": code,
+        "applicationCategory": "UtilitiesApplication", "operatingSystem": "Debian Linux",
+        "image": base + "social.jpg", "sameAs": repo,
+        "softwareRequirements": "; ".join(f"{model}: {status}" for model, status in localized_devices[language].items()),
+        "installUrl": repo + "-Installer/releases/latest",
+    }, ensure_ascii=True).replace("<", r"\u003c")
     page = f"""<!doctype html>
 <html lang="{code}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -219,6 +228,7 @@ for code,label in names.items():
 <link rel="canonical" href="{base}{code}/">{links}
 <link rel="alternate" hreflang="x-default" href="{base}">
 <link rel="icon" href="../icon.png"><link rel="stylesheet" href="../site.css?v={style_version}">
+<script type="application/ld+json">{schema}</script>
 <script defer src="../site.js?v={script_version}"></script></head>
 <body><main>
 <header><a class="brand" href="#top"><img src="../icon.png" alt="">TUXPHONE</a>
@@ -277,3 +287,8 @@ for tag in legacy:
 <script>location.replace('../{lang}/' + location.search + location.hash)</script>
 <noscript><meta http-equiv="refresh" content="0;url=../{lang}/"></noscript>
 <a href="../{lang}/">{names[lang]}</a></html>""")
+
+# Discovery files derive from the same localized README data as the website.
+(out/'robots.txt').write_text('User-agent: *\nAllow: /\n\nSitemap: ' + base + 'sitemap.xml\n', encoding='utf-8')
+(out/'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join(f'<url><loc>{base}{code}/</loc></url>' for code in names) + '</urlset>\n', encoding='utf-8')
+(out/'llms.txt').write_text('# Tuxphone\n\nDebian Linux for smartphones with KDE Plasma Mobile. Experimental preview; installing erases user data. Check exact model compatibility and installation warnings before proceeding.\n\n## Devices (see current website)\n\n' + ''.join(f'- {model}: {status}\n' for model, status in localized_devices['en'].items()) + '\n## Links\n\n- [Website](' + base + ')\n- [Installer](' + repo + '-Installer/releases/latest)\n- [Source and current documentation](' + repo + ')\n', encoding='utf-8')
