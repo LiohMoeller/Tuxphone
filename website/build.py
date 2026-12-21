@@ -7,7 +7,7 @@ src, out = Path('website'), Path('_site')
 if out.exists():
     shutil.rmtree(out)
 out.mkdir()
-for path in [src/'site.css',src/'site.js',src/'icon.png',Path('mobile/solar-system.jpg'),Path('mobile/CREDITS')]:
+for path in [src/'site.css',src/'site.js',src/'icon.png',src/'social.jpg',Path('mobile/solar-system.jpg'),Path('mobile/CREDITS')]:
     shutil.copy(path,out/path.name)
 style_version = hashlib.sha256((src/'site.css').read_bytes()).hexdigest()[:12]
 script_version = hashlib.sha256((src/'site.js').read_bytes()).hexdigest()[:12]
@@ -205,6 +205,17 @@ for code,label in names.items():
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tuxphone · {a} {b}</title><meta name="description" content="{intro}">
 <meta name="theme-color" content="#090e19">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Tuxphone">
+<meta property="og:title" content="Tuxphone · {a} {b}">
+<meta property="og:description" content="{intro}">
+<meta property="og:url" content="{base}{code}/">
+<meta property="og:image" content="{base}social.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Tuxphone · Linux · Plasma Mobile">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="{base}social.jpg">
 <link rel="canonical" href="{base}{code}/">{links}
 <link rel="alternate" hreflang="x-default" href="{base}">
 <link rel="icon" href="../icon.png"><link rel="stylesheet" href="../site.css?v={style_version}">
