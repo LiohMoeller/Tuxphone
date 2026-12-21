@@ -9,12 +9,18 @@ QCOM = "[Content]\nKernelCommandLine=\n" + WEAK + "\n        firmware_class.path
 IMMUTABLE = "[Content]\nKernelCommandLine=\n" + STRONG + "\n        usrhash=\n"
 
 class KernelPolicyTests(unittest.TestCase):
-    def test_signed_policy_retained_and_empty_hash_removed(self):
+    def test_signed_policy_retained_and_ota_slot_discovery_preserved(self):
         q, i = normalize(QCOM, IMMUTABLE)
         self.assertNotIn(WEAK, q)
         self.assertIn("firmware_class.path=", q)
         self.assertEqual(i.count(STRONG), 1)
-        self.assertNotIn("usrhash=\n", i)
+        self.assertEqual(i, IMMUTABLE)
+
+    def test_preserve_version_filter_and_signed_discovery(self):
+        profile = IMMUTABLE + "        systemd.image_filter=usr=tp-%v:usr-verity=tp-%v-v:usr-verity-sig=tp-%v-vs\n"
+        _, result = normalize(QCOM, profile)
+        self.assertEqual(result, profile)
+        self.assertEqual(result.count("usrhash="), 1)
 
     def test_reject_changed_upstream_policy(self):
         with self.assertRaises(ValueError):

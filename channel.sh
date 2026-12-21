@@ -35,12 +35,22 @@ import sys
 p = Path(sys.argv[1])
 data = p.read_text()
 lines = data.splitlines(keepends=True)
-matches = [i for i, line in enumerate(lines) if line.strip().startswith("%M_@v_%a.efi")]
-if len(matches) != 1:
+# Require the exact pinned upstream architecture-aware templates, regardless
+# of their position within the multiline MatchPattern declaration.
+tokens = [line.strip().split()[0].removeprefix("MatchPattern=")
+          for line in lines if line.strip() and not line.lstrip().startswith("#")]
+expected = ("%M_@v_%a+@l.efi", "%M_@v_%a.efi")
+if any(tokens.count(pattern) != 1 for pattern in expected):
     raise SystemExit("Unexpected upstream UKI boot-assessment patterns")
-i = matches[0]
-assert lines[i - 1].strip().startswith("%M_@v_%a+@l.efi"), "Unexpected UKI pattern order"
-lines.insert(i, "             %M_@v_%a+@l-@d.efi " + chr(92) + "\n")
+new_pattern = "%M_@v_%a+@l-@d.efi"
+if new_pattern in tokens:
+    raise SystemExit("UKI boot-assessment pattern already present")
+i = next(i for i, line in enumerate(lines)
+         if line.strip() and not line.lstrip().startswith("#")
+         and line.strip().split()[0].removeprefix("MatchPattern=") == expected[0])
+if not lines[i].rstrip().endswith(chr(92)):
+    raise SystemExit("Unexpected upstream UKI MatchPattern continuation")
+lines.insert(i + 1, "             " + new_pattern + " " + chr(92) + "\n")
 p.write_text("".join(lines))
 PATTERN
     grep -Fq '%M_@v_%a+@l-@d.efi' "work/base/$file"

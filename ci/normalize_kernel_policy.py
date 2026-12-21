@@ -15,13 +15,13 @@ def normalize(qcom: str, immutable: str) -> tuple[str, str]:
     if immutable.count("        usrhash=\n") != 1:
         raise ValueError("Unexpected upstream empty usrhash")
     qcom = qcom.replace(WEAK + "\n", "")
-    immutable = immutable.replace("        usrhash=\n", "")
+    # Keep upstream's trailing usrhash= reset. OTA writes to existing GPT
+    # slots whose PARTUUIDs need not match the new image's hash-derived
+    # UUIDs. Let dissect select by image_filter and enforce usr=signed.
     policies = [line.strip() for line in (qcom + immutable).splitlines()
                 if line.strip().startswith("systemd.image_policy=")]
     if policies != [STRONG.strip()]:
         raise ValueError("Image must retain exactly one signed usr policy")
-    if any(line.strip() == "usrhash=" for line in immutable.splitlines()):
-        raise ValueError("Empty usrhash remains")
     return qcom, immutable
 
 
