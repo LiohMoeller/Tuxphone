@@ -134,6 +134,8 @@ jobs:
           compression-level: ${{ inputs.ota && 1 || 0 }}
       - name: Boot a throwaway snapshot and check graphics and login services
         working-directory: out/qemu
+        env:
+          TUXPHONE_FAST_PREVIEW_TEST: ${{ inputs.ota && '0' || '1' }}
         run: |
           sudo apt-get update
           sudo apt-get install -y qemu-system-arm qemu-efi-aarch64 qemu-system-gui
