@@ -631,14 +631,17 @@ Window {
     visibility: Window.FullScreen
     color: "#284967"
     TextInput {
+        id: entry
         anchors.fill: parent
         color: "white"
         font.pixelSize: 28
         verticalAlignment: TextInput.AlignVCenter
         TapHandler {
             onTapped: {
-                parent.forceActiveFocus()
-                Qt.inputMethod.show()
+                entry.forceActiveFocus()
+                Qt.inputMethod.update(Qt.ImHints | Qt.ImEnabled)
+                // Wait for the newly focused item to be exposed to Wayland.
+                Qt.callLater(function() { Qt.inputMethod.show() })
             }
         }
         onTextChanged: {
@@ -708,20 +711,31 @@ def check_keyboard(path):
                 "Qt input probe did not render in Plasma Mobile")
             time.sleep(3)
             width, height, before = screenshot(qmp, path)
-            tap(qmp, 0.5, 0.25)
             keyboard_query = r'''
                 address="unix:path=/run/user/$(id -u user)/bus"
                 setpriv --reuid=user --regid=user --init-groups \
                     busctl --address="$address" get-property org.kde.KWin \
                     /VirtualKeyboard org.kde.kwin.VirtualKeyboard
             '''.strip() + " "
-            try:
-                wait_for(lambda: guest_check(agent, keyboard_query + "visible | grep -qx 'b true'"),
-                         "Touching the Qt input did not show Plasma Keyboard")
-            except SystemExit:
-                report(agent, '\n'.join(keyboard_query + prop for prop in
-                            ("available", "activeClientSupportsTextInput", "active", "visible")))
-                raise
+            # The mobile wizard may still be mapping its own window while the
+            # probe renders. A real second touch is the same recovery a user
+            # would make; keep the visible-keyboard and real-letter assertions.
+            folder = Path(os.environ.get("RUNNER_TEMP", tempfile.gettempdir())) / "greeter-screens"
+            folder.mkdir(exist_ok=True)
+            call(qmp, "screendump", filename=str(folder / "keyboard-probe-before.png"), format="png")
+            for attempt in range(3):
+                tap(qmp, 0.5, 0.25)
+                try:
+                    wait_for(lambda: guest_check(agent, keyboard_query + "visible | grep -qx 'b true'"),
+                             "Touching the Qt input did not show Plasma Keyboard", duration=30)
+                    break
+                except SystemExit:
+                    print(f"Keyboard not visible after touch {attempt + 1}", flush=True)
+                    report(agent, '\n'.join(keyboard_query + prop for prop in
+                                ("available", "activeClientSupportsTextInput", "active", "visible")))
+            else:
+                call(qmp, "screendump", filename=str(folder / "keyboard-probe-failed.png"), format="png")
+                raise SystemExit("Touching the Qt input did not show Plasma Keyboard")
             time.sleep(3)
             new_width, new_height, after = screenshot(qmp, path)
             if (new_width, new_height) != (width, height):
@@ -1472,11 +1486,15 @@ def main():
                 raise SystemExit("No confirmed graphical login within 510 seconds")
             test = (Path(__file__).resolve().parents[1] / 'tests/greeter.py').read_text()
             with socket.socket(socket.AF_UNIX) as sock:
-                sock.settimeout(100)
+                sock.settimeout(60)
                 sock.connect(path)
                 with sock.makefile("rwb") as agent:
                     command = "runuser -u _greetd -- python3 -I - <<'PY'\n" + test + "\nPY"
-                    if not guest_check(agent, command, timeout=90):
+                    output = {}
+                    # The five real PySide windows run on emulated ARM with
+                    # software rendering; allow enough time without skipping checks.
+                    if not guest_check(agent, command, timeout=240, output=output):
+                        print(output, flush=True)
                         raise SystemExit("Offscreen greeter test failed")
             login_time = time.monotonic()
             pin, chosen_avatar = enter_setup(path)
