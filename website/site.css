@@ -100,3 +100,8 @@ body:has(#tour[open]){overflow:hidden}
 #tour.portrait video{aspect-ratio:9/19;max-height:calc(97dvh - 90px);object-fit:contain}
 .video-fallback:not([hidden]){display:block;text-align:center;padding:12px}
 @media(max-height:460px){#tour:not(.portrait){width:min(94vw,calc((100dvh - 72px)*16/9))}.tour-bar{font-size:13px;padding-block:2px}}
+
+/* Personal project byline, subordinate to the existing wordmark. */
+.brand-label{display:flex;flex-direction:column;gap:3px;line-height:1.15;white-space:nowrap}
+.brand-credit{font-size:11px;font-weight:500;letter-spacing:0;color:#bdc6d7}
+@media(max-width:365px){.brand-credit{font-size:10px}}
