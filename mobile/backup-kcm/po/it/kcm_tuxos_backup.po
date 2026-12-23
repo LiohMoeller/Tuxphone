@@ -165,14 +165,8 @@ msgstr "Server Nextcloud"
 msgid "The backup server is not reachable. Check your connection."
 msgstr "Il server di backup non è raggiungibile. Controlla la connessione."
 
-msgid "Waiting for an unmetered connection."
-msgstr "In attesa di una connessione non a consumo."
-
 msgid "Do not back up Downloads"
 msgstr "Non salvare i download"
-
-msgid "Only back up over unmetered connections"
-msgstr "Esegui backup solo su connessioni non a consumo"
 
 msgid "The automatic backup will resume when the connection is available."
 msgstr "Il backup automatico riprenderà quando la connessione sarà disponibile."
@@ -225,26 +219,47 @@ msgstr "Aiuto"
 msgid "Backup help"
 msgstr "Aiuto per il backup"
 
-msgid "Your personal files, settings and app data are backed up. Installed Flatpak programs, caches and the trash are excluded. Downloads can be excluded."
-msgstr "Vengono salvati i tuoi file personali, le impostazioni e i dati delle app. I programmi Flatpak installati, la cache e il cestino sono esclusi. Puoi escludere i download."
-
-msgid "In Nextcloud, create an app password under Personal settings → Security. Choose a separate backup password and keep it safe."
-msgstr "Crea una password per l’app in Nextcloud in Impostazioni personali → Sicurezza. Scegli una password del backup separata e conservala al sicuro."
-
-msgid "Automatic backups run only when you enable a schedule. Cloud backups can wait for an unmetered connection."
-msgstr "I backup automatici vengono eseguiti solo se attivi una pianificazione. I backup cloud possono attendere una connessione non a consumo."
-
-msgid "Choose how long to keep backups. Older versions from this device are removed after a successful new backup. The latest is always kept."
-msgstr "Scegli per quanto tempo conservare i backup. Le versioni più vecchie di questo dispositivo vengono rimosse dopo un nuovo backup riuscito. L’ultimo viene sempre conservato."
-
-msgid "Restore individual files or a full backup into a new folder. You can also reinstall saved apps from known sources. Current files are not overwritten."
-msgstr "Ripristina singoli file o un backup completo in una nuova cartella. Puoi anche reinstallare le app salvate da fonti conosciute. I file attuali non vengono sovrascritti."
-
-msgid "An external drive also protects you if the computer's internal drive fails."
-msgstr "Un’unità esterna ti protegge anche in caso di guasto dell’unità interna del computer."
-
 msgid "Keep encrypted versions of your personal files on Nextcloud. You can recover individual files or a whole backup."
 msgstr "Conserva versioni cifrate dei tuoi file personali su Nextcloud. Puoi recuperare singoli file o un intero backup."
 
 msgid "Keep your backup password somewhere safe, separately from your phone."
 msgstr "Conserva la password di backup in un luogo sicuro, separato dal telefono."
+
+msgid "What is backed up?"
+msgstr "Che cosa viene salvato?"
+
+msgid "Your photos, documents, settings and app data are included. Installed Flatpak apps, caches and the trash stay out. You can leave out Downloads, too."
+msgstr "Le tue foto, i documenti, le impostazioni e i dati delle app sono inclusi. Le app Flatpak installate, la cache e il cestino restano esclusi. Puoi anche escludere la cartella Scaricati."
+
+msgid "Your Nextcloud passwords"
+msgstr "Le tue password Nextcloud"
+
+msgid "Create an app password in Nextcloud under Personal settings → Security. Choose a separate password for your encrypted backup. Keep it somewhere safe, as you will need it to get your files back."
+msgstr "Crea una password per app in Nextcloud, in Impostazioni personali → Sicurezza. Scegli una password diversa per il tuo backup cifrato. Conservala al sicuro, perché ti servirà per recuperare i file."
+
+msgid "Make backups a habit"
+msgstr "Prendi l’abitudine di fare backup"
+
+msgid "Choose daily or weekly backups, or start one yourself. If you avoid mobile data and metered connections, Nextcloud backups only run on a suitable connection. Scheduled backups resume automatically when one is available."
+msgstr "Scegli un backup giornaliero o settimanale, oppure avvialo tu. Se eviti i dati mobili e le connessioni a consumo, i backup Nextcloud partono solo con una connessione adatta. Quelli programmati riprendono automaticamente appena è disponibile."
+
+msgid "Keep the versions you need"
+msgstr "Conserva le versioni che ti servono"
+
+msgid "You decide how long to keep your backups. If you set a time limit, older versions from this device are removed only after a new backup succeeds. Your latest backup is always kept."
+msgstr "Decidi tu quanto a lungo conservare i backup. Se imposti un limite di tempo, le versioni precedenti di questo dispositivo vengono rimosse solo dopo un nuovo backup riuscito. L’ultimo viene sempre conservato."
+
+msgid "Get your files back"
+msgstr "Recupera i tuoi file"
+
+msgid "Choose a backup date and recover a single file, a folder or the whole backup. Restored files go into a new folder, so your current files stay untouched. You can also reinstall saved apps from known sources."
+msgstr "Scegli la data di un backup e recupera un file, una cartella o l’intero backup. I file ripristinati finiscono in una nuova cartella, senza modificare quelli attuali. Puoi anche reinstallare le app salvate da fonti conosciute."
+
+msgid "Avoid mobile data and metered connections"
+msgstr "Evita i dati mobili e le connessioni a consumo"
+
+msgid "Only runs Nextcloud backups when your device reports a connection without a data limit."
+msgstr "Esegue i backup Nextcloud solo quando il dispositivo rileva una connessione senza limiti di dati."
+
+msgid "Waiting for a connection without a data limit."
+msgstr "In attesa di una connessione senza limiti di dati."

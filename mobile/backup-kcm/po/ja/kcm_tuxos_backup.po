@@ -165,14 +165,8 @@ msgstr "Nextcloud サーバー"
 msgid "The backup server is not reachable. Check your connection."
 msgstr "バックアップサーバーに接続できません。接続を確認してください。"
 
-msgid "Waiting for an unmetered connection."
-msgstr "従量制でない接続を待機しています。"
-
 msgid "Do not back up Downloads"
 msgstr "ダウンロードをバックアップしない"
-
-msgid "Only back up over unmetered connections"
-msgstr "従量制でない接続でのみバックアップ"
 
 msgid "The automatic backup will resume when the connection is available."
 msgstr "接続が利用可能になると自動バックアップが再開されます。"
@@ -225,26 +219,47 @@ msgstr "ヘルプ"
 msgid "Backup help"
 msgstr "バックアップのヘルプ"
 
-msgid "Your personal files, settings and app data are backed up. Installed Flatpak programs, caches and the trash are excluded. Downloads can be excluded."
-msgstr "個人ファイル、設定、アプリのデータがバックアップされます。インストール済み Flatpak プログラム、キャッシュ、ごみ箱は除外されます。ダウンロードも除外できます。"
-
-msgid "In Nextcloud, create an app password under Personal settings → Security. Choose a separate backup password and keep it safe."
-msgstr "Nextcloud の個人設定 → セキュリティでアプリパスワードを作成してください。別のバックアップ用パスワードを選び、安全に保管してください。"
-
-msgid "Automatic backups run only when you enable a schedule. Cloud backups can wait for an unmetered connection."
-msgstr "自動バックアップはスケジュールを有効にした場合のみ実行されます。クラウドバックアップは従量制でない接続を待つことができます。"
-
-msgid "Choose how long to keep backups. Older versions from this device are removed after a successful new backup. The latest is always kept."
-msgstr "バックアップを保存する期間を選択します。新しいバックアップが成功した後に、このデバイスの古い履歴が削除されます。最新のバックアップは常に保持されます。"
-
-msgid "Restore individual files or a full backup into a new folder. You can also reinstall saved apps from known sources. Current files are not overwritten."
-msgstr "個別のファイルまたはバックアップ全体を新しいフォルダーに復元します。既知の提供元から保存済みアプリを再インストールすることもできます。現在のファイルは上書きされません。"
-
-msgid "An external drive also protects you if the computer's internal drive fails."
-msgstr "外部ドライブは、コンピューターの内部ドライブが故障した場合にもデータを保護します。"
-
 msgid "Keep encrypted versions of your personal files on Nextcloud. You can recover individual files or a whole backup."
 msgstr "個人ファイルの暗号化されたバージョンを Nextcloud に保存します。個別のファイルやバックアップ全体を復元できます。"
 
 msgid "Keep your backup password somewhere safe, separately from your phone."
 msgstr "バックアップのパスワードはスマートフォンとは別の安全な場所に保管してください。"
+
+msgid "What is backed up?"
+msgstr "何がバックアップされるの？"
+
+msgid "Your photos, documents, settings and app data are included. Installed Flatpak apps, caches and the trash stay out. You can leave out Downloads, too."
+msgstr "写真、書類、設定、アプリのデータが対象です。インストール済みの Flatpak アプリ本体、キャッシュ、ごみ箱は対象外です。ダウンロードフォルダーも除外できます。"
+
+msgid "Your Nextcloud passwords"
+msgstr "Nextcloud のパスワード"
+
+msgid "Create an app password in Nextcloud under Personal settings → Security. Choose a separate password for your encrypted backup. Keep it somewhere safe, as you will need it to get your files back."
+msgstr "Nextcloud の個人設定 → セキュリティでアプリパスワードを作成しましょう。暗号化バックアップには別のパスワードを選んでください。ファイルを復元するときに必要なので、安全な場所に保管しましょう。"
+
+msgid "Make backups a habit"
+msgstr "こまめにバックアップしよう"
+
+msgid "Choose daily or weekly backups, or start one yourself. If you avoid mobile data and metered connections, Nextcloud backups only run on a suitable connection. Scheduled backups resume automatically when one is available."
+msgstr "毎日または毎週の自動バックアップを選ぶことも、自分で開始することもできます。モバイルデータ通信や従量制接続を避ける設定にすると、Nextcloud へのバックアップは適切な接続時だけ実行されます。予定していたバックアップは、接続が使えるようになると自動的に再開します。"
+
+msgid "Keep the versions you need"
+msgstr "必要な世代を残そう"
+
+msgid "You decide how long to keep your backups. If you set a time limit, older versions from this device are removed only after a new backup succeeds. Your latest backup is always kept."
+msgstr "バックアップを残す期間は自分で決められます。期限を設定すると、この端末の古い世代は新しいバックアップが成功した後にだけ削除されます。最新のバックアップは必ず残ります。"
+
+msgid "Get your files back"
+msgstr "ファイルを取り戻そう"
+
+msgid "Choose a backup date and recover a single file, a folder or the whole backup. Restored files go into a new folder, so your current files stay untouched. You can also reinstall saved apps from known sources."
+msgstr "バックアップの日付を選んで、ファイルひとつ、フォルダー、または全体を復元できます。復元先は新しいフォルダーなので、今あるファイルはそのままです。保存済みのアプリも、既知の配布元から再インストールできます。"
+
+msgid "Avoid mobile data and metered connections"
+msgstr "モバイルデータ通信や従量制接続を避ける"
+
+msgid "Only runs Nextcloud backups when your device reports a connection without a data limit."
+msgstr "端末がデータ量に制限のない接続を検出したときだけ、Nextcloud へバックアップします。"
+
+msgid "Waiting for a connection without a data limit."
+msgstr "データ量に制限のない接続を待っています。"
