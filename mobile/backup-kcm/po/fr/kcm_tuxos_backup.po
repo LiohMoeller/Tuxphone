@@ -263,3 +263,31 @@ msgstr "Les sauvegardes Nextcloud ne se font que si ton appareil détecte une co
 
 msgid "Waiting for a connection without a data limit."
 msgstr "En attente d’une connexion sans limite de données."
+
+
+
+msgid "Personal folder"
+msgstr "Dossier personnel"
+
+
+msgid "Selected:"
+msgstr "Sélection :"
+
+msgid "Clear selection"
+msgstr "Effacer la sélection"
+
+msgid "Show hidden files"
+msgstr "Afficher les fichiers cachés"
+
+msgid "Backup password"
+msgstr "Mot de passe de la sauvegarde"
+
+msgid "Enter the password you used to encrypt this backup."
+msgstr "Saisis le mot de passe utilisé pour chiffrer la sauvegarde."
+
+
+msgid "Select everything"
+msgstr "Tout sélectionner"
+
+msgid "Everything selected"
+msgstr "Tout est sélectionné"

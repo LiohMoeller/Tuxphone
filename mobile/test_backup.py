@@ -59,6 +59,21 @@ class Backend(unittest.TestCase):
         self.assertEqual(env["RCLONE_CONFIG_TUXOS_VENDOR"],"other")
         self.assertNotIn("disposable-token",str(env))
 
+    def test_selected_restore_arguments(self):
+        fake_id="a"*64
+        with patch.object(b,"require_config",return_value={}),patch.object(b,"restic") as restic:
+            result=b.restore({"id":fake_id,"paths":["/home/user/Documents/a [*?].txt","/home/user/Pictures","/home/user/Pictures"]})
+            args=restic.call_args.args[1:]
+            self.assertIn("--verify",args)
+            self.assertIn("--overwrite",args)
+            self.assertIn("never",args)
+            self.assertIn("--include="+b.pattern("/home/user/Documents/a [*?].txt"),args)
+            self.assertEqual(args.count("--include=/home/user/Pictures"),1)
+            self.assertTrue(Path(result["target"]).is_dir())
+            for data in ({"paths":[]},{"paths":["/"]},{"paths":["/home/../etc"]},{"paths":["/home/user"],"path":"/"},{"paths":["/home/user"],"installApps":True},{"paths":"bad"}):
+                with self.assertRaisesRegex(b.Error,"invalid"):
+                    b.restore(dict(data,id=fake_id))
+
     def test_real_roundtrip(self):
         restic=os.environ.get("TEST_RESTIC") or shutil.which(b.RESTIC)
         if not restic: self.skipTest("restic not installed")
@@ -95,6 +110,10 @@ class Backend(unittest.TestCase):
             restored=Path(result["target"])/str(f).lstrip("/")
             self.assertEqual(restored.read_text(),"first version")
             self.assertEqual(f.read_text(),"second version")
+            selected=Path(b.restore({"id":original,"paths":[str(f),str(appdata)]})["target"])
+            self.assertEqual((selected/str(f).lstrip("/")).read_text(),"first version")
+            self.assertEqual((selected/str(appdata).lstrip("/")).read_text(),"personal app data")
+            self.assertFalse((selected/str(downloaded).lstrip("/")).exists())
             whole=Path(b.restore({"id":original,"path":"/"})["target"])
             self.assertEqual((whole/str(f).lstrip("/")).read_text(),"first version")
             self.assertFalse((whole/str(b.ROOT).lstrip("/")).exists())
@@ -231,7 +250,7 @@ class MobilePackaging(unittest.TestCase):
         import re
         root=Path(__file__).resolve().parent
         helper=root/"backupctl.py"
-        self.assertEqual(hashlib.sha256(helper.read_bytes()).hexdigest(),"660df27d060246337d3d1937eb01fcf5ff12d058c8404cbc8e7c4a5f0dddabe7")
+        self.assertEqual(hashlib.sha256(helper.read_bytes()).hexdigest(),"31c9a18564947c761e9ecce74b33b8a2e1818b6f22217c3588ab9df84d979c74")
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/"tuxphone"/"backupctl.py"
             path.parent.mkdir()

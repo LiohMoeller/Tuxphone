@@ -263,3 +263,31 @@ msgstr "端末がデータ量に制限のない接続を検出したときだけ
 
 msgid "Waiting for a connection without a data limit."
 msgstr "データ量に制限のない接続を待っています。"
+
+
+
+msgid "Personal folder"
+msgstr "個人用フォルダー"
+
+
+msgid "Selected:"
+msgstr "選択済み:"
+
+msgid "Clear selection"
+msgstr "選択を解除"
+
+msgid "Show hidden files"
+msgstr "隠しファイルを表示"
+
+msgid "Backup password"
+msgstr "バックアップのパスワード"
+
+msgid "Enter the password you used to encrypt this backup."
+msgstr "バックアップの暗号化に使ったパスワードを入力してください。"
+
+
+msgid "Select everything"
+msgstr "すべて選択"
+
+msgid "Everything selected"
+msgstr "すべて選択済み"

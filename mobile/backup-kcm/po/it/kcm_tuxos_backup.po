@@ -263,3 +263,31 @@ msgstr "Esegue i backup Nextcloud solo quando il dispositivo rileva una connessi
 
 msgid "Waiting for a connection without a data limit."
 msgstr "In attesa di una connessione senza limiti di dati."
+
+
+
+msgid "Personal folder"
+msgstr "Cartella personale"
+
+
+msgid "Selected:"
+msgstr "Selezionati:"
+
+msgid "Clear selection"
+msgstr "Cancella selezione"
+
+msgid "Show hidden files"
+msgstr "Mostra file nascosti"
+
+msgid "Backup password"
+msgstr "Password del backup"
+
+msgid "Enter the password you used to encrypt this backup."
+msgstr "Inserisci la password con cui hai cifrato il backup."
+
+
+msgid "Select everything"
+msgstr "Seleziona tutto"
+
+msgid "Everything selected"
+msgstr "Tutto selezionato"

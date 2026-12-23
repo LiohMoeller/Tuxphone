@@ -547,10 +547,18 @@ def reinstall_apps(apps):
 
 def restore(data):
     selected = snapshot_id(data.get("id"))
-    path = snapshot_path(data.get("path", "/"))
+    if "paths" in data:
+        values = data["paths"]
+        if "path" in data or not isinstance(values, list) or not 1 <= len(values) <= 1000:
+            raise Error("invalid")
+        paths = list(dict.fromkeys(snapshot_path(value) for value in values))
+        if "/" in paths:
+            raise Error("invalid")
+    else:
+        paths = [snapshot_path(data.get("path", "/"))]
     config = require_config()
     install_apps = data.get("installApps", False)
-    if not isinstance(install_apps, bool) or (install_apps and path != "/"):
+    if not isinstance(install_apps, bool) or (install_apps and paths != ["/"]):
         raise Error("invalid")
     apps = snapshot_apps(config, selected) if install_apps else []
     RECOVERY.mkdir(mode=0o700, exist_ok=True)
@@ -560,8 +568,8 @@ def restore(data):
     # never overwrite the active home, never follow an existing recovery symlink.
     target = Path(tempfile.mkdtemp(prefix=dt.datetime.now().strftime("%Y%m%d-"), dir=RECOVERY))
     args = ["restore", selected, "--target", str(target), "--overwrite", "never", "--verify"]
-    if path != "/":
-        args += ["--include=" + pattern(path)]
+    if paths != ["/"]:
+        args += ["--include=" + pattern(path) for path in paths]
     restic(config, *args)
     result = {"target": str(target)}
     if install_apps:

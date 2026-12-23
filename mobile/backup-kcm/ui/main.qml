@@ -19,6 +19,11 @@ KCM.SimpleKCM {
     property string snapshot: ""
     property string folder: "/"
     property string parentFolder: "/"
+    property string backupRoot: "/"
+    property var selectedPaths: []
+    property bool showHidden: false
+    property bool allSelected: false
+    property bool fetchAppsAfterListing: false
     property string recovered: ""
     property string error: ""
     property bool choosingBackup: false
@@ -41,23 +46,35 @@ KCM.SimpleKCM {
         default: return tr("The operation failed. Check the connection and try again.")
         }
     }
-    function loadSnapshots() { choosingBackup=true; snapshot=""; entries=[]; snapshots=[]; appCount=0; reinstall.checked=false; kcm.request("snapshots", {}) }
+    function loadSnapshots() { choosingBackup=true; snapshot=""; selectedPaths=[]; allSelected=false; showHidden=false; recovered=""; entries=[]; snapshots=[]; appCount=0; reinstall.checked=false; kcm.request("snapshots", {}) }
     function loadApps(id) {
         appCount=0; reinstall.checked=false
         if (id) kcm.request("apps", {id:id})
     }
     function selectBackup(id) {
-        snapshot=""; entries=[]; loadApps(id)
+        snapshot=""; selectedPaths=[]; allSelected=false; entries=[]; appCount=0; reinstall.checked=false
+        fetchAppsAfterListing=true; browseSnapshot(id)
     }
-    function browse(id, path) { snapshot=id; kcm.request("list", {id:id,path:path}) }
+    function browse(id, path) { snapshot=id; entries=[]; kcm.request("list", {id:id,path:path}) }
     function browseSnapshot(id) {
         const chosen = snapshots.find(item => item.id === id)
         const start = chosen && chosen.paths.length === 1 ? chosen.paths[0] : "/"
+        backupRoot=start; folder=start; parentFolder=start; selectedPaths=[]; allSelected=false; showHidden=false
         browse(id, start)
     }
-    function startRestore(path, id, apps) {
+    function togglePath(path) {
+        const selected=selectedPaths.indexOf(path)
+        if (selected>=0) selectedPaths=selectedPaths.filter(p => p!==path)
+        else if (selectedPaths.length<1000) selectedPaths=selectedPaths.concat([path])
+    }
+    function folderLabel() {
+        if (folder === backupRoot) return tr("Personal folder")
+        return tr("Personal folder") + " / " + folder.slice(backupRoot === "/" ? 1 : backupRoot.length + 1).split("/").join(" / ")
+    }
+    function restoreSelection() {
         recovered=""; appRestoreResult=({})
-        kcm.request("restore", {id:id || snapshot,path:path,installApps:!!apps})
+        if (allSelected) kcm.request("restore", {id:snapshot,path:"/",installApps:reinstall.visible && reinstall.checked})
+        else kcm.request("restore", {id:snapshot,paths:selectedPaths,installApps:false})
     }
     Component.onCompleted: kcm.request("status", {})
     Connections {
@@ -78,14 +95,16 @@ KCM.SimpleKCM {
                 }
             } else if (kcm.action==="snapshots") {
                 snapshots=result.snapshots
-                if (snapshots.length) Qt.callLater(function() { root.loadApps(versions.currentValue) })
+                if (snapshots.length) Qt.callLater(function() { root.selectBackup(versions.currentValue) })
             } else if (kcm.action==="apps") {
                 appCount=result.appCount
             } else if (kcm.action==="list") {
                 entries=result.entries; folder=result.path; parentFolder=result.parent
+                if (fetchAppsAfterListing) { fetchAppsAfterListing=false; Qt.callLater(function() { if (choosingBackup) root.loadApps(snapshot) }) }
             } else if (kcm.action==="restore") {
                 recovered=result.target
                 appRestoreResult=result
+                choosingBackup=false; snapshot=""; selectedPaths=[]; allSelected=false
             }
         }
     }
@@ -295,7 +314,7 @@ KCM.SimpleKCM {
                     icon.name: "go-previous"
                     Accessible.name: root.tr("Back")
                     enabled: !kcm.interactiveBusy
-                    onClicked: choosingBackup=false
+                    onClicked: { choosingBackup=false; snapshot=""; selectedPaths=[]; allSelected=false }
                 }
             }
             QQC.Label {
@@ -311,48 +330,42 @@ KCM.SimpleKCM {
                 textRole: "label"; valueRole: "id"
                 onActivated: root.selectBackup(currentValue)
             }
-            QQC.Label { visible: !snapshots.length; text: root.tr("No backups found.") }
-            QQC.Button {
-                Layout.fillWidth: true
-                visible: snapshots.length > 0 && snapshot === ""
-                enabled: !kcm.interactiveBusy
-                text: root.tr("Browse backup")
-                onClicked: root.browseSnapshot(versions.currentValue)
+            QQC.Label { visible: !snapshots.length && !kcm.interactiveBusy; text: root.tr("No backups found.") }
+            QQC.CheckBox {
+                visible: snapshot !== ""
+                text: root.tr("Select everything")
+                checked: root.allSelected
+                enabled: !kcm.interactiveBusy && !backupStatus.running
+                onClicked: { root.allSelected=checked; root.selectedPaths=[]; if (!checked) reinstall.checked=false }
             }
             QQC.CheckBox {
                 id: reinstall
-                visible: root.appCount > 0
+                visible: root.appCount > 0 && root.allSelected
                 enabled: !kcm.interactiveBusy && !backupStatus.running
                 text: root.tr("Also reinstall my apps") + " (" + root.appCount + ")"
                 checked: false
             }
-            QQC.Button {
-                visible: snapshots.length > 0
-                Layout.fillWidth: true
-                text: root.tr("Restore complete backup")
-                enabled: !kcm.interactiveBusy && !backupStatus.running
-                onClicked: root.startRestore("/", versions.currentValue, reinstall.visible && reinstall.checked)
-            }
-            ColumnLayout {
+            RowLayout {
                 visible: snapshot !== ""
                 Layout.fillWidth: true
-                RowLayout {
-                    Layout.fillWidth: true
-                    QQC.ToolButton {
-                        icon.name: "go-up"
-                        Accessible.name: root.tr("Parent folder")
-                        enabled: !kcm.interactiveBusy && folder !== "/"
-                        onClicked: root.browse(snapshot,parentFolder)
-                    }
-                    QQC.Label { Layout.fillWidth: true; text: folder; elide: Text.ElideMiddle }
+                QQC.ToolButton {
+                    icon.name: "go-up"
+                    Accessible.name: root.tr("Parent folder")
+                    enabled: !kcm.interactiveBusy && folder !== backupRoot
+                    onClicked: root.browse(snapshot,parentFolder)
                 }
-                QQC.Button {
+                QQC.Label {
                     Layout.fillWidth: true
-                    visible: folder !== "/"
-                    text: root.tr("Restore this folder")
-                    enabled: !kcm.interactiveBusy && !backupStatus.running
-                    onClicked: root.startRestore(folder)
+                    text: root.folderLabel()
+                    elide: Text.ElideLeft
+                    font.bold: true
                 }
+            }
+            QQC.CheckBox {
+                visible: snapshot !== ""
+                text: root.tr("Show hidden files")
+                checked: root.showHidden
+                onToggled: root.showHidden=checked
             }
             QQC.ScrollView {
                 visible: snapshot !== ""
@@ -362,36 +375,53 @@ KCM.SimpleKCM {
                 ListView {
                     id: fileList
                     clip: true
-                    model: entries
+                    model: entries.filter(entry => root.showHidden || !entry.name.startsWith("."))
                     delegate: QQC.ItemDelegate {
                         required property var modelData
-                        required property int index
                         width: fileList.width
-                        highlighted: index === fileList.currentIndex
                         enabled: !kcm.interactiveBusy && !backupStatus.running
                         onClicked: {
-                            fileList.currentIndex=index
                             if (modelData.directory) root.browse(snapshot,modelData.path)
+                            else if (!root.allSelected) root.togglePath(modelData.path)
                         }
                         contentItem: RowLayout {
+                            QQC.CheckBox {
+                                checked: root.allSelected || root.selectedPaths.includes(modelData.path)
+                                enabled: !root.allSelected
+                                Accessible.name: modelData.name
+                                onClicked: root.togglePath(modelData.path)
+                            }
                             Kirigami.Icon { source: modelData.directory ? "folder" : "text-x-generic"; Layout.preferredWidth: 24; Layout.preferredHeight: 24 }
                             QQC.Label { text: modelData.name; elide: Text.ElideRight; Layout.fillWidth: true }
-                            QQC.ToolButton {
-                                icon.name: "document-revert"
-                                Accessible.name: root.tr("Restore")
-                                onClicked: root.startRestore(modelData.path)
+                            Kirigami.Icon {
+                                visible: modelData.directory
+                                source: "go-next"
+                                Layout.preferredWidth: 18; Layout.preferredHeight: 18
                             }
                         }
                     }
                 }
             }
-        }
-        QQC.Label {
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            visible: backupStatus.configured
-            opacity: 0.8
-            text: root.tr("Keep your backup password somewhere safe, separately from your phone.")
+            RowLayout {
+                visible: snapshot !== ""
+                Layout.fillWidth: true
+                QQC.Label {
+                    Layout.fillWidth: true
+                    text: root.allSelected ? root.tr("Everything selected") : root.tr("Selected:") + " " + root.selectedPaths.length
+                }
+                QQC.Button {
+                    text: root.tr("Clear selection")
+                    enabled: (root.allSelected || root.selectedPaths.length > 0) && !kcm.interactiveBusy
+                    onClicked: { root.selectedPaths=[]; root.allSelected=false; reinstall.checked=false }
+                }
+            }
+            QQC.Button {
+                visible: snapshot !== ""
+                Layout.fillWidth: true
+                text: root.tr("Restore")
+                enabled: (root.allSelected || root.selectedPaths.length > 0) && !kcm.interactiveBusy && !backupStatus.running
+                onClicked: root.restoreSelection()
+            }
         }
     }
 
@@ -520,14 +550,14 @@ KCM.SimpleKCM {
                     }
                     QQC.TextField {
                         id: password
-                        Kirigami.FormData.label: root.tr("Backup password (at least 8 characters)")
+                        Kirigami.FormData.label: (setup.mode==="new" ? root.tr("Backup password (at least 8 characters)") : root.tr("Backup password"))
                         Layout.fillWidth: true
-                        Accessible.name: root.tr("Backup password (at least 8 characters)")
+                        Accessible.name: (setup.mode==="new" ? root.tr("Backup password (at least 8 characters)") : root.tr("Backup password"))
                         echoMode: TextInput.Password
                         inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
                     }
                 }
-                QQC.Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: root.tr("Keep this password safe. It is required to recover your files.") }
+                QQC.Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: setup.mode==="new" ? root.tr("Keep this password safe. It is required to recover your files.") : root.tr("Enter the password you used to encrypt this backup.") }
                 RowLayout {
                     Layout.fillWidth: true
                     QQC.Button {

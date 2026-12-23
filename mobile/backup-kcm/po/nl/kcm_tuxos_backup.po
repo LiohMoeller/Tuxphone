@@ -263,3 +263,31 @@ msgstr "Maakt alleen een Nextcloud-back-up als je apparaat een verbinding zonder
 
 msgid "Waiting for a connection without a data limit."
 msgstr "Wachten op een verbinding zonder datalimiet."
+
+
+
+msgid "Personal folder"
+msgstr "Persoonlijke map"
+
+
+msgid "Selected:"
+msgstr "Geselecteerd:"
+
+msgid "Clear selection"
+msgstr "Selectie wissen"
+
+msgid "Show hidden files"
+msgstr "Verborgen bestanden tonen"
+
+msgid "Backup password"
+msgstr "Back-upwachtwoord"
+
+msgid "Enter the password you used to encrypt this backup."
+msgstr "Voer het wachtwoord in waarmee je de back-up hebt versleuteld."
+
+
+msgid "Select everything"
+msgstr "Alles selecteren"
+
+msgid "Everything selected"
+msgstr "Alles geselecteerd"
