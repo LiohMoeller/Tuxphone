@@ -381,6 +381,7 @@ curl -fsSL --retry 3 https://dl.flathub.org/repo/flathub.flatpakrepo -o "$share/
 echo "3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a  $share/flathub.flatpakrepo" | sha256sum -c -
 install -m644 "$mobile/flathub.py" "$lib/tuxphone/"
 install -m644 "$mobile/backupctl.py" "$lib/tuxphone/"
+install -Dm644 "$project/website/icon.png" mkosi.extra/usr/share/icons/hicolor/128x128/apps/tuxphone.png
 install -m644 "$mobile"/tuxphone-backup*.service "$mobile"/tuxphone-backup-*.timer "$units/"
 install -Dm644 "$mobile/profile-kcm/homed-profile.rules" "mkosi.extra/usr/share/polkit-1/rules.d/30-tuxphone-profile.rules"
 install -m644 "$mobile/tuxphone-flathub.service" "$units/"

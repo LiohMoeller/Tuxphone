@@ -386,14 +386,23 @@ KCM.SimpleKCM {
                 visible: snapshot !== ""
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.smallSpacing
-                QQC.CheckBox {
-                    text: "Tuxphone"
-                    Layout.minimumHeight: Kirigami.Units.gridUnit * 2.6
-                    tristate: true
-                    checkState: root.stateFor(root.backupRoot)
-                    enabled: !kcm.interactiveBusy && !backupStatus.running
-                    nextCheckState: function() { return checkState===Qt.Checked ? Qt.Unchecked : Qt.Checked }
-                    onClicked: root.setSelection(root.backupRoot,checkState===Qt.Checked)
+                RowLayout {
+                    Layout.fillWidth: true
+                    QQC.CheckBox {
+                        Accessible.name: "Tuxphone"
+                        Layout.minimumHeight: Kirigami.Units.gridUnit * 2.6
+                        tristate: true
+                        checkState: root.stateFor(root.backupRoot)
+                        enabled: !kcm.interactiveBusy && !backupStatus.running
+                        nextCheckState: function() { return checkState===Qt.Checked ? Qt.Unchecked : Qt.Checked }
+                        onClicked: root.setSelection(root.backupRoot,checkState===Qt.Checked)
+                    }
+                    Kirigami.Icon {
+                        source: "tuxphone"
+                        Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+                        Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+                    }
+                    QQC.Label { text: "Tuxphone"; font.bold: true; Layout.fillWidth: true }
                 }
                 QQC.CheckBox {
                     text: root.tr("Show hidden files")
