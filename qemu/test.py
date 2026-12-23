@@ -630,22 +630,32 @@ import QtQuick.Window
 Window {
     visibility: Window.FullScreen
     color: "#284967"
-    TextInput {
-        id: entry
-        anchors.fill: parent
-        color: "white"
-        font.pixelSize: 28
-        verticalAlignment: TextInput.AlignVCenter
-        TapHandler {
-            onTapped: {
-                entry.forceActiveFocus()
-                Qt.inputMethod.update(Qt.ImHints | Qt.ImEnabled)
-                // Wait for the newly focused item to be exposed to Wayland.
-                Qt.callLater(function() { Qt.inputMethod.show() })
+    Rectangle {
+        x: parent.width * 0.1
+        y: parent.height * 0.25 - height / 2
+        width: parent.width * 0.8
+        height: 52
+        radius: 5
+        color: "#1b2836"
+        border.color: "#8cc6ec"
+        TextInput {
+            id: entry
+            anchors.fill: parent
+            anchors.margins: 8
+            color: "white"
+            font.pixelSize: 28
+            verticalAlignment: TextInput.AlignVCenter
+            TapHandler {
+                onTapped: {
+                    entry.forceActiveFocus()
+                    Qt.inputMethod.update(Qt.ImHints | Qt.ImEnabled)
+                    // Wait for the newly focused item to be exposed to Wayland.
+                    Qt.callLater(function() { Qt.inputMethod.show() })
+                }
             }
-        }
-        onTextChanged: {
-            if (/[a-z]/i.test(text)) Qt.quit()
+            onTextChanged: {
+                if (/[a-z]/i.test(text)) Qt.quit()
+            }
         }
     }
 }
@@ -737,6 +747,7 @@ def check_keyboard(path):
                 call(qmp, "screendump", filename=str(folder / "keyboard-probe-failed.png"), format="png")
                 raise SystemExit("Touching the Qt input did not show Plasma Keyboard")
             time.sleep(3)
+            call(qmp, "screendump", filename=str(folder / "keyboard-probe-visible.png"), format="png")
             new_width, new_height, after = screenshot(qmp, path)
             if (new_width, new_height) != (width, height):
                 raise SystemExit("QEMU output changed size during the keyboard test")
@@ -760,9 +771,16 @@ def check_keyboard(path):
                     raise SystemExit("Qt input probe exited with an error")
                 return result["exited"]
 
-            # Try several interior alphabet-row positions; require real input.
-            for fraction, x in ((0.26, 0.23), (0.43, 0.45), (0.58, 0.55),
-                                (0.35, 0.65), (0.50, 0.30)):
+            # Plasma Keyboard has four rows. Sample the centers of the
+            # three letter rows, not their gaps (the prior 0.26 sample fell
+            # between row one and two). Reopen after an unintended dismissal.
+            for attempt, (fraction, x) in enumerate(((0.13, 0.23), (0.38, 0.45), (0.62, 0.55),
+                                                    (0.13, 0.65), (0.38, 0.30)), 1):
+                if not guest_check(agent, keyboard_query + "visible | grep -qx 'b true'"):
+                    tap(qmp, 0.5, 0.25)
+                    wait_for(lambda: guest_check(agent, keyboard_query + "visible | grep -qx 'b true'"),
+                             "Plasma Keyboard did not reopen after touch", duration=30)
+                    time.sleep(2)
                 y = (top + fraction * (height - top)) / height
                 print(f"Touch keyboard at {x:.3f}, {y:.3f}", flush=True)
                 tap(qmp, x, y)
@@ -772,6 +790,7 @@ def check_keyboard(path):
                         break
                     time.sleep(0.5)
                 else:
+                    call(qmp, "screendump", filename=str(folder / f"keyboard-probe-touch-{attempt}.png"), format="png")
                     continue
                 break
             else:
