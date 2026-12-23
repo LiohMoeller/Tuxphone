@@ -39,6 +39,17 @@ unzip -q "$root/image.zip" -d "$root/out/qemu"
 rm -f "$root/image.zip"
 git show "$source:qemu/test.py" > "$root/qemu/test.py"
 git show "$source:tests/greeter.py" > "$root/tests/greeter.py"
+# The two first resource benchmarks showed the native first-run wizard taking
+# foreground during the keyboard probe (actual screenshots: blue probe with
+# keyboard followed by a blank composited transition). Apply ONLY the exact
+# QA focus fix from 62245a4a0ccb162a17b79883b9ccd3a652bdac42 to the original
+# released test script. No hardware image bytes or assertions change.
+patch_file="$(realpath ci/benchmark-focus.patch)"
+printf '%s  %s\n' e28c91acd88f32d60afad15fd3c248523a0abc4463e0a44cac2e33facea7c3c3 "$root/qemu/test.py" | sha256sum --strict -c -
+printf '%s  %s\n' d49b191337773cacd27cc47b956412a2eeffaf539c7080f59db77bf19acc5423 "$patch_file" | sha256sum --strict -c -
+(cd "$root" && git apply --check "$patch_file" && git apply "$patch_file")
+printf '%s  %s\n' 3fad8275e975e1585af56544fe9d87d4e0c5428f8df84480e2cb3ddfb082c5d3 "$root/qemu/test.py" | sha256sum --strict -c -
+
 export QEMU_BENCH_REAL
 QEMU_BENCH_REAL=$(command -v qemu-system-aarch64)
 # Preserve every byte of the downloaded artifact (including start.sh).

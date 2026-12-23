@@ -1,7 +1,7 @@
 name: QEMU qualification benchmark
 on:
   pull_request:
-    paths: ['.github/workflows/qemu-benchmark.yml', 'ci/benchmark-qemu.sh']
+    paths: ['.github/workflows/qemu-benchmark.yml', 'ci/benchmark-qemu.sh', 'ci/benchmark-focus.patch']
   workflow_dispatch:
 concurrency:
   group: qemu-resource-benchmark-${{ github.event.pull_request.number || github.ref }}
