@@ -84,11 +84,9 @@ for language in names:
             docs[language].append(f'<div class="manual"><h3>{esc(title)}</h3>{html}</div>')
         else:
             docs[language].append(f'<details lang="{language}"><summary>{esc(title)}</summary>{html}</details>')
-for row in Path('devices.tsv').read_text().splitlines():
-    if not row or row.startswith('#'): continue
-    profile,identifier,model = row.split('\t')
-    key = f"{model} ({identifier.split(',')[-1]})"
-    devices.setdefault(key,'In Entwicklung')
+# The localized public tables are authoritative; devices.tsv can contain
+# experimental hardware used for image construction and defensive recognition.
+assert all(len(items) == len(devices) for items in localized_devices.values())
 digest = hashlib.sha256(b''.join(sources)).hexdigest()
 if digest != (src/'reviewed.sha256').read_text().strip():
     print('::warning::README changed. Review landing page summaries in website/text.tsv, then update website/reviewed.sha256 to '+digest)

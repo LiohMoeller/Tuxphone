@@ -14,7 +14,6 @@ O Tuxphone combina KDE Plasma Mobile e Wayland com o Debian Sid imutável. Usa p
 | OnePlus 6 | enchilada | sdm845 | Alpha |
 | Google Pixel 3a | sargo | sdm670 | Alpha |
 | Fairphone 5 | fp5 | sc7280 | Previsto |
-| SHIFTphone 8 | otter | sc7280 | Previsto |
 
 Os modelos previstos ainda não têm pacote de instalação aprovado.
 

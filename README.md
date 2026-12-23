@@ -13,7 +13,6 @@ Folgende Geräte werden aktuell unterstützt oder befinden sich in Entwicklung.
 | OnePlus 6 (enchilada) | `sdm845` | Preview |
 | Google Pixel 3a (sargo) | `sdm670` | Preview |
 | Fairphone 5 (fp5) | `sc7280` | In Entwicklung |
-| SHIFTphone 8 (otter) | `sc7280` | In Entwicklung |
 
 ## Tuxphone mit dem grafischen Installer installieren
 

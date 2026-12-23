@@ -14,7 +14,6 @@ Tuxphone associe KDE Plasma Mobile à Debian Sid immuable avec Wayland, les prof
 | OnePlus 6 | enchilada | sdm845 | Alpha |
 | Google Pixel 3a | sargo | sdm670 | Alpha |
 | Fairphone 5 | fp5 | sc7280 | Prévu |
-| SHIFTphone 8 | otter | sc7280 | Prévu |
 
 Les modèles prévus n’ont pas encore de paquet d’installation approuvé.
 
