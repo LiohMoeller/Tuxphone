@@ -204,8 +204,8 @@ msgstr "90 dagen"
 msgid "Change retention"
 msgstr "Bewaartermijn wijzigen"
 
-msgid "Older backups from this device will be removed only after a successful new backup. The latest backup is always kept."
-msgstr "Oudere back-ups van dit apparaat worden pas na een nieuwe geslaagde back-up verwijderd. De nieuwste back-up blijft altijd bewaard."
+msgid "Only older backup copies from this device will be deleted at your backup destination after a new backup succeeds. Your original files and other devices' backups are not affected. The latest backup is always kept."
+msgstr "Alleen oudere back-upkopieën van dit apparaat worden op de back-uplocatie verwijderd nadat een nieuwe back-up is gelukt. Je originele bestanden en back-ups van andere apparaten blijven onaangetast. De nieuwste back-up blijft altijd behouden."
 
 msgid "The backup was saved, but old versions could not be cleaned up."
 msgstr "De back-up is opgeslagen, maar oude versies konden niet worden opgeruimd."
@@ -228,32 +228,32 @@ msgstr "Bewaar je back-upwachtwoord op een veilige plek, apart van je telefoon."
 msgid "What is backed up?"
 msgstr "Wat wordt er bewaard?"
 
-msgid "Your photos, documents, settings and app data are included. Installed Flatpak apps, caches and the trash stay out. You can leave out Downloads, too."
-msgstr "Je foto’s, documenten, instellingen en appgegevens worden meegenomen. Geïnstalleerde Flatpak-apps, caches en de prullenbak blijven buiten de back-up. Je kunt ook de map Downloads overslaan."
+msgid "Your photos, documents, personal settings and app data are saved. Installed Flatpak apps can be downloaded again, so they are not copied. Temporary files and items in the Trash are not backed up. You can also exclude Downloads."
+msgstr "Je foto's, documenten, persoonlijke instellingen en appgegevens worden opgeslagen. Geïnstalleerde Flatpak-apps worden niet gekopieerd, omdat je ze opnieuw kunt downloaden. Tijdelijke bestanden en de inhoud van de prullenbak worden niet opgeslagen. Je kunt ook Downloads uitsluiten."
 
-msgid "Your Nextcloud passwords"
-msgstr "Je Nextcloud-wachtwoorden"
+msgid "Set up Nextcloud"
+msgstr "Nextcloud instellen"
 
-msgid "Create an app password in Nextcloud under Personal settings → Security. Choose a separate password for your encrypted backup. Keep it somewhere safe, as you will need it to get your files back."
-msgstr "Maak in Nextcloud onder Persoonlijke instellingen → Beveiliging een app-wachtwoord aan. Kies een apart wachtwoord voor je versleutelde back-up. Bewaar het goed, want je hebt het nodig om je bestanden terug te halen."
+msgid "Your encrypted backup is stored in Nextcloud. Create an app password there under Personal settings → Security to connect your account. Choose a separate password to encrypt your backup and keep it somewhere safe: you will need it to recover your files."
+msgstr "Je versleutelde back-up wordt opgeslagen in Nextcloud. Maak daar onder Persoonlijke instellingen → Beveiliging een app-wachtwoord aan om je account te verbinden. Kies een apart wachtwoord om je back-up te versleutelen en bewaar het veilig: je hebt het nodig om je bestanden terug te halen."
 
-msgid "Make backups a habit"
-msgstr "Maak regelmatig een back-up"
+msgid "Back up automatically"
+msgstr "Automatisch back-ups maken"
 
-msgid "Choose daily or weekly backups, or start one yourself. If you avoid mobile data and metered connections, Nextcloud backups only run on a suitable connection. Scheduled backups resume automatically when one is available."
-msgstr "Kies een dagelijkse of wekelijkse back-up, of start er zelf een. Als je mobiele data en verbindingen met datalimiet vermijdt, worden Nextcloud-back-ups alleen via een geschikte verbinding gemaakt. Geplande back-ups worden automatisch hervat zodra die beschikbaar is."
+msgid "Choose daily or weekly backups, or start one yourself. With Nextcloud, you can avoid mobile data and metered connections. Scheduled backups wait until a suitable connection is available."
+msgstr "Kies dagelijkse of wekelijkse back-ups, of start er zelf een. Met Nextcloud kun je mobiele data en verbindingen met een datalimiet vermijden. Geplande back-ups wachten op een geschikte verbinding."
 
-msgid "Keep the versions you need"
-msgstr "Bewaar de versies die je nodig hebt"
+msgid "How long to keep your backups"
+msgstr "Hoelang je je back-ups bewaart"
 
-msgid "You decide how long to keep your backups. If you set a time limit, older versions from this device are removed only after a new backup succeeds. Your latest backup is always kept."
-msgstr "Jij kiest hoelang je back-ups bewaard blijven. Stel je een termijn in, dan worden oude versies van dit apparaat pas verwijderd nadat een nieuwe back-up is gelukt. De nieuwste blijft altijd bewaard."
+msgid "If you set a time limit, only older backup copies from this device are deleted at your backup destination, and only after a new backup succeeds. Your original files and backups from other devices are never deleted. Your latest backup is always kept."
+msgstr "Als je een bewaartermijn instelt, worden alleen oudere back-upkopieën van dit apparaat op de back-uplocatie verwijderd, en pas nadat een nieuwe back-up is gelukt. Je originele bestanden en back-ups van andere apparaten worden nooit verwijderd. De nieuwste back-up blijft altijd behouden."
 
 msgid "Get your files back"
 msgstr "Haal je bestanden terug"
 
-msgid "Choose a backup date and recover a single file, a folder or the whole backup. Restored files go into a new folder, so your current files stay untouched. You can also reinstall saved apps from known sources."
-msgstr "Kies een back-updatum en herstel één bestand, een map of de hele back-up. Herstelde bestanden komen in een nieuwe map, zodat je huidige bestanden ongewijzigd blijven. Je kunt ook opgeslagen apps uit bekende bronnen opnieuw installeren."
+msgid "Choose a date to recover a file, a folder or a whole backup. Your recovered files go into a new folder, so nothing is overwritten. If you wish, you can also reinstall saved Flatpak apps from your existing trusted sources."
+msgstr "Kies een datum om een bestand, map of volledige back-up terug te halen. Herstelde bestanden komen in een nieuwe map, zodat niets wordt overschreven. Als je wilt, kun je ook opgeslagen Flatpak-apps opnieuw installeren vanuit je bestaande vertrouwde bronnen."
 
 msgid "Avoid mobile data and metered connections"
 msgstr "Mobiele data en verbindingen met datalimiet vermijden"

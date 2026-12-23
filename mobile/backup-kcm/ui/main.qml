@@ -416,11 +416,11 @@ KCM.SimpleKCM {
                 spacing: Kirigami.Units.largeSpacing * 2
                 Repeater {
                     model: [
-                        { heading: root.tr("What is backed up?"), body: root.tr("Your photos, documents, settings and app data are included. Installed Flatpak apps, caches and the trash stay out. You can leave out Downloads, too.") },
-                        { heading: root.tr("Your Nextcloud passwords"), body: root.tr("Create an app password in Nextcloud under Personal settings → Security. Choose a separate password for your encrypted backup. Keep it somewhere safe, as you will need it to get your files back.") },
-                        { heading: root.tr("Make backups a habit"), body: root.tr("Choose daily or weekly backups, or start one yourself. If you avoid mobile data and metered connections, Nextcloud backups only run on a suitable connection. Scheduled backups resume automatically when one is available.") },
-                        { heading: root.tr("Keep the versions you need"), body: root.tr("You decide how long to keep your backups. If you set a time limit, older versions from this device are removed only after a new backup succeeds. Your latest backup is always kept.") },
-                        { heading: root.tr("Get your files back"), body: root.tr("Choose a backup date and recover a single file, a folder or the whole backup. Restored files go into a new folder, so your current files stay untouched. You can also reinstall saved apps from known sources.") }
+                        { heading: root.tr("What is backed up?"), body: root.tr("Your photos, documents, personal settings and app data are saved. Installed Flatpak apps can be downloaded again, so they are not copied. Temporary files and items in the Trash are not backed up. You can also exclude Downloads.") },
+                        { heading: root.tr("Set up Nextcloud"), body: root.tr("Your encrypted backup is stored in Nextcloud. Create an app password there under Personal settings → Security to connect your account. Choose a separate password to encrypt your backup and keep it somewhere safe: you will need it to recover your files.") },
+                        { heading: root.tr("Back up automatically"), body: root.tr("Choose daily or weekly backups, or start one yourself. With Nextcloud, you can avoid mobile data and metered connections. Scheduled backups wait until a suitable connection is available.") },
+                        { heading: root.tr("How long to keep your backups"), body: root.tr("If you set a time limit, only older backup copies from this device are deleted at your backup destination, and only after a new backup succeeds. Your original files and backups from other devices are never deleted. Your latest backup is always kept.") },
+                        { heading: root.tr("Get your files back"), body: root.tr("Choose a date to recover a file, a folder or a whole backup. Your recovered files go into a new folder, so nothing is overwritten. If you wish, you can also reinstall saved Flatpak apps from your existing trusted sources.") }
                     ]
                     delegate: ColumnLayout {
                         required property var modelData
@@ -453,7 +453,7 @@ KCM.SimpleKCM {
         QQC.Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: root.tr("Older backups from this device will be removed only after a successful new backup. The latest backup is always kept.")
+            text: root.tr("Only older backup copies from this device will be deleted at your backup destination after a new backup succeeds. Your original files and other devices' backups are not affected. The latest backup is always kept.")
         }
     }
     Kirigami.Dialog {

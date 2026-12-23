@@ -204,8 +204,8 @@ msgstr "90 日"
 msgid "Change retention"
 msgstr "保存期間を変更"
 
-msgid "Older backups from this device will be removed only after a successful new backup. The latest backup is always kept."
-msgstr "このデバイスの古いバックアップは、新しいバックアップが成功した後にのみ削除されます。最新のバックアップは常に保持されます。"
+msgid "Only older backup copies from this device will be deleted at your backup destination after a new backup succeeds. Your original files and other devices' backups are not affected. The latest backup is always kept."
+msgstr "新しいバックアップが成功した後に、保存先にあるこのデバイスの古いバックアップだけが削除されます。元のファイルやほかのデバイスのバックアップには影響しません。最新のバックアップは必ず残ります。"
 
 msgid "The backup was saved, but old versions could not be cleaned up."
 msgstr "バックアップは保存されましたが、古い履歴を整理できませんでした。"
@@ -228,32 +228,32 @@ msgstr "バックアップのパスワードはスマートフォンとは別の
 msgid "What is backed up?"
 msgstr "何がバックアップされるの？"
 
-msgid "Your photos, documents, settings and app data are included. Installed Flatpak apps, caches and the trash stay out. You can leave out Downloads, too."
-msgstr "写真、書類、設定、アプリのデータが対象です。インストール済みの Flatpak アプリ本体、キャッシュ、ごみ箱は対象外です。ダウンロードフォルダーも除外できます。"
+msgid "Your photos, documents, personal settings and app data are saved. Installed Flatpak apps can be downloaded again, so they are not copied. Temporary files and items in the Trash are not backed up. You can also exclude Downloads."
+msgstr "写真、文書、個人設定、アプリのデータを保存します。インストール済みの Flatpak アプリは再ダウンロードできるため、コピーしません。一時ファイルやごみ箱の中身はバックアップしません。ダウンロードフォルダーも除外できます。"
 
-msgid "Your Nextcloud passwords"
-msgstr "Nextcloud のパスワード"
+msgid "Set up Nextcloud"
+msgstr "Nextcloud の設定"
 
-msgid "Create an app password in Nextcloud under Personal settings → Security. Choose a separate password for your encrypted backup. Keep it somewhere safe, as you will need it to get your files back."
-msgstr "Nextcloud の個人設定 → セキュリティでアプリパスワードを作成しましょう。暗号化バックアップには別のパスワードを選んでください。ファイルを復元するときに必要なので、安全な場所に保管しましょう。"
+msgid "Your encrypted backup is stored in Nextcloud. Create an app password there under Personal settings → Security to connect your account. Choose a separate password to encrypt your backup and keep it somewhere safe: you will need it to recover your files."
+msgstr "暗号化したバックアップは Nextcloud に保存されます。「個人設定 → セキュリティ」でアプリパスワードを作成し、アカウントを接続してください。バックアップの暗号化には別のパスワードを設定し、安全な場所に保管してください。ファイルの復元に必要です。"
 
-msgid "Make backups a habit"
-msgstr "こまめにバックアップしよう"
+msgid "Back up automatically"
+msgstr "自動バックアップ"
 
-msgid "Choose daily or weekly backups, or start one yourself. If you avoid mobile data and metered connections, Nextcloud backups only run on a suitable connection. Scheduled backups resume automatically when one is available."
-msgstr "毎日または毎週の自動バックアップを選ぶことも、自分で開始することもできます。モバイルデータ通信や従量制接続を避ける設定にすると、Nextcloud へのバックアップは適切な接続時だけ実行されます。予定していたバックアップは、接続が使えるようになると自動的に再開します。"
+msgid "Choose daily or weekly backups, or start one yourself. With Nextcloud, you can avoid mobile data and metered connections. Scheduled backups wait until a suitable connection is available."
+msgstr "毎日または毎週のバックアップを設定するか、いつでも手動で開始できます。Nextcloud ではモバイルデータ通信や従量制接続を避けることができます。予定されたバックアップは適切な接続が利用できるまで待機します。"
 
-msgid "Keep the versions you need"
-msgstr "必要な世代を残そう"
+msgid "How long to keep your backups"
+msgstr "バックアップの保存期間"
 
-msgid "You decide how long to keep your backups. If you set a time limit, older versions from this device are removed only after a new backup succeeds. Your latest backup is always kept."
-msgstr "バックアップを残す期間は自分で決められます。期限を設定すると、この端末の古い世代は新しいバックアップが成功した後にだけ削除されます。最新のバックアップは必ず残ります。"
+msgid "If you set a time limit, only older backup copies from this device are deleted at your backup destination, and only after a new backup succeeds. Your original files and backups from other devices are never deleted. Your latest backup is always kept."
+msgstr "保存期間を設定すると、新しいバックアップが成功した後に、保存先にあるこのデバイスの古いバックアップだけが削除されます。元のファイルやほかのデバイスのバックアップは削除されません。最新のバックアップは必ず残ります。"
 
 msgid "Get your files back"
 msgstr "ファイルを取り戻そう"
 
-msgid "Choose a backup date and recover a single file, a folder or the whole backup. Restored files go into a new folder, so your current files stay untouched. You can also reinstall saved apps from known sources."
-msgstr "バックアップの日付を選んで、ファイルひとつ、フォルダー、または全体を復元できます。復元先は新しいフォルダーなので、今あるファイルはそのままです。保存済みのアプリも、既知の配布元から再インストールできます。"
+msgid "Choose a date to recover a file, a folder or a whole backup. Your recovered files go into a new folder, so nothing is overwritten. If you wish, you can also reinstall saved Flatpak apps from your existing trusted sources."
+msgstr "日付を選んで、ファイル、フォルダー、またはバックアップ全体を復元できます。復元したファイルは新しいフォルダーに保存されるため、上書きされることはありません。必要に応じて、保存した Flatpak アプリを既存の信頼できる配布元から再インストールできます。"
 
 msgid "Avoid mobile data and metered connections"
 msgstr "モバイルデータ通信や従量制接続を避ける"
