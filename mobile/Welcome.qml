@@ -56,6 +56,12 @@ Window {
         visit(picker.popup.contentItem)
         return points
     }
+    function withinScreen(item) {
+        const a = item.mapToItem(contentItem, 0, 0)
+        const b = item.mapToItem(contentItem, item.width, item.height)
+        return item.visible && item.width > 0 && item.height > 0 &&
+               a.x >= -1 && a.y >= -1 && b.x <= width + 1 && b.y <= height + 1
+    }
     function snapshot() {
         if (!testing) return ""
         const buttons = {}
@@ -68,7 +74,16 @@ Window {
             }
         }
         return JSON.stringify({
-        buttons, keypadVisible, profileVisible: profileRow.visible, avatarLoaded: avatarImage.status === Image.Ready, pinLabel: pinState.pinLabel, languageRows: choices(languagePicker), keyboardRows: choices(keyboardPicker),
+        buttons, keypadVisible, profileVisible: profileColumn.visible, avatarLoaded: avatarImage.status === Image.Ready,
+        profileStacked: profileColumn.visible && withinScreen(avatarFrame) && withinScreen(profileName) &&
+                        avatarFrame.y + avatarFrame.height <= profileName.y &&
+                        profileColumn.y + profileColumn.height <= pad.y &&
+                        Math.abs(center(avatarFrame)[0] - 0.5) < 0.01 &&
+                        Math.abs(center(profileName)[0] - 0.5) < 0.01,
+        avatarSize: avatarFrame.width / unit,
+        pinMessageVisible: withinScreen(pad.pinDescription) && pad.pinDescription.opacity > 0.5 &&
+                           pad.pinDescription.text === pinState.pinLabel,
+        pinLabel: pinState.pinLabel, languageRows: choices(languagePicker), keyboardRows: choices(keyboardPicker),
         step, language, keyboardLayout, busy, valid, error,
         languageOpen: languagePicker.popup.visible, keyboardOpen: keyboardPicker.popup.visible,
         action: proceed.text, light, failed: error.length > 0,
@@ -324,17 +339,21 @@ Window {
             height: 1.6 * unit
             showTime: false
         }
-        RowLayout {
-            id: profileRow
-            y: Math.max(status.height, pad.y - height - unit / 3)
+        Column {
+            id: profileColumn
+            readonly property real avatarExtent: Math.min(6 * unit, win.height * 0.15, win.width * 0.28)
+            readonly property real gap: unit / 2
+            y: Math.max(status.height, pad.y - height - gap)
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(parent.width - 2 * unit, implicitWidth)
-            height: visible ? Math.min(3 * unit, parent.height * 0.09) : 0
+            width: Math.min(parent.width - 2 * unit, 24 * unit)
+            height: visible ? implicitHeight : 0
             visible: step === 4
-            spacing: unit / 2
+            spacing: unit / 3
             Item {
-                Layout.preferredWidth: profileRow.height
-                Layout.preferredHeight: profileRow.height
+                id: avatarFrame
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: profileColumn.avatarExtent
+                height: width
                 Kirigami.Icon {
                     anchors.fill: parent
                     source: "user-identity"
@@ -345,13 +364,16 @@ Window {
                     anchors.fill: parent
                     source: typeof accountAvatar !== "undefined" ? accountAvatar : ""
                     fillMode: Image.PreserveAspectFit
-                    sourceSize.width: 128
-                    sourceSize.height: 128
+                    sourceSize.width: 256
+                    sourceSize.height: 256
                 }
             }
             Label {
-                Layout.fillWidth: true
+                id: profileName
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
                 text: typeof accountRealName !== "undefined" && accountRealName ? accountRealName : ""
+                font.bold: true
                 elide: Text.ElideRight
                 Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
                 Kirigami.Theme.inherit: false
@@ -361,7 +383,7 @@ Window {
             id: clock
             transformOrigin: Item.Top
             scale: Math.min(1, parent.height * 0.25 / Math.max(1, implicitHeight), parent.width / Math.max(1, implicitWidth))
-            visible: step === 4 && profileRow.y >= implicitHeight * scale + status.height
+            visible: step === 4 && profileColumn.y >= implicitHeight * scale + status.height
             localeName: win.language
             layoutAlignment: Qt.AlignHCenter
             anchors.top: status.bottom
@@ -387,7 +409,7 @@ Window {
             // PasswordBar already blocks edits while waitingForAuth is true.
             // Disabling Keypad itself would fade out all of its keys.
             readonly property real room: parent.height - (step === 4
-                ? status.height + profileRow.height + (wide ? 0 : Math.min(parent.height * 0.26, clock.implicitHeight + unit))
+                ? status.height + profileColumn.height + profileColumn.gap + (wide || parent.height < 36 * unit ? 0 : Math.min(parent.height * 0.18, clock.implicitHeight + unit))
                 : pinHeading.y + pinHeading.height + Kirigami.Units.largeSpacing)
             readonly property bool wide: parent.width > parent.height && parent.width > 31 * unit
             scale: Math.min(1, Math.max(1, room) / ((wide ? 23 : 33) * unit), parent.width / ((wide ? 32 : 16) * unit))

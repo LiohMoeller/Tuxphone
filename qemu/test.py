@@ -363,7 +363,7 @@ def enter_setup(path, pin=None, old_pin=None):
             state(step=3, complete=True, valid=True)
             tap(stream, *ui["buttons"]["E"])
         else:
-            ui = state(step=4, language="fr_CH", action="Connexion", focus=True, profileVisible=True)
+            ui = state(step=4, language="fr_CH", action="Connexion", focus=True, profileVisible=True, profileStacked=True, pinMessageVisible=True)
             if old_pin is not None:
                 state(avatarLoaded=True)
             capture("greetd-light" if ui["light"] else "greetd-dark")
@@ -443,7 +443,8 @@ def enter_setup(path, pin=None, old_pin=None):
                 type_keys(old_pin if old_pin is not None else [(pin[0] + 1) % 10, *pin[1:]])
                 state(complete=True)
                 type_keys(["ret"])
-                state(step=4, busy=False, failed=True, empty=True, focus=True)
+                state(step=4, busy=False, failed=True, empty=True, focus=True,
+                      profileStacked=True, pinMessageVisible=True, pinLabel="Code «\u00a0PIN\u00a0» incorrect")
                 capture("wrong-pin")
             type_keys(pin)
             state(complete=True, valid=True, failed=False)

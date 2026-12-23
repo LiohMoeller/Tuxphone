@@ -23,7 +23,7 @@ def stage(source, dest):
     keypad = (source / 'Keypad.qml').read_text()
     # Give QEMU the geometry of all keys, independent of what was pressed.
     keypad = once(keypad, 'Repeater {', 'Repeater {\n            id: keys')
-    keypad = once(keypad, 'id: root', 'id: root\n    property alias buttons: keys')
+    keypad = once(keypad, 'id: root', 'id: root\n    property alias buttons: keys\n    property alias pinDescription: descriptionLabel')
     (dest / 'Keypad.qml').write_text(keypad)
     bar = (source / 'PasswordBar.qml').read_text()
     # This greeter accepts only numeric PINs. Disable keyboard mode and

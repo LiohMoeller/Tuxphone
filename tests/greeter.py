@@ -31,12 +31,13 @@ class Login(QObject):
 
 
 app = QGuiApplication([])
-for user, light, w, h in [('', False, 360, 640), ('test', True, 412, 915),
+for user, light, w, h in [('', False, 360, 640), ('test', False, 360, 640), ('test', True, 412, 915),
                           ('test', False, 800, 400)]:
     login = Login()
     secret = ''.join(secrets.choice('0123456789') for _ in range(6))
     engine = QQmlApplicationEngine()
-    for key, value in dict(accountName=user, login=login, lightMode=light, testing=True,
+    for key, value in dict(accountName=user, accountRealName="Astrunaut Example Long Profile Name" if user else "",
+                           accountAvatar="", login=login, lightMode=light, testing=True,
                            initialLanguage='de_CH', initialKeyboard='ch',
                            supportedLanguages=regional.LANGUAGES,
                            supportedKeyboards=regional.KEYBOARDS,
@@ -61,7 +62,11 @@ for user, light, w, h in [('', False, 360, 640), ('test', True, 412, 915),
         assert window.property('step') == 2 and window.property('error')
         assert not login.submitted and not window.property('value')
     app.processEvents()
-    keys = json.loads(window.snapshot())['buttons']
+    snapshot = json.loads(window.snapshot())
+    if user:
+        assert snapshot['profileStacked']
+        assert snapshot['avatarSize'] >= (3 if h > w else 2)
+    keys = snapshot['buttons']
     assert len(keys) == 12 and all(0 < n < 1 for xy in keys.values() for n in xy)
     for step in ([4] if user else [2, 3]):
         assert window.property('step') == step
@@ -83,8 +88,12 @@ for user, light, w, h in [('', False, 360, 640), ('test', True, 412, 915),
         assert not login.submitted
         login.finished.emit('auth', user)
         app.processEvents()
+        loop = QEventLoop()
+        QTimer.singleShot(500, loop.quit)
+        loop.exec()
         failed = json.loads(window.snapshot())
         assert failed['pinLabel'] == 'Falsche PIN'
+        assert failed['pinMessageVisible'] and failed['profileStacked']
         assert failed['failed'] and failed['empty'] and failed['keypadVisible'] and not failed['busy']
         window.setProperty('value', secret)
         window.advance()
