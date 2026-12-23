@@ -15,14 +15,12 @@ KCM.SimpleKCM {
     bottomPadding: Kirigami.Units.largeSpacing
     property var backupStatus: ({configured:false, schedule:"off", running:false})
     property var snapshots: []
-    property var entries: []
+    property var treeChildren: ({})
+    property var expandedPaths: ({})
+    property var selectionRules: ({})
     property string snapshot: ""
-    property string folder: "/"
-    property string parentFolder: "/"
     property string backupRoot: "/"
-    property var selectedPaths: []
     property bool showHidden: false
-    property bool allSelected: false
     property bool fetchAppsAfterListing: false
     property string recovered: ""
     property string error: ""
@@ -46,35 +44,86 @@ KCM.SimpleKCM {
         default: return tr("The operation failed. Check the connection and try again.")
         }
     }
-    function loadSnapshots() { choosingBackup=true; snapshot=""; selectedPaths=[]; allSelected=false; showHidden=false; recovered=""; entries=[]; snapshots=[]; appCount=0; reinstall.checked=false; kcm.request("snapshots", {}) }
+    function loadSnapshots() {
+        choosingBackup=true; snapshot=""; treeChildren=({}); expandedPaths=({}); selectionRules=({})
+        showHidden=false; recovered=""; snapshots=[]; appCount=0; reinstall.checked=false
+        kcm.request("snapshots", {})
+    }
     function loadApps(id) {
         appCount=0; reinstall.checked=false
         if (id) kcm.request("apps", {id:id})
     }
     function selectBackup(id) {
-        snapshot=""; selectedPaths=[]; allSelected=false; entries=[]; appCount=0; reinstall.checked=false
-        fetchAppsAfterListing=true; browseSnapshot(id)
+        const chosen=snapshots.find(item => item.id===id)
+        if (!chosen) return
+        backupRoot=chosen.paths.length===1 ? chosen.paths[0] : "/"
+        snapshot=id; treeChildren=({}); expandedPaths=({}); selectionRules=({[backupRoot]:true})
+        showHidden=false; appCount=0; reinstall.checked=false; fetchAppsAfterListing=true
+        requestChildren(backupRoot)
     }
-    function browse(id, path) { snapshot=id; entries=[]; kcm.request("list", {id:id,path:path}) }
-    function browseSnapshot(id) {
-        const chosen = snapshots.find(item => item.id === id)
-        const start = chosen && chosen.paths.length === 1 ? chosen.paths[0] : "/"
-        backupRoot=start; folder=start; parentFolder=start; selectedPaths=[]; allSelected=false; showHidden=false
-        browse(id, start)
+    function ancestor(parent, path) {
+        return parent===path || path.startsWith(parent==="/" ? "/" : parent+"/")
     }
-    function togglePath(path) {
-        const selected=selectedPaths.indexOf(path)
-        if (selected>=0) selectedPaths=selectedPaths.filter(p => p!==path)
-        else if (selectedPaths.length<1000) selectedPaths=selectedPaths.concat([path])
+    function ruleFor(path) {
+        let value=false, length=-1
+        for (const key of Object.keys(selectionRules)) {
+            if (ancestor(key,path) && key.length>length) { value=selectionRules[key]; length=key.length }
+        }
+        return value
     }
-    function folderLabel() {
-        if (folder === backupRoot) return tr("Personal folder")
-        return tr("Personal folder") + " / " + folder.slice(backupRoot === "/" ? 1 : backupRoot.length + 1).split("/").join(" / ")
+    function stateFor(path) {
+        const current=ruleFor(path)
+        const hasException=Object.keys(selectionRules).some(key => key!==path && ancestor(path,key) && selectionRules[key]!==current)
+        if (!hasException) return current ? Qt.Checked : Qt.Unchecked
+        if (!(path in treeChildren)) return Qt.PartiallyChecked
+        const children=treeChildren[path]
+        const states=children.map(item => stateFor(item.path))
+        if (states.length && states.every(state => state===Qt.Checked)) return Qt.Checked
+        if (states.length && states.every(state => state===Qt.Unchecked)) return Qt.Unchecked
+        return Qt.PartiallyChecked
+    }
+    function setSelection(path, value) {
+        let rules={}
+        for (const key of Object.keys(selectionRules)) {
+            if (!ancestor(path,key)) rules[key]=selectionRules[key]
+        }
+        rules[path]=value; selectionRules=rules
+        if (stateFor(backupRoot)!==Qt.Checked) reinstall.checked=false
+    }
+    function requestChildren(path) {
+        kcm.request("list", {id:snapshot,path:path})
+    }
+    function toggleExpanded(path) {
+        let expanded=Object.assign({},expandedPaths)
+        if (expanded[path]) { delete expanded[path]; expandedPaths=expanded; return }
+        if (path in treeChildren) { expanded[path]=true; expandedPaths=expanded }
+        else requestChildren(path)
+    }
+    function visibleRows(path, depth) {
+        let rows=[]
+        for (const entry of treeChildren[path] || []) {
+            if (!showHidden && entry.name.startsWith(".")) continue
+            rows.push(Object.assign({},entry,{depth:depth}))
+            if (entry.directory && expandedPaths[entry.path]) rows=rows.concat(visibleRows(entry.path,depth+1))
+        }
+        return rows
+    }
+    function selectedFrontier(path) {
+        const state=stateFor(path)
+        if (state===Qt.Unchecked) return []
+        if (state===Qt.Checked) return [path]
+        let result=[]
+        for (const child of treeChildren[path] || []) result=result.concat(selectedFrontier(child.path))
+        return result
     }
     function restoreSelection() {
         recovered=""; appRestoreResult=({})
-        if (allSelected) kcm.request("restore", {id:snapshot,path:"/",installApps:reinstall.visible && reinstall.checked})
-        else kcm.request("restore", {id:snapshot,paths:selectedPaths,installApps:false})
+        if (stateFor(backupRoot)===Qt.Checked)
+            kcm.request("restore", {id:snapshot,path:"/",installApps:reinstall.visible && reinstall.checked})
+        else {
+            const paths=selectedFrontier(backupRoot)
+            if (paths.length) kcm.request("restore", {id:snapshot,paths:paths,installApps:false})
+        }
     }
     Component.onCompleted: kcm.request("status", {})
     Connections {
@@ -99,12 +148,14 @@ KCM.SimpleKCM {
             } else if (kcm.action==="apps") {
                 appCount=result.appCount
             } else if (kcm.action==="list") {
-                entries=result.entries; folder=result.path; parentFolder=result.parent
+                let children=Object.assign({},treeChildren)
+                children[result.path]=result.entries; treeChildren=children
+                let expanded=Object.assign({},expandedPaths); expanded[result.path]=true; expandedPaths=expanded
                 if (fetchAppsAfterListing) { fetchAppsAfterListing=false; Qt.callLater(function() { if (choosingBackup) root.loadApps(snapshot) }) }
             } else if (kcm.action==="restore") {
                 recovered=result.target
                 appRestoreResult=result
-                choosingBackup=false; snapshot=""; selectedPaths=[]; allSelected=false
+                choosingBackup=false; snapshot=""; selectionRules=({}); treeChildren=({})
             }
         }
     }
@@ -314,7 +365,7 @@ KCM.SimpleKCM {
                     icon.name: "go-previous"
                     Accessible.name: root.tr("Back")
                     enabled: !kcm.interactiveBusy
-                    onClicked: { choosingBackup=false; snapshot=""; selectedPaths=[]; allSelected=false }
+                    onClicked: { choosingBackup=false; snapshot=""; selectionRules=({}); treeChildren=({}) }
                 }
             }
             QQC.Label {
@@ -331,95 +382,76 @@ KCM.SimpleKCM {
                 onActivated: root.selectBackup(currentValue)
             }
             QQC.Label { visible: !snapshots.length && !kcm.interactiveBusy; text: root.tr("No backups found.") }
-            QQC.CheckBox {
-                visible: snapshot !== ""
-                text: root.tr("Select everything")
-                checked: root.allSelected
-                enabled: !kcm.interactiveBusy && !backupStatus.running
-                onClicked: { root.allSelected=checked; root.selectedPaths=[]; if (!checked) reinstall.checked=false }
-            }
-            QQC.CheckBox {
-                id: reinstall
-                visible: root.appCount > 0 && root.allSelected
-                enabled: !kcm.interactiveBusy && !backupStatus.running
-                text: root.tr("Also reinstall my apps") + " (" + root.appCount + ")"
-                checked: false
-            }
-            RowLayout {
+            ColumnLayout {
                 visible: snapshot !== ""
                 Layout.fillWidth: true
-                QQC.ToolButton {
-                    icon.name: "go-up"
-                    Accessible.name: root.tr("Parent folder")
-                    enabled: !kcm.interactiveBusy && folder !== backupRoot
-                    onClicked: root.browse(snapshot,parentFolder)
+                spacing: Kirigami.Units.smallSpacing
+                QQC.CheckBox {
+                    text: "Tuxphone"
+                    tristate: true
+                    checkState: root.stateFor(root.backupRoot)
+                    enabled: !kcm.interactiveBusy && !backupStatus.running
+                    nextCheckState: function() { return checkState===Qt.Checked ? Qt.Unchecked : Qt.Checked }
+                    onClicked: root.setSelection(root.backupRoot,checkState===Qt.Checked)
                 }
-                QQC.Label {
-                    Layout.fillWidth: true
-                    text: root.folderLabel()
-                    elide: Text.ElideLeft
-                    font.bold: true
+                QQC.CheckBox {
+                    text: root.tr("Show hidden files")
+                    checked: root.showHidden
+                    onToggled: root.showHidden=checked
                 }
-            }
-            QQC.CheckBox {
-                visible: snapshot !== ""
-                text: root.tr("Show hidden files")
-                checked: root.showHidden
-                onToggled: root.showHidden=checked
             }
             QQC.ScrollView {
                 visible: snapshot !== ""
                 Layout.fillWidth: true
-                Layout.preferredHeight: Kirigami.Units.gridUnit * 12
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 14
                 Layout.fillHeight: true
                 ListView {
                     id: fileList
                     clip: true
-                    model: entries.filter(entry => root.showHidden || !entry.name.startsWith("."))
+                    model: root.visibleRows(root.backupRoot,0)
                     delegate: QQC.ItemDelegate {
                         required property var modelData
                         width: fileList.width
                         enabled: !kcm.interactiveBusy && !backupStatus.running
                         onClicked: {
-                            if (modelData.directory) root.browse(snapshot,modelData.path)
-                            else if (!root.allSelected) root.togglePath(modelData.path)
+                            if (modelData.directory) root.toggleExpanded(modelData.path)
+                            else root.setSelection(modelData.path,root.stateFor(modelData.path)!==Qt.Checked)
                         }
                         contentItem: RowLayout {
-                            QQC.CheckBox {
-                                checked: root.allSelected || root.selectedPaths.includes(modelData.path)
-                                enabled: !root.allSelected
+                            Item { Layout.preferredWidth: Math.min(modelData.depth,4)*Kirigami.Units.largeSpacing }
+                            QQC.ToolButton {
+                                visible: modelData.directory
+                                icon.name: root.expandedPaths[modelData.path] ? "go-down" : "go-next"
                                 Accessible.name: modelData.name
-                                onClicked: root.togglePath(modelData.path)
+                                onClicked: root.toggleExpanded(modelData.path)
+                            }
+                            Item { visible: !modelData.directory; Layout.preferredWidth: Kirigami.Units.gridUnit }
+                            QQC.CheckBox {
+                                tristate: true
+                                checkState: root.stateFor(modelData.path)
+                                Accessible.name: modelData.name
+                                nextCheckState: function() { return checkState===Qt.Checked ? Qt.Unchecked : Qt.Checked }
+                                onClicked: root.setSelection(modelData.path,checkState===Qt.Checked)
                             }
                             Kirigami.Icon { source: modelData.directory ? "folder" : "text-x-generic"; Layout.preferredWidth: 24; Layout.preferredHeight: 24 }
                             QQC.Label { text: modelData.name; elide: Text.ElideRight; Layout.fillWidth: true }
-                            Kirigami.Icon {
-                                visible: modelData.directory
-                                source: "go-next"
-                                Layout.preferredWidth: 18; Layout.preferredHeight: 18
-                            }
                         }
                     }
                 }
             }
-            RowLayout {
-                visible: snapshot !== ""
-                Layout.fillWidth: true
-                QQC.Label {
-                    Layout.fillWidth: true
-                    text: root.allSelected ? root.tr("Everything selected") : root.tr("Selected:") + " " + root.selectedPaths.length
-                }
-                QQC.Button {
-                    text: root.tr("Clear selection")
-                    enabled: (root.allSelected || root.selectedPaths.length > 0) && !kcm.interactiveBusy
-                    onClicked: { root.selectedPaths=[]; root.allSelected=false; reinstall.checked=false }
-                }
+            QQC.CheckBox {
+                id: reinstall
+                visible: root.appCount > 0 && root.stateFor(root.backupRoot)===Qt.Checked
+                enabled: !kcm.interactiveBusy && !backupStatus.running
+                text: root.tr("Also reinstall my apps") + " (" + root.appCount + ")"
+                checked: false
             }
             QQC.Button {
                 visible: snapshot !== ""
                 Layout.fillWidth: true
                 text: root.tr("Restore")
-                enabled: (root.allSelected || root.selectedPaths.length > 0) && !kcm.interactiveBusy && !backupStatus.running
+                enabled: root.stateFor(root.backupRoot)!==Qt.Unchecked && !kcm.interactiveBusy && !backupStatus.running &&
+                         (root.backupRoot in root.treeChildren)
                 onClicked: root.restoreSelection()
             }
         }

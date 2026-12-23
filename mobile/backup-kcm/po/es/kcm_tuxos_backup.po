@@ -266,15 +266,9 @@ msgstr "Esperando una conexión sin límite de datos."
 
 
 
-msgid "Personal folder"
-msgstr "Carpeta personal"
 
 
-msgid "Selected:"
-msgstr "Seleccionados:"
 
-msgid "Clear selection"
-msgstr "Borrar selección"
 
 msgid "Show hidden files"
 msgstr "Mostrar archivos ocultos"
@@ -284,10 +278,3 @@ msgstr "Contraseña de la copia"
 
 msgid "Enter the password you used to encrypt this backup."
 msgstr "Introduce la contraseña con la que cifraste la copia de seguridad."
-
-
-msgid "Select everything"
-msgstr "Seleccionar todo"
-
-msgid "Everything selected"
-msgstr "Todo seleccionado"

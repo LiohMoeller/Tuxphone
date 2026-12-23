@@ -59,6 +59,48 @@ class Backend(unittest.TestCase):
         self.assertEqual(env["RCLONE_CONFIG_TUXOS_VENDOR"],"other")
         self.assertNotIn("disposable-token",str(env))
 
+    def test_restore_tree_selection(self):
+        import re, subprocess
+        node=shutil.which("node")
+        if not node: self.skipTest("Node.js not installed")
+        qml=(Path(__file__).resolve().parents[1]/"mobile/backup-kcm/ui/main.qml").read_text()
+        methods=[]
+        for name in ("ancestor","ruleFor","stateFor","setSelection","visibleRows","selectedFrontier"):
+            match=re.search(r"^    function "+name+r"\(.*?^    }",qml,re.M|re.S)
+            self.assertIsNotNone(match,name)
+            methods.append(match.group(0))
+        script="""
+const assert=require("node:assert/strict")
+const Qt={Unchecked:0,PartiallyChecked:1,Checked:2}
+const backupRoot="/home/user", reinstall={checked:false}
+let selectionRules={[backupRoot]:true}, showHidden=false
+let treeChildren={
+ [backupRoot]:[{path:backupRoot+"/Documents",name:"Documents",directory:true},{path:backupRoot+"/Pictures",name:"Pictures",directory:true},{path:backupRoot+"/.config",name:".config",directory:true}],
+ [backupRoot+"/Documents"]:[{path:backupRoot+"/Documents/a",name:"a",directory:false},{path:backupRoot+"/Documents/b",name:"b",directory:false}],
+}
+let expandedPaths={[backupRoot+"/Documents"]:true}
+"""+"\n".join(methods)+"""
+assert.equal(stateFor(backupRoot),Qt.Checked)
+assert.equal(visibleRows(backupRoot,0).length,4)
+setSelection(backupRoot+"/Documents/a",false)
+assert.equal(stateFor(backupRoot),Qt.PartiallyChecked)
+assert.equal(stateFor(backupRoot+"/Documents"),Qt.PartiallyChecked)
+assert.deepEqual(selectedFrontier(backupRoot),[backupRoot+"/Documents/b",backupRoot+"/Pictures",backupRoot+"/.config"])
+setSelection(backupRoot,false)
+assert.equal(stateFor(backupRoot),Qt.Unchecked)
+assert.deepEqual(selectedFrontier(backupRoot),[])
+setSelection(backupRoot+"/Documents",true)
+assert.equal(stateFor(backupRoot),Qt.PartiallyChecked)
+assert.deepEqual(selectedFrontier(backupRoot),[backupRoot+"/Documents"])
+setSelection(backupRoot,true)
+assert.equal(stateFor(backupRoot),Qt.Checked)
+assert.deepEqual(selectedFrontier(backupRoot),[backupRoot])
+setSelection(backupRoot+"/Documents",false)
+setSelection(backupRoot+"/Documents/a",true)
+assert.deepEqual(selectedFrontier(backupRoot),[backupRoot+"/Documents/a",backupRoot+"/Pictures",backupRoot+"/.config"])
+"""
+        subprocess.run([node,"-e",script],check=True)
+
     def test_selected_restore_arguments(self):
         fake_id="a"*64
         with patch.object(b,"require_config",return_value={}),patch.object(b,"restic") as restic:

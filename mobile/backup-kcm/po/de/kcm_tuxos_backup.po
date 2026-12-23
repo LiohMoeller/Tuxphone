@@ -266,15 +266,9 @@ msgstr "Warte auf eine Verbindung ohne Datenlimit."
 
 
 
-msgid "Personal folder"
-msgstr "Persönlicher Ordner"
 
 
-msgid "Selected:"
-msgstr "Ausgewählt:"
 
-msgid "Clear selection"
-msgstr "Auswahl aufheben"
 
 msgid "Show hidden files"
 msgstr "Versteckte Dateien anzeigen"
@@ -284,10 +278,3 @@ msgstr "Sicherungspasswort"
 
 msgid "Enter the password you used to encrypt this backup."
 msgstr "Gib das Passwort ein, mit dem du die Sicherung verschlüsselt hast."
-
-
-msgid "Select everything"
-msgstr "Alles auswählen"
-
-msgid "Everything selected"
-msgstr "Alles ausgewählt"
