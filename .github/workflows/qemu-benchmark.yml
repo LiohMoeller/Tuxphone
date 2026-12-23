@@ -1,0 +1,46 @@
+name: QEMU qualification benchmark
+on:
+  pull_request:
+    paths: ['.github/workflows/qemu-benchmark.yml', 'ci/benchmark-qemu.sh']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  benchmark:
+    if: github.repository == 'LiohMoeller/Tuxphone' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 140
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: preview
+            artifact: 17704806998
+            digest: sha256:a148a360c4972b649d34eb557152b284373a51022159ab7ca56e946660162817
+          - mode: ota
+            artifact: 17704523044
+            digest: sha256:72552a204606a17a5c854cfe1f284db62ee744fce9d352ee84dae4fda6212f86
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install the same QEMU dependencies as the release job
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-arm qemu-efi-aarch64 qemu-system-gui
+      - name: Benchmark exact released image on four virtual CPUs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ matrix.mode }}
+          ARTIFACT: ${{ matrix.artifact }}
+          DIGEST: ${{ matrix.digest }}
+        run: bash ci/benchmark-qemu.sh "$MODE" "$ARTIFACT" "$DIGEST"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: benchmark-greeter-${{ matrix.mode }}
+          path: ${{ runner.temp }}/greeter-screens/*.png
+          if-no-files-found: warn
+          retention-days: 2
