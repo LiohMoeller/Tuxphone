@@ -252,6 +252,22 @@ def tap(stream, x, y):
     time.sleep(0.4)
 
 
+def swipe(stream, x, start_y, end_y):
+    # Actual touchscreen motion, not a wheel or a programmatic contentY update.
+    def event(kind, axis="x", value=0, tracking_id=1):
+        return {"type":"mtt","data":{"type":kind,"slot":0,"axis":axis,
+                                    "value":value,"tracking-id":tracking_id}}
+    call(stream,"input-send-event",events=[event("begin"),event("data","x",round(x*32767)),
+                                          event("data","y",round(start_y*32767))])
+    time.sleep(.1)
+    for index in range(1,9):
+        y=start_y+(end_y-start_y)*index/8
+        call(stream,"input-send-event",events=[event("data","y",round(y*32767))])
+        time.sleep(.065)
+    call(stream,"input-send-event",events=[event("end",tracking_id=-1)])
+    time.sleep(.65)
+
+
 def enter_setup(path, pin=None, old_pin=None):
     # Send real guest touch events. The PIN is generated for this snapshot only.
     with qmp_connection(path) as stream:
@@ -345,13 +361,25 @@ def enter_setup(path, pin=None, old_pin=None):
             tap(stream, *ui["next"])
             ui = state(step=0)
             tap(stream, *ui["avatarChooser"])
-            ui = state(avatarOpen=True)
+            ui = state(avatarOpen=True, avatarPickerFits=True)
             if not ui["avatarChoices"]:
                 time.sleep(1)
                 ui = state(avatarOpen=True)
             if not ui["avatarChoices"]:
                 raise SystemExit("No packaged avatars in the setup picture chooser")
             capture("avatars")
+            if ui["avatarPickerScrollable"]:
+                y0, y1 = ui["avatarGridTop"], ui["avatarGridBottom"]
+                swipe(stream, ui["avatarGridCenter"][0], y0+.8*(y1-y0), y0+.2*(y1-y0))
+                scrolled = state(avatarOpen=True, avatarSelected=False)
+                if scrolled["avatarScrollY"] <= ui["avatarScrollY"]:
+                    raise SystemExit("Dragging the avatar grid did not scroll")
+                capture("avatars-scrolled")
+                # Return to the first row by reopening, using the actual back control.
+                tap(stream, *scrolled["closeAvatar"])
+                state(avatarOpen=False, avatarSelected=False)
+                tap(stream, *ui["avatarChooser"])
+                ui=state(avatarOpen=True, avatarPickerFits=True)
             chosen = next(iter(ui["avatarChoices"]))
             if not re.fullmatch(r"[a-f0-9]{20}", chosen):
                 raise SystemExit("Invalid packaged avatar ID")
