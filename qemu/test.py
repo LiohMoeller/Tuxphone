@@ -2,6 +2,7 @@
 import base64
 import json
 import os
+import re
 import secrets
 from pathlib import Path
 import socket
@@ -342,6 +343,28 @@ def enter_setup(path, pin=None, old_pin=None):
             select_row("language", "de_CH")
             ui = state(languageOpen=False, language="de_CH", keyboardLayout="us")
             tap(stream, *ui["next"])
+            ui = state(step=0)
+            tap(stream, *ui["avatarChooser"])
+            ui = state(avatarOpen=True)
+            if not ui["avatarChoices"]:
+                time.sleep(1)
+                ui = state(avatarOpen=True)
+            if not ui["avatarChoices"]:
+                raise SystemExit("No packaged avatars in the setup picture chooser")
+            capture("avatars")
+            chosen = next(iter(ui["avatarChoices"]))
+            if not re.fullmatch(r"[a-f0-9]{20}", chosen):
+                raise SystemExit("Invalid packaged avatar ID")
+            tap(stream, *ui["avatarChoices"][chosen])
+            ui = state(avatarOpen=False, avatarSelected=True)
+            tap(stream, *ui["avatarChooser"])
+            ui = state(avatarOpen=True)
+            tap(stream, *ui["defaultAvatar"])
+            ui = state(avatarOpen=False, avatarSelected=False)
+            tap(stream, *ui["avatarChooser"])
+            ui = state(avatarOpen=True)
+            tap(stream, *ui["avatarChoices"][chosen])
+            state(avatarOpen=False, avatarSelected=True)
             show_keyboard(0)
             capture("name")
             type_keys("y")
@@ -449,7 +472,35 @@ def enter_setup(path, pin=None, old_pin=None):
             type_keys(pin)
             state(complete=True, valid=True, failed=False)
             type_keys(["ret"])
-    return pin
+    return (pin, chosen) if first else pin
+
+
+def check_initial_avatar(path, chosen):
+    script = """
+set -eu
+test -s /var/cache/systemd/home/user/avatar
+runuser -u _greetd -- test -r /var/cache/systemd/home/user/avatar
+runuser -u user -- test -r /home/user/.identity-blob/avatar
+cmp /var/cache/systemd/home/user/avatar /home/user/.identity-blob/avatar
+python3 -I - <<'PYTHON'
+import sys
+from pathlib import Path
+sys.path.insert(0, '/usr/lib/tuxphone')
+import avatars
+assert Path('/var/cache/systemd/home/user/avatar').read_bytes() == avatars.resolve_picture(CHOSEN).read_bytes()
+PYTHON
+account=$(busctl call org.freedesktop.Accounts /org/freedesktop/Accounts org.freedesktop.Accounts FindUserByName s user | cut -d'"' -f2)
+icon=$(busctl get-property org.freedesktop.Accounts "$account" org.freedesktop.Accounts.User IconFile | cut -d'"' -f2)
+test -s "$icon"
+"""
+    script = script.replace('CHOSEN', repr(chosen))
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(45)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            if not guest_check(agent,script):
+                raise SystemExit("Initial picture missing from encrypted home, public greeter cache or native lock screen")
+    print("First-run chooser: selected packaged avatar preserved in homed and AccountsService.", flush=True)
 
 
 def check_wizard(path):
@@ -1428,8 +1479,9 @@ def main():
                     if not guest_check(agent, command, timeout=90):
                         raise SystemExit("Offscreen greeter test failed")
             login_time = time.monotonic()
-            pin = enter_setup(path)
+            pin, chosen_avatar = enter_setup(path)
             check_plasma(path)
+            check_initial_avatar(path, chosen_avatar)
             print(f"First graphical login: {time.monotonic() - login_time:.1f}s", flush=True)
             check_wizard(path)
             check_keyboard(path)

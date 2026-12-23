@@ -11,6 +11,7 @@ import threading
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import regional
+import avatars
 from PySide6.QtCore import QObject, Signal, Slot, QUrl, QProcess, QEvent, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
@@ -64,17 +65,17 @@ class Login(QObject):
     def applyLayout(self, key):
         return regional.activate(key)
 
-    @Slot(str, str, bool, str, str, str)
-    def submit(self, user, pin, first, language, real_name, keyboard_layout):
-        threading.Thread(target=self.work, args=(user, pin, first, language, real_name, keyboard_layout), daemon=True).start()
+    @Slot(str, str, bool, str, str, str, str)
+    def submit(self, user, pin, first, language, real_name, keyboard_layout, avatar):
+        threading.Thread(target=self.work, args=(user, pin, first, language, real_name, keyboard_layout, avatar), daemon=True).start()
 
-    def work(self, user, pin, first, language, real_name, keyboard_layout):
+    def work(self, user, pin, first, language, real_name, keyboard_layout, avatar):
         try:
             if first:
                 with socket.socket(socket.AF_UNIX) as client:
                     client.settimeout(170)
                     client.connect('/run/tuxphone-account')
-                    client.sendall(json.dumps(dict(user=user, pin=pin, language=language, realName=real_name)).encode() + b'\n')
+                    client.sendall(json.dumps(dict(user=user, pin=pin, language=language, realName=real_name, avatar=avatar)).encode() + b'\n')
                     result = client.makefile('rb').readline(32).decode().strip()
                 if result != 'ok':
                     self.finished.emit(result or 'failed', owner())
@@ -168,6 +169,8 @@ if __name__ == '__main__':
     engine.rootContext().setContextProperty('accountAvatar', avatar)
     engine.rootContext().setContextProperty('lightMode', os.environ.get('TUXPHONE_PALETTE') == 'light')
     context = engine.rootContext()
+    context.setContextProperty('supportedAvatars', [dict(id=key, url=QUrl.fromLocalFile(str(path)).toString())
+                                                  for key, path in avatars.catalogue().items()] if not name else [])
     context.setContextProperty('supportedKeyboards', regional.KEYBOARDS)
     context.setContextProperty('initialKeyboard', regional.default_keyboard(regional.stored()))
     context.setContextProperty('keyboardForLanguage', regional.KEYBOARD_DEFAULTS)

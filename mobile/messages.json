@@ -218,5 +218,35 @@
     "nl": "Kan toetsenbord niet activeren.",
     "pt": "Não foi possível ativar o teclado.",
     "ja": "キーボードを有効にできません。"
+  },
+  "picture": {
+    "de": "Bild auswählen",
+    "en": "Choose a picture",
+    "fr": "Choisir une image",
+    "it": "Scegli un’immagine",
+    "es": "Elegir una imagen",
+    "nl": "Kies een afbeelding",
+    "pt": "Escolher uma imagem",
+    "ja": "画像を選択"
+  },
+  "defaultPicture": {
+    "de": "Standardbild",
+    "en": "Default picture",
+    "fr": "Image par défaut",
+    "it": "Immagine predefinita",
+    "es": "Imagen predeterminada",
+    "nl": "Standaardafbeelding",
+    "pt": "Imagem padrão",
+    "ja": "既定の画像"
+  },
+  "pictureError": {
+    "de": "Das Bild ist nicht verfügbar. Wähle ein anderes oder das Standardbild.",
+    "en": "The picture is unavailable. Choose another or the default picture.",
+    "fr": "Cette image est indisponible. Choisis-en une autre ou l’image par défaut.",
+    "it": "L’immagine non è disponibile. Scegline un’altra o quella predefinita.",
+    "es": "La imagen no está disponible. Elige otra o la predeterminada.",
+    "nl": "De afbeelding is niet beschikbaar. Kies een andere of de standaardafbeelding.",
+    "pt": "A imagem não está disponível. Escolha outra ou a imagem padrão.",
+    "ja": "画像を使用できません。別の画像か既定の画像を選択してください。"
   }
 }

@@ -17,6 +17,8 @@ Window {
     readonly property real setupTopInset: height > width ? Math.max(32, 2 * unit) : 0
     property string user: accountName || "user"
     property string realName: ""
+    property string selectedAvatar: ""
+    readonly property string selectedAvatarUrl: avatarUrl(selectedAvatar)
     property int step: accountName.length ? 4 : -1
     property string value: ""
     property string previous: ""
@@ -56,6 +58,32 @@ Window {
         visit(picker.popup.contentItem)
         return points
     }
+    function avatarUrl(id) {
+        for (const p of supportedAvatars) if (p.id === id) return p.url
+        return ""
+    }
+    function selectAvatar(id) {
+        if (id !== "" && !avatarUrl(id)) return
+        selectedAvatar = id
+        pictureDialog.close()
+    }
+    function openPictureChooser() {
+        if (!fullNameStep || !supportedAvatars.length || busy) return
+        Qt.inputMethod.hide()
+        entry.focus = false
+        pictureDialog.open()
+    }
+    function avatarChoices() {
+        const points = {}
+        if (!pictureDialog.opened) return points
+        for (let i = 0; i < avatarGrid.count; ++i) {
+            const item = avatarGrid.itemAtIndex(i)
+            if (!item || !item.visible) continue
+            const pos = item.mapToItem(avatarGrid,item.width/2,item.height/2)
+            if (pos.y >= 0 && pos.y < avatarGrid.height) points[supportedAvatars[i].id] = center(item)
+        }
+        return points
+    }
     function withinScreen(item) {
         const a = item.mapToItem(contentItem, 0, 0)
         const b = item.mapToItem(contentItem, item.width, item.height)
@@ -85,6 +113,9 @@ Window {
                            pad.pinDescription.text === pinState.pinLabel,
         pinLabel: pinState.pinLabel, languageRows: choices(languagePicker), keyboardRows: choices(keyboardPicker),
         step, language, keyboardLayout, busy, valid, error,
+        avatarChooser: center(setupAvatar), avatarOpen: pictureDialog.opened,
+        avatarChoices: avatarChoices(), avatarSelected: selectedAvatar !== "",
+        defaultAvatar: center(defaultAvatarButton),
         languageOpen: languagePicker.popup.visible, keyboardOpen: keyboardPicker.popup.visible,
         action: proceed.text, light, failed: error.length > 0,
         focus: pinStep ? pad.activeFocus : entry.activeFocus, input: center(entry), next: center(proceed),
@@ -101,7 +132,7 @@ Window {
     }
     // TextInput provides the platform caret, selection, Shift and composition.
     function activateField() {
-        if (busy || localeStep) return
+        if (busy || localeStep || pictureDialog.visible) return
         if (pinStep) {
             Qt.inputMethod.hide()
             pad.forceActiveFocus()
@@ -148,7 +179,7 @@ Window {
             // Like Plasma's locker, retain the masked dots until the login replies.
             // Initial setup still clears the PIN immediately.
             if (step === 3) value = ""
-            login.submit(user, secret, step === 3, language, realName, keyboardLayout)
+            login.submit(user, secret, step === 3, language, realName, keyboardLayout, selectedAvatar)
         }
         Qt.callLater(activateField)
     }
@@ -173,6 +204,7 @@ Window {
             else step = 0
             error = result === "auth" ? trText("auth") :
                     result === "name" ? trText("name") :
+                    result === "avatar" ? trText("pictureError") :
                     trText("failed")
         }
     }
@@ -280,6 +312,37 @@ Window {
                     win.error = ""
                 }
             }
+            ItemDelegate {
+                id: setupAvatar
+                visible: fullNameStep && supportedAvatars.length > 0
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: Math.max(9 * unit, implicitWidth)
+                Layout.preferredHeight: 4 * unit + pictureLabel.implicitHeight + Kirigami.Units.smallSpacing * 2
+                Accessible.name: trText("picture")
+                onClicked: win.openPictureChooser()
+                contentItem: Column {
+                    spacing: Kirigami.Units.smallSpacing
+                    Item {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 3.5 * unit
+                        height: width
+                        Kirigami.Icon {
+                            anchors.fill: parent
+                            source: "user-identity"
+                            visible: setupAvatarImage.status !== Image.Ready
+                        }
+                        Image {
+                            id: setupAvatarImage
+                            anchors.fill: parent
+                            source: win.selectedAvatarUrl
+                            fillMode: Image.PreserveAspectFit
+                            sourceSize.width: 256
+                            sourceSize.height: 256
+                        }
+                    }
+                    Label { id: pictureLabel; anchors.horizontalCenter: parent.horizontalCenter; text: trText("picture") }
+                }
+            }
             TextField {
                 id: entry
                 objectName: "setupInput"
@@ -314,6 +377,50 @@ Window {
                 text: step === 4 ? trText("login") : trText("next")
                 icon.name: "go-next"
                 onClicked: win.advance()
+            }
+        }
+    }
+
+    Dialog {
+        id: pictureDialog
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(win.width - 2 * unit, 24 * unit)
+        modal: true
+        title: trText("picture")
+        onClosed: Qt.callLater(win.activateField)
+        contentItem: ColumnLayout {
+            GridView {
+                id: avatarGrid
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(win.height * 0.45, 13 * unit)
+                clip: true
+                model: supportedAvatars
+                cellWidth: Math.floor(width / Math.max(2, Math.floor(width / (4 * unit))))
+                cellHeight: cellWidth
+                delegate: ItemDelegate {
+                    required property var modelData
+                    width: avatarGrid.cellWidth
+                    height: avatarGrid.cellHeight
+                    highlighted: win.selectedAvatar === modelData.id
+                    Accessible.name: trText("picture") + " " + (index + 1)
+                    required property int index
+                    contentItem: Image {
+                        source: modelData.url
+                        sourceSize.width: 256
+                        sourceSize.height: 256
+                        fillMode: Image.PreserveAspectFit
+                    }
+                    onClicked: win.selectAvatar(modelData.id)
+                }
+                ScrollBar.vertical: ScrollBar {}
+            }
+            Button {
+                id: defaultAvatarButton
+                text: trText("defaultPicture")
+                Layout.fillWidth: true
+                Layout.minimumHeight: touch
+                onClicked: win.selectAvatar("")
             }
         }
     }

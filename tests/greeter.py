@@ -10,6 +10,7 @@ os.environ.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software",
 root = Path('/usr/lib/tuxphone')
 sys.path.insert(0, str(root))
 import regional
+import avatars
 from PySide6.QtCore import QObject, Signal, Slot, QUrl, QEventLoop, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
@@ -24,20 +25,24 @@ class Login(QObject):
     def applyLayout(self, key):
         return key == 'ch'
 
-    @Slot(str, str, bool, str, str, str)
-    def submit(self, name, pin, first, language, real, layout):
+    @Slot(str, str, bool, str, str, str, str)
+    def submit(self, name, pin, first, language, real, layout, avatar):
         self.submitted = (name == ('test' if user else 'user') and pin == secret and first == (not user)
-                          and language == 'de_CH' and layout == 'ch')
+                          and language == 'de_CH' and layout == 'ch' and avatar == expected_avatar)
 
 
 app = QGuiApplication([])
-for user, light, w, h in [('', False, 360, 640), ('test', False, 360, 640), ('test', True, 412, 915),
+for user, light, w, h in [('', False, 360, 640), ('', True, 412, 915), ('test', False, 360, 640), ('test', True, 412, 915),
                           ('test', False, 800, 400)]:
     login = Login()
+    pictures = [dict(id=key, url=QUrl.fromLocalFile(str(path)).toString())
+                for key, path in avatars.catalogue().items()] if not user else []
+    assert user or pictures
+    expected_avatar = pictures[0]["id"] if not user and light else ""
     secret = ''.join(secrets.choice('0123456789') for _ in range(6))
     engine = QQmlApplicationEngine()
     for key, value in dict(accountName=user, accountRealName="Astrunaut Example Long Profile Name" if user else "",
-                           accountAvatar="", login=login, lightMode=light, testing=True,
+                           accountAvatar="", supportedAvatars=pictures, login=login, lightMode=light, testing=True,
                            initialLanguage='de_CH', initialKeyboard='ch',
                            supportedLanguages=regional.LANGUAGES,
                            supportedKeyboards=regional.KEYBOARDS,
@@ -53,6 +58,18 @@ for user, light, w, h in [('', False, 360, 640), ('test', False, 360, 640), ('te
     assert window.property('light') == light
     if not user:
         window.advance()
+        app.processEvents()
+        window.openPictureChooser()
+        app.processEvents()
+        assert window.findChild(QObject, 'setupInput').property('visible')
+        window.selectAvatar(pictures[0]["id"])
+        app.processEvents()
+        assert window.property('selectedAvatar') == pictures[0]["id"]
+        window.openPictureChooser()
+        app.processEvents()
+        window.selectAvatar(expected_avatar)
+        app.processEvents()
+        assert window.property('selectedAvatar') == expected_avatar
         window.setProperty('value', 'Test')
         window.advance()
         window.setProperty('value', secret)
