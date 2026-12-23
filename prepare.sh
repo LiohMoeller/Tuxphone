@@ -422,8 +422,13 @@ install -Dm755 "$mobile/update_authorization.py" "$lib/tuxphone/update_authoriza
 install -Dm755 "$mobile/ota_sleep_guard.py" "$lib/tuxphone/ota_sleep_guard.py"
 install -Dm644 "$mobile/boot_menu.py" "$lib/tuxphone/boot_menu.py"
 install -Dm644 "$mobile/tuxphone-boot-menu.service" "$lib/systemd/system/tuxphone-boot-menu.service"
-install -d "$lib/systemd/system/multi-user.target.wants"
-ln -sfn ../tuxphone-boot-menu.service "$lib/systemd/system/multi-user.target.wants/tuxphone-boot-menu.service"
+# A regular vendor drop-in survives mkosi's extra-tree staging and OTA.
+# Pull in the migration even on an existing ESP with old writable /etc.
+install -d "$lib/systemd/system/multi-user.target.d"
+cat >"$lib/systemd/system/multi-user.target.d/90-tuxphone-boot-menu.conf" <<'UNIT'
+[Unit]
+Wants=tuxphone-boot-menu.service
+UNIT
 install -Dm644 "$mobile/tuxphone-ota-sleep-guard.service" "$lib/systemd/system/tuxphone-ota-sleep-guard.service"
 install -Dm644 "$mobile/sysupdated-sleep-guard.conf" "$lib/systemd/system/systemd-sysupdated.service.d/20-tuxphone-sleep-guard.conf"
 cat >mkosi.extra/etc/xdg/kscreenlockerrc <<'LOCK'

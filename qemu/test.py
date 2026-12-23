@@ -1445,6 +1445,7 @@ def ota_update(path, pin, vm):
                 test "$VERSION_ID" = "$1"
                 # Simulate an old installation that received only OTA updates,
                 # retaining the exact original one-second ESP template.
+                systemctl show -p Wants --value multi-user.target | tr ' ' '\n' | grep -Fxq tuxphone-boot-menu.service
                 test -f /var/lib/tuxphone/boot-menu-default-v1
                 printf '# Wait a bit so we can select debug entries\ntimeout 1\n' >/boot/loader/loader.conf
                 rm /var/lib/tuxphone/boot-menu-default-v1
