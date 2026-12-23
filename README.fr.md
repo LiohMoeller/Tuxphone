@@ -82,7 +82,9 @@ Debian / Ubuntu · `android-sdk-platform-tools-common` · [TLP USB](https://linr
 
 ## Premier démarrage
 
-Attends l’assistant même en cas de redémarrage. Indique ton nom et choisis un identifiant de 2 à 24 caractères, en commençant par une minuscule a–z puis en utilisant uniquement a–z et 0–9. Saisis deux fois un PIN de 4 à 16 chiffres, de préférence au moins huit chiffres aléatoires. Il protège ton dossier chiffré. Sa perte peut rendre tes données inaccessibles.
+Attends l’assistant même en cas de redémarrage. Indique ton nom. Saisis deux fois un PIN de 4 à 16 chiffres, de préférence au moins huit chiffres aléatoires. Il protège ton dossier chiffré. Sa perte peut rendre tes données inaccessibles.
+
+Tu peux ensuite modifier ton nom, ta photo et ton PIN dans les réglages mobiles, sous Profil utilisateur. Un compte nouvellement créé utilise en interne le nom Unix `user`. Les comptes existants conservent leur identifiant.
 
 ## QEMU · ARM64 · 4 GiB RAM · 40 GiB QCOW2
 

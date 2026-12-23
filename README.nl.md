@@ -82,7 +82,9 @@ Debian / Ubuntu · `android-sdk-platform-tools-common` · [TLP USB](https://linr
 
 ## Eerste start
 
-Wacht op de wizard, ook als het toestel opnieuw opstart. Vul je volledige naam in en kies een gebruikersnaam van 2 tot 24 tekens. Begin met een kleine letter a–z en gebruik alleen a–z en 0–9. Voer twee keer een pincode van 4 tot 16 cijfers in, liefst minstens acht willekeurige cijfers. Zonder de code kun je de toegang tot je versleutelde gegevens verliezen.
+Wacht op de wizard, ook als het toestel opnieuw opstart. Vul je naam in. Voer twee keer een pincode van 4 tot 16 cijfers in, liefst minstens acht willekeurige cijfers. Zonder de code kun je de toegang tot je versleutelde gegevens verliezen.
+
+Je kunt je naam, profielfoto en pincode later wijzigen in de mobiele instellingen onder Gebruikersprofiel. Nieuwe installaties gebruiken intern de Unix-naam `user`; bestaande accounts behouden hun gebruikersnaam.
 
 ## QEMU · ARM64 · 4 GiB RAM · 40 GiB QCOW2
 

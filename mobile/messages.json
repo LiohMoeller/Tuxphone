@@ -20,14 +20,14 @@
     "ja": "PIN が正しくありません"
   },
   "name": {
-    "de": "Wähle einen anderen Namen.",
-    "en": "Choose a different username.",
-    "fr": "Choisis un autre identifiant.",
-    "it": "Scegli un altro nome utente.",
-    "es": "Elige otro usuario.",
-    "nl": "Kies een andere gebruikersnaam.",
-    "pt": "Escolha outro nome de usuário.",
-    "ja": "別のユーザー名を選んでください。"
+    "de": "Prüfe deinen Namen.",
+    "en": "Check your name.",
+    "fr": "Vérifie ton nom.",
+    "it": "Controlla il tuo nome.",
+    "es": "Comprueba tu nombre.",
+    "nl": "Controleer je naam.",
+    "pt": "Confira seu nome.",
+    "ja": "名前を確認してください。"
   },
   "failed": {
     "de": "Einrichtung fehlgeschlagen. Bitte erneut versuchen.",
@@ -99,16 +99,6 @@
     "pt": "Qual é seu nome?",
     "ja": "お名前は？"
   },
-  "username": {
-    "de": "Benutzername",
-    "en": "Username",
-    "fr": "Identifiant",
-    "it": "Nome utente",
-    "es": "Usuario",
-    "nl": "Gebruikersnaam",
-    "pt": "Nome de usuário",
-    "ja": "ユーザー名"
-  },
   "pin": {
     "de": "PIN festlegen",
     "en": "Choose a PIN",
@@ -150,24 +140,14 @@
     "ja": "言語とキーボード配列を選んでください。"
   },
   "enter": {
-    "de": "Gib deinen vollständigen Namen ein.",
-    "en": "Enter your full name.",
-    "fr": "Saisis ton nom complet.",
-    "it": "Inserisci il tuo nome completo.",
-    "es": "Escribe tu nombre completo.",
-    "nl": "Voer je volledige naam in.",
-    "pt": "Digite seu nome completo.",
-    "ja": "氏名を入力してください。"
-  },
-  "suggestion": {
-    "de": "Der Loginname wird vorgeschlagen und kann geändert werden.",
-    "en": "A username is suggested and can be changed.",
-    "fr": "Tu peux modifier l’identifiant proposé.",
-    "it": "Puoi cambiare il nome utente suggerito.",
-    "es": "Puedes cambiar el usuario sugerido.",
-    "nl": "Je kunt de voorgestelde naam wijzigen.",
-    "pt": "Você pode alterar o nome sugerido.",
-    "ja": "候補のユーザー名は変更できます。"
+    "de": "Gib den Namen ein, den du auf deinem Telefon sehen möchtest.",
+    "en": "Enter the name you want to see on your phone.",
+    "fr": "Saisis le nom que tu souhaites voir sur ton téléphone.",
+    "it": "Inserisci il nome che vuoi vedere sul telefono.",
+    "es": "Escribe el nombre que quieres ver en tu teléfono.",
+    "nl": "Voer de naam in die je op je telefoon wilt zien.",
+    "pt": "Digite o nome que deseja ver no seu celular.",
+    "ja": "電話に表示したい名前を入力してください。"
   },
   "digits": {
     "de": "4 bis 16 Ziffern. Wir empfehlen mindestens 8 zufällige Ziffern.",

@@ -82,7 +82,9 @@ Debian / Ubuntu · `android-sdk-platform-tools-common` · [TLP USB](https://linr
 
 ## Primeira inicialização
 
-Aguarde o assistente mesmo que o aparelho reinicie. Digite seu nome completo e escolha um nome de usuário de 2 a 24 caracteres. Comece com uma letra minúscula a–z e use apenas a–z e 0–9. Digite duas vezes um PIN de 4 a 16 dígitos, de preferência oito ou mais dígitos aleatórios. Sem essa senha, você pode perder o acesso aos dados criptografados.
+Aguarde o assistente mesmo que o aparelho reinicie. Digite seu nome. Digite duas vezes um PIN de 4 a 16 dígitos, de preferência oito ou mais dígitos aleatórios. Sem essa senha, você pode perder o acesso aos dados criptografados.
+
+Você pode mudar seu nome, sua foto e seu PIN nas configurações móveis, em Perfil de usuário. As novas instalações usam internamente o nome Unix `user`; as contas existentes mantêm seu nome de usuário.
 
 ## QEMU · ARM64 · 4 GiB RAM · 40 GiB QCOW2
 

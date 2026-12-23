@@ -104,10 +104,11 @@ Bestätige «Daten gesichert und Gerät geprüft», gib `FLASH` ein und klicke a
 
 Nach dem Flashen startet das Telefon automatisch. Beim ersten Start kann es noch einmal von selbst neu starten. Lass das Telefon eingeschaltet und warte, bis der Einrichtungsassistent erscheint. Nach der Einrichtung öffnet sich Plasma Mobile.
 
-1. Gib deinen vollständigen Namen ein.
-2. Der Assistent schlägt dir aus deinem vollständigen Namen einen Benutzernamen vor. Du kannst den Vorschlag übernehmen oder ändern. Der Benutzername muss 2 bis 24 Zeichen lang sein. Das erste Zeichen muss ein Kleinbuchstabe von `a` bis `z` sein. Danach sind nur weitere Kleinbuchstaben (`a`–`z`) und Ziffern (`0`–`9`) erlaubt.
-3. Lege eine PIN mit 4 bis 16 Ziffern fest. Wir empfehlen mindestens acht zufällige Ziffern.
-4. Gib dieselbe PIN noch einmal zur Bestätigung ein.
+1. Gib deinen Namen ein.
+2. Lege eine PIN mit 4 bis 16 Ziffern fest. Wir empfehlen mindestens acht zufällige Ziffern.
+3. Gib dieselbe PIN noch einmal zur Bestätigung ein.
+
+Deinen Namen, dein Profilbild und deine PIN kannst du später in den mobilen Einstellungen unter «Benutzerprofil» ändern. Bei einer Neuinstallation lautet der interne Unix-Kontoname `user`; vorhandene Konten behalten ihren bisherigen Namen.
 
 Die PIN ist zugleich dein Kontopasswort und schützt dein verschlüsseltes persönliches Verzeichnis. Bewahre sie sicher auf. Ohne sie kannst du den Zugriff auf deine Daten verlieren.
 

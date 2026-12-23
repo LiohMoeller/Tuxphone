@@ -26,7 +26,7 @@ class Login(QObject):
 
     @Slot(str, str, bool, str, str, str)
     def submit(self, name, pin, first, language, real, layout):
-        self.submitted = (name == 'test' and pin == secret and first == (not user)
+        self.submitted = (name == ('test' if user else 'user') and pin == secret and first == (not user)
                           and language == 'de_CH' and layout == 'ch')
 
 
@@ -53,7 +53,6 @@ for user, light, w, h in [('', False, 360, 640), ('test', True, 412, 915),
     if not user:
         window.advance()
         window.setProperty('value', 'Test')
-        window.advance()
         window.advance()
         window.setProperty('value', secret)
         window.advance()

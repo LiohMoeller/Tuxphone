@@ -39,6 +39,11 @@ test -x "$powerdevil"
 ln -sfn "$powerdevil" /usr/lib/tuxphone/powerdevil
 test -s /usr/lib/tuxphone/greeter-powerdevilrc
 test -s /usr/lib/tuxphone/Welcome.qml
+test -s /usr/lib/aarch64-linux-gnu/qt6/plugins/plasma/kcms/systemsettings/kcm_tuxphone_profile.so
+test -s /usr/share/locale/de/LC_MESSAGES/kcm_tuxphone_profile.mo
+if [[ $BOS_DEVICE = qemu ]]; then
+    test -x /usr/lib/tuxphone/qa/tuxphone-profile-lifecycle
+fi
 test -s /usr/lib/tuxphone/patch_lockscreen.py
 python3 -I /usr/lib/tuxphone/patch_lockscreen.py --self-test
 python3 -I /usr/lib/tuxphone/patch_lockscreen.py --root /usr/share/plasma/shells/org.kde.plasma.mobileshell/contents/lockscreen

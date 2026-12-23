@@ -15,7 +15,7 @@ Window {
     readonly property real touch: Math.max(44, 2.5 * unit)
     // Fullscreen setup cannot rely on the compositor reporting the display cutout.
     readonly property real setupTopInset: height > width ? Math.max(32, 2 * unit) : 0
-    property string user: accountName
+    property string user: accountName || "user"
     property string realName: ""
     property int step: accountName.length ? 4 : -1
     property string value: ""
@@ -27,9 +27,8 @@ Window {
     property bool keyboardManuallySelected: false
     readonly property bool localeStep: step === -1
     readonly property bool fullNameStep: step === 0
-    readonly property bool usernameStep: step === 1
     readonly property bool pinStep: step === 2 || step === 3 || step === 4
-    readonly property bool valid: fullNameStep ? value.trim().length >= 2 && value.trim().length <= 80 : usernameStep ? /^[a-z][a-z0-9]{1,23}$/.test(value) : /^[0-9]{4,16}$/.test(value)
+    readonly property bool valid: fullNameStep ? value.trim().length >= 2 && value.trim().length <= 80 : /^[0-9]{4,16}$/.test(value)
     // A read-only QEMU probe. Never expose typed text or PIN digits.
     function center(item) {
         const p = item.mapToItem(contentItem, item.width / 2, item.height / 2)
@@ -69,22 +68,17 @@ Window {
             }
         }
         return JSON.stringify({
-        buttons, keypadVisible, pinLabel: pinState.pinLabel, languageRows: choices(languagePicker), keyboardRows: choices(keyboardPicker),
+        buttons, keypadVisible, profileVisible: profileRow.visible, avatarLoaded: avatarImage.status === Image.Ready, pinLabel: pinState.pinLabel, languageRows: choices(languagePicker), keyboardRows: choices(keyboardPicker),
         step, language, keyboardLayout, busy, valid, error,
         languageOpen: languagePicker.popup.visible, keyboardOpen: keyboardPicker.popup.visible,
         action: proceed.text, light, failed: error.length > 0,
         focus: pinStep ? pad.activeFocus : entry.activeFocus, input: center(entry), next: center(proceed),
         languages: center(languagePicker), keyboards: center(keyboardPicker),
-        title: setupTitle.text, suggested: usernameStep && value === "tuxcheck",
+        title: setupTitle.text,
         mapped: fullNameStep && value.toLowerCase() === "y",
         empty: value.length === 0, complete: pinStep && value.length === 4,
         named: fullNameStep && value.toLowerCase() === "tuxcheck"
         })
-    }
-    function suggestUsername(name) {
-        let result = name.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "")
-        if (!result || !/^[a-z]/.test(result)) result = "user" + result
-        return result.slice(0, 24)
     }
     function trText(key) {
         const text = messages[key][win.language.slice(0, 2)]
@@ -119,11 +113,7 @@ Window {
             value = ""
         } else if (step === 0) {
             realName = value.trim()
-            user = suggestUsername(realName)
-            step = 1
-            value = user
-        } else if (step === 1) {
-            user = value.toLowerCase()
+            user = "user"
             value = ""
             step = 2
         } else if (step === 2) {
@@ -153,8 +143,8 @@ Window {
         error = ""
         previous = ""
         value = ""
-        step--
-        value = step === 0 ? realName : step === 1 ? user : ""
+        step = step === 2 ? 0 : step - 1
+        value = step === 0 ? realName : ""
         Qt.callLater(activateField)
     }
     Connections {
@@ -223,7 +213,7 @@ Window {
             Kirigami.Heading {
                 id: setupTitle
                 objectName: "setupTitle"
-                text: localeStep ? trText("title") : fullNameStep ? trText("full") : trText("username")
+                text: localeStep ? trText("title") : trText("full")
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
@@ -232,7 +222,7 @@ Window {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
-                text: localeStep ? trText("choose") : fullNameStep ? trText("enter") : trText("suggestion")
+                text: localeStep ? trText("choose") : trText("enter")
             }
             Label { visible: localeStep; text: trText("language") }
             ComboBox {
@@ -278,16 +268,16 @@ Window {
             TextField {
                 id: entry
                 objectName: "setupInput"
-                visible: fullNameStep || usernameStep
+                visible: fullNameStep
                 enabled: visible && !busy
                 Layout.fillWidth: true
                 Layout.minimumHeight: touch
                 Accessible.name: setupTitle.text
                 text: visible && !win.pinStep ? win.value : ""
-                maximumLength: fullNameStep ? 80 : 24
-                inputMethodHints: usernameStep ? Qt.ImhNoAutoUppercase | Qt.ImhPreferLowercase | Qt.ImhNoPredictiveText : Qt.ImhNone
+                maximumLength: 80
+                inputMethodHints: Qt.ImhNone
                 validator: RegularExpressionValidator {
-                    regularExpression: win.usernameStep ? /^[a-z0-9]*$/ : /^[^\x00-\x1f]*$/
+                    regularExpression: /^[^\x00-\x1f\x7f]*$/
                 }
                 onTextEdited: {
                     win.value = text
@@ -334,11 +324,44 @@ Window {
             height: 1.6 * unit
             showTime: false
         }
+        RowLayout {
+            id: profileRow
+            y: Math.max(status.height, pad.y - height - unit / 3)
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.min(parent.width - 2 * unit, implicitWidth)
+            height: visible ? Math.min(3 * unit, parent.height * 0.09) : 0
+            visible: step === 4
+            spacing: unit / 2
+            Item {
+                Layout.preferredWidth: profileRow.height
+                Layout.preferredHeight: profileRow.height
+                Kirigami.Icon {
+                    anchors.fill: parent
+                    source: "user-identity"
+                    visible: avatarImage.status !== Image.Ready
+                }
+                Image {
+                    id: avatarImage
+                    anchors.fill: parent
+                    source: typeof accountAvatar !== "undefined" ? accountAvatar : ""
+                    fillMode: Image.PreserveAspectFit
+                    sourceSize.width: 128
+                    sourceSize.height: 128
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: typeof accountRealName !== "undefined" && accountRealName ? accountRealName : ""
+                elide: Text.ElideRight
+                Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
+                Kirigami.Theme.inherit: false
+            }
+        }
         Mobile.MobileClock {
             id: clock
             transformOrigin: Item.Top
             scale: Math.min(1, parent.height * 0.25 / Math.max(1, implicitHeight), parent.width / Math.max(1, implicitWidth))
-            visible: step === 4 && pad.y >= implicitHeight * scale + status.height
+            visible: step === 4 && profileRow.y >= implicitHeight * scale + status.height
             localeName: win.language
             layoutAlignment: Qt.AlignHCenter
             anchors.top: status.bottom
@@ -364,7 +387,7 @@ Window {
             // PasswordBar already blocks edits while waitingForAuth is true.
             // Disabling Keypad itself would fade out all of its keys.
             readonly property real room: parent.height - (step === 4
-                ? status.height + (wide ? 0 : Math.min(parent.height * 0.26, clock.implicitHeight + unit))
+                ? status.height + profileRow.height + (wide ? 0 : Math.min(parent.height * 0.26, clock.implicitHeight + unit))
                 : pinHeading.y + pinHeading.height + Kirigami.Units.largeSpacing)
             readonly property bool wide: parent.width > parent.height && parent.width > 31 * unit
             scale: Math.min(1, Math.max(1, room) / ((wide ? 23 : 33) * unit), parent.width / ((wide ? 32 : 16) * unit))

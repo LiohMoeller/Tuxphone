@@ -82,7 +82,9 @@ Debian / Ubuntu · `android-sdk-platform-tools-common` · [TLP USB](https://linr
 
 ## Primo avvio
 
-Attendi la procedura guidata anche se il telefono si riavvia. Inserisci il nome completo e scegli un nome utente di 2–24 caratteri che inizi con una minuscola a–z e contenga solo a–z e 0–9. Inserisci due volte un PIN di 4–16 cifre, preferibilmente almeno otto casuali. Protegge la cartella cifrata. Se lo perdi rischi di perdere i dati.
+Attendi la procedura guidata anche se il telefono si riavvia. Inserisci il tuo nome. Inserisci due volte un PIN di 4–16 cifre, preferibilmente almeno otto casuali. Protegge la cartella cifrata. Se lo perdi rischi di perdere i dati.
+
+Puoi modificare nome, immagine e PIN nelle impostazioni mobili, nella sezione Profilo utente. Le nuove installazioni usano internamente il nome Unix `user`; gli account esistenti mantengono il nome utente.
 
 ## QEMU · ARM64 · 4 GiB RAM · 40 GiB QCOW2
 

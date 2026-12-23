@@ -1,0 +1,79 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Tuxphone Profile\n"
+"Language: ja\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Authorization was denied."
+msgstr "認証が拒否されました。"
+
+msgid "Cancel"
+msgstr "キャンセル"
+
+msgid "Change PIN"
+msgstr "PIN を変更"
+
+msgid "Change name"
+msgstr "名前を変更"
+
+msgid "Change picture"
+msgstr "画像を変更"
+
+msgid "Check the entered information."
+msgstr "入力内容を確認してください。"
+
+msgid "Choose a Plasma picture"
+msgstr "Plasma の画像を選択"
+
+msgid "Choose a stronger PIN."
+msgstr "より強い PIN を選んでください。"
+
+msgid "Choose a supported image."
+msgstr "対応する画像を選択してください。"
+
+msgid "Choose image file"
+msgstr "画像ファイルを選択"
+
+msgid "Current PIN"
+msgstr "現在の PIN"
+
+msgid "Images"
+msgstr "画像"
+
+msgid "Name"
+msgstr "名前"
+
+msgid "New PIN"
+msgstr "新しい PIN"
+
+msgid "Picture saved, but the lock screen could not be updated."
+msgstr "画像は保存されましたが、ロック画面を更新できませんでした。"
+
+msgid "Repeat PIN"
+msgstr "PIN を再入力"
+
+msgid "Save name"
+msgstr "名前を保存"
+
+msgid "Save picture"
+msgstr "画像を保存"
+
+msgid "The current PIN is incorrect."
+msgstr "現在の PIN が正しくありません。"
+
+msgid "The operation could not be completed."
+msgstr "操作を完了できませんでした。"
+
+msgid "The user management service is unavailable."
+msgstr "ユーザー管理サービスを利用できません。"
+
+msgid "Your PIN also protects your encrypted home. Keep it safe."
+msgstr "PIN は暗号化されたホームフォルダーも保護します。安全に保管してください。"
+
+msgid "Changes saved."
+msgstr "変更を保存しました。"
+
+msgid "PIN changed."
+msgstr "PIN を変更しました。"

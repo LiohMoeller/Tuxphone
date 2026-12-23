@@ -3,6 +3,8 @@ import json
 import os
 from pathlib import Path
 import resource
+import pwd
+import re
 import socket
 import struct
 import threading
@@ -91,6 +93,17 @@ def owner():
     return OWNER.read_text().strip() if OWNER.is_file() else ''
 
 
+def profile(name):
+    if not re.fullmatch(r'[a-z][a-z0-9]{1,23}', name):
+        return '', QUrl()
+    try:
+        real = pwd.getpwnam(name).pw_gecos
+    except KeyError:
+        real = ""
+    avatar = Path('/var/cache/systemd/home') / name / 'avatar'
+    return real, QUrl.fromLocalFile(str(avatar)) if os.access(avatar, os.R_OK) else QUrl()
+
+
 class GreeterPower(QObject):
     """Run KDE's native power manager in the isolated PIN-login session."""
 
@@ -148,7 +161,11 @@ if __name__ == '__main__':
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty('login', login)
     engine.rootContext().setContextProperty('supportedLanguages', LANGUAGES)
-    engine.rootContext().setContextProperty('accountName', owner())
+    name = owner()
+    real, avatar = profile(name)
+    engine.rootContext().setContextProperty('accountName', name)
+    engine.rootContext().setContextProperty('accountRealName', real)
+    engine.rootContext().setContextProperty('accountAvatar', avatar)
     engine.rootContext().setContextProperty('lightMode', os.environ.get('TUXPHONE_PALETTE') == 'light')
     context = engine.rootContext()
     context.setContextProperty('supportedKeyboards', regional.KEYBOARDS)

@@ -1,0 +1,20 @@
+{
+    "KPlugin": {
+        "Name": "User profile",
+        "Name[de]": "Benutzerprofil",
+        "Name[fr]": "Profil utilisateur",
+        "Name[it]": "Profilo utente",
+        "Name[es]": "Perfil de usuario",
+        "Name[nl]": "Gebruikersprofiel",
+        "Name[pt_BR]": "Perfil de utilizador",
+        "Name[ja]": "ユーザープロフィール",
+        "Icon": "system-users",
+        "FormFactors": [
+            "phone",
+            "handset"
+        ]
+    },
+    "X-KDE-System-Settings-Parent-Category": "personalization",
+    "X-KDE-Keywords": "users,accounts,password,avatar,homed",
+    "X-KDE-Weight": 40
+}

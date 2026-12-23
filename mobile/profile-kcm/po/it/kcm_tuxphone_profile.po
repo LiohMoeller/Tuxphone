@@ -1,0 +1,79 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Tuxphone Profile\n"
+"Language: it\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Authorization was denied."
+msgstr "Autorizzazione negata."
+
+msgid "Cancel"
+msgstr "Annulla"
+
+msgid "Change PIN"
+msgstr "Cambia PIN"
+
+msgid "Change name"
+msgstr "Cambia nome"
+
+msgid "Change picture"
+msgstr "Cambia immagine"
+
+msgid "Check the entered information."
+msgstr "Controlla le informazioni inserite."
+
+msgid "Choose a Plasma picture"
+msgstr "Scegli un’immagine di Plasma"
+
+msgid "Choose a stronger PIN."
+msgstr "Scegli un PIN più sicuro."
+
+msgid "Choose a supported image."
+msgstr "Scegli un’immagine supportata."
+
+msgid "Choose image file"
+msgstr "Scegli un file immagine"
+
+msgid "Current PIN"
+msgstr "PIN attuale"
+
+msgid "Images"
+msgstr "Immagini"
+
+msgid "Name"
+msgstr "Nome"
+
+msgid "New PIN"
+msgstr "Nuovo PIN"
+
+msgid "Picture saved, but the lock screen could not be updated."
+msgstr "Immagine salvata, ma non è stato possibile aggiornare la schermata di blocco."
+
+msgid "Repeat PIN"
+msgstr "Ripeti PIN"
+
+msgid "Save name"
+msgstr "Salva nome"
+
+msgid "Save picture"
+msgstr "Salva immagine"
+
+msgid "The current PIN is incorrect."
+msgstr "Il PIN attuale non è corretto."
+
+msgid "The operation could not be completed."
+msgstr "Impossibile completare l’operazione."
+
+msgid "The user management service is unavailable."
+msgstr "Il servizio di gestione utenti non è disponibile."
+
+msgid "Your PIN also protects your encrypted home. Keep it safe."
+msgstr "Il PIN protegge anche la tua cartella personale cifrata. Conservalo al sicuro."
+
+msgid "Changes saved."
+msgstr "Modifiche salvate."
+
+msgid "PIN changed."
+msgstr "PIN modificato."

@@ -104,10 +104,11 @@ Select **Data backed up and phone verified**, type `FLASH` and click **Start ins
 
 The phone boots automatically after flashing. It may restart once more during the first startup. Leave the phone on and wait for the setup wizard. Plasma Mobile opens after setup.
 
-1. Enter your full name.
-2. The setup assistant suggests a username based on your full name. You can accept or change the suggestion. The username must be 2 to 24 characters long. Start with a lowercase letter from `a` to `z`, then use only lowercase letters (`a`–`z`) and digits (`0`–`9`).
-3. Choose a PIN of 4 to 16 digits. We recommend at least eight random digits.
-4. Enter the same PIN again to confirm it.
+1. Enter your name.
+2. Choose a PIN of 4 to 16 digits. We recommend at least eight random digits.
+3. Enter the same PIN again to confirm.
+
+You can change your name, picture and PIN later in the mobile settings under User profile. Fresh installations use the internal Unix account name `user`; existing accounts retain their original login name.
 
 The PIN is your account password and protects your systemd-homed encrypted home. Keep it somewhere safe.
 

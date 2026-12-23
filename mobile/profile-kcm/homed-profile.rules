@@ -1,0 +1,12 @@
+// Select the dynamic systemd-homed administrator when upstream Polkit asks.
+// This does not authorize any action and does not change upstream policy.
+polkit.addAdminRule(function(action, subject) {
+    if (!subject.isInGroup("sudo"))
+        return;
+    switch (action.id) {
+    case "org.freedesktop.home1.passwd-home":
+    case "org.freedesktop.home1.update-home":
+    case "org.freedesktop.home1.update-home-by-owner":
+        return ["unix-user:" + subject.user];
+    }
+});

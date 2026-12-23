@@ -1,0 +1,10 @@
+#!/bin/bash
+set -euo pipefail
+build=$(mktemp -d)
+trap 'rm -rf "$build"' EXIT
+qa=OFF
+if [[ ${BOS_DEVICE:-} = qemu ]]; then qa=ON; fi
+cmake -S /work/src/tuxphone-profile-kcm -B "$build" -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr -DTUXPHONE_KCM_QA="$qa"
+cmake --build "$build" --parallel 2
+DESTDIR="$DESTDIR" cmake --install "$build"

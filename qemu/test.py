@@ -251,7 +251,7 @@ def tap(stream, x, y):
     time.sleep(0.4)
 
 
-def enter_setup(path, pin=None):
+def enter_setup(path, pin=None, old_pin=None):
     # Send real guest touch events. The PIN is generated for this snapshot only.
     with qmp_connection(path) as stream:
         def capture(name):
@@ -351,12 +351,6 @@ def enter_setup(path, pin=None):
             type_keys("tuxcheck")
             state(named=True, valid=True)
             type_keys(["ret"])
-            state(step=1, suggested=True, focus=True)
-            # The username transition schedules Qt.callLater(activateField).
-            # Wait until Plasma Keyboard is actually visible before sending Enter;
-            # focus alone can be true while the virtual keyboard is still opening.
-            show_keyboard(1)
-            type_keys(["ret"])
             pin = [int(secrets.choice("0123456789")) for _ in range(4)]
             state(step=2, focus=True, empty=True)
             type_keys(pin)
@@ -369,7 +363,9 @@ def enter_setup(path, pin=None):
             state(step=3, complete=True, valid=True)
             tap(stream, *ui["buttons"]["E"])
         else:
-            ui = state(step=4, language="fr_CH", action="Connexion", focus=True)
+            ui = state(step=4, language="fr_CH", action="Connexion", focus=True, profileVisible=True)
+            if old_pin is not None:
+                state(avatarLoaded=True)
             capture("greetd-light" if ui["light"] else "greetd-dark")
             if not ui["light"]:
                 # Verify native greeter PowerDevil and KWin DPMS, including wake.
@@ -444,7 +440,7 @@ def enter_setup(path, pin=None):
                 if not dpms_is("on"):
                     raise SystemExit("Idle-wake power release blanked greetd display again")
                 state(step=4, busy=False, empty=True, focus=True)
-                type_keys([(pin[0] + 1) % 10, *pin[1:]])
+                type_keys(old_pin if old_pin is not None else [(pin[0] + 1) % 10, *pin[1:]])
                 state(complete=True)
                 type_keys(["ret"])
                 state(step=4, busy=False, failed=True, empty=True, focus=True)
@@ -459,7 +455,7 @@ def check_wizard(path):
     # Check the actual wizard process rather than relying on plasmashell's locale.
     script = r"""
         set -eu
-        pid=$(pgrep -u tuxcheck -f '^/usr/lib/tuxphone/plasma-mobile-initial-start( |$)' | head -1)
+        pid=$(pgrep -u user -f '^/usr/lib/tuxphone/plasma-mobile-initial-start( |$)' | head -1)
         test -n "$pid"
         envfile="/proc/$pid/environ"
         tr '\000' '\n' <"$envfile" | grep -qx 'LANGUAGE=de_CH'
@@ -482,7 +478,7 @@ def check_flashlight(stream):
     if not guest_check(stream, r"""
         set -eu
         name=org.kde.plasma.mobileshell.flashlighthelper
-        setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups \
+        setpriv --reuid=user --regid=user --init-groups \
             busctl --system --timeout=15s call "$name" / org.freedesktop.DBus.Peer Ping
         busctl --system call org.freedesktop.DBus /org/freedesktop/DBus \
             org.freedesktop.DBus GetConnectionUnixUser s "$name" | grep -qx 'u 0'
@@ -495,32 +491,32 @@ def check_flashlight(stream):
 def check_plasma(path):
     script = """
     set -eu
-    grep -qx LayoutList=us /home/tuxcheck/.config/kxkbrc || exit 31
-    grep -qx enabledLocales=en_US /home/tuxcheck/.config/plasmakeyboardrc || exit 32
-    grep -qx LANG=de_CH.UTF-8 /home/tuxcheck/.config/plasma-localerc || exit 33
-    test "$(cat /var/lib/tuxphone/owner)" = tuxcheck || exit 20
-    source=$(findmnt --nofsroot -n -M /home/tuxcheck -o SOURCE) || exit 21
+    grep -qx LayoutList=us /home/user/.config/kxkbrc || exit 31
+    grep -qx enabledLocales=en_US /home/user/.config/plasmakeyboardrc || exit 32
+    grep -qx LANG=de_CH.UTF-8 /home/user/.config/plasma-localerc || exit 33
+    test "$(cat /var/lib/tuxphone/owner)" = user || exit 20
+    source=$(findmnt --nofsroot -n -M /home/user -o SOURCE) || exit 21
     device=$(readlink -f "$source") || exit 26
     mapper=/sys/class/block/${device##*/}
     grep -q '^CRYPT-LUKS2-' "$mapper/dm/uuid" || exit 26
     # homed stores LUKS inside a GPT partition of the backing image.
     set -- "$mapper"/slaves/*
     test "$#" = 1 && cryptsetup isLuks "/dev/${1##*/}" || exit 28
-    setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups sh -ec '
-        probe=$(mktemp /home/tuxcheck/.tuxphone-check.XXXXXX)
+    setpriv --reuid=user --regid=user --init-groups sh -ec '
+        probe=$(mktemp /home/user/.tuxphone-check.XXXXXX)
         rm -f "$probe"
     ' || exit 29
     sid=$(loginctl show-seat seat0 -p ActiveSession --value)
     test -n "$sid" || exit 27
-    test "$(loginctl show-session "$sid" -p Name --value)" = tuxcheck || exit 27
+    test "$(loginctl show-session "$sid" -p Name --value)" = user || exit 27
     test "$(loginctl show-session "$sid" -p Type --value)" = wayland || exit 27
-    pgrep -u tuxcheck -x kwin_wayland >/dev/null || exit 22
-    pid=$(pgrep -u tuxcheck -x plasmashell | head -1)
+    pgrep -u user -x kwin_wayland >/dev/null || exit 22
+    pid=$(pgrep -u user -x plasmashell | head -1)
     test -n "$pid" || exit 23
     tr '\\000' '\\n' <"/proc/$pid/environ" | grep -qx 'PLASMA_PLATFORM=phone:handset' || exit 24
     tr '\\000' '\\n' <"/proc/$pid/environ" | grep -qx 'PLASMA_DEFAULT_SHELL=org.kde.plasma.mobileshell' || exit 24
     tr '\\000' '\\n' <"/proc/$pid/environ" | grep -Eq '^LANG=de_CH[.](UTF-8|utf8)$' || exit 30
-    pgrep -u tuxcheck -fx '(/usr/bin/)?plasma-keyboard( .*)?' >/dev/null || exit 25
+    pgrep -u user -fx '(/usr/bin/)?plasma-keyboard( .*)?' >/dev/null || exit 25
     """
     last = None
     deadline = time.monotonic() + 840
@@ -554,15 +550,15 @@ def check_plasma(path):
             journalctl -b -u 'tuxphone-account@*' -u systemd-homed -u greetd --no-pager -n 55
             journalctl -b _COMM=kwin_wayland --no-pager -n 12
             tail -n 45 /var/lib/greetd/greeter.log
-            tail -n 60 "/run/user/$(id -u tuxcheck)/tuxphone-session.log" || true
-            pid=$(pgrep -u tuxcheck -x plasmashell | head -1)
+            tail -n 60 "/run/user/$(id -u user)/tuxphone-session.log" || true
+            pid=$(pgrep -u user -x plasmashell | head -1)
             if test -n "$pid"; then
                 tr '\\000' '\\n' <"/proc/$pid/environ" | grep -E '^(LANG|LANGUAGE|LC_ALL|LC_MESSAGES)=' || true
             fi
             loginctl list-sessions
-            findmnt -M /home/tuxcheck -o SOURCE,FSROOT,FSTYPE,OPTIONS
+            findmnt -M /home/user -o SOURCE,FSROOT,FSTYPE,OPTIONS
             lsblk -o NAME,TYPE,FSTYPE,MOUNTPOINTS
-            ps -eo user,pid,comm | grep -Ei 'tuxcheck|greetd|kwin'
+            ps -eo user,pid,comm | grep -Ei 'user|greetd|kwin'
             """)
             raise SystemExit("No verified Plasma Mobile login in the disposable VM")
 
@@ -645,25 +641,25 @@ def check_keyboard(path):
         with sock.makefile("rwb") as agent:
             shell = r'''
                 set -eu
-                runtime=/run/user/$(id -u tuxcheck)
-                pid=$(pgrep -u tuxcheck -x plasmashell | head -1)
+                runtime=/run/user/$(id -u user)
+                pid=$(pgrep -u user -x plasmashell | head -1)
                 display=$(tr '\000' '\n' <"/proc/$pid/environ" | sed -n 's/^WAYLAND_DISPLAY=//p')
                 test -n "$display"
-                exec runuser -u tuxcheck -- env XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
+                exec runuser -u user -- env XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
                     DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" QT_QPA_PLATFORM=wayland \
                     /usr/bin/python3 -I -c "$1"
             '''
             process = call(agent, "guest-exec", path="/bin/sh",
                            arg=["-c", shell, "keyboard-probe", KEYBOARD_PROBE])["pid"]
             wait_for(lambda: guest_check(
-                agent, 'test -f "/run/user/$(id -u tuxcheck)/tuxphone-keyboard-probe"'),
+                agent, 'test -f "/run/user/$(id -u user)/tuxphone-keyboard-probe"'),
                 "Qt input probe did not render in Plasma Mobile")
             time.sleep(3)
             width, height, before = screenshot(qmp, path)
             tap(qmp, 0.5, 0.25)
             keyboard_query = r'''
-                address="unix:path=/run/user/$(id -u tuxcheck)/bus"
-                setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups \
+                address="unix:path=/run/user/$(id -u user)/bus"
+                setpriv --reuid=user --regid=user --init-groups \
                     busctl --address="$address" get-property org.kde.KWin \
                     /VirtualKeyboard org.kde.kwin.VirtualKeyboard
             '''.strip() + " "
@@ -723,8 +719,8 @@ def check_keyboard(path):
 # until after the wizard. Query the actual containment without changing its data.
 FOLIO_CHECK = r"""
 set -eu
-runtime=/run/user/$(id -u tuxcheck)
-setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups env HOME=/home/tuxcheck \
+runtime=/run/user/$(id -u user)
+setpriv --reuid=user --regid=user --init-groups env HOME=/home/user \
     XDG_RUNTIME_DIR="$runtime" DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" \
     /usr/bin/python3 -u - "$1" <<'PY'
 import dbus, json, sys
@@ -811,21 +807,21 @@ def check_owner(path, pin):
         with sock.makefile("rwb") as agent:
             script = r"""
                 set -eu
-                cfg=/home/tuxcheck/.config
+                cfg=/home/user/.config
                 # KConfig may omit user entries identical to inherited defaults.
                 # Read the effective value with the running Plasma session's paths.
-                pid=$(pgrep -u tuxcheck -x plasmashell | head -1)
+                pid=$(pgrep -u user -x plasmashell | head -1)
                 dirs=$(tr '\000' '\n' <"/proc/$pid/environ" | sed -n 's/^XDG_CONFIG_DIRS=//p')
-                scheme=$(setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups \
-                    env HOME=/home/tuxcheck XDG_CONFIG_HOME="$cfg" XDG_CONFIG_DIRS="$dirs" \
-                    XDG_RUNTIME_DIR=/run/user/$(id -u tuxcheck) \
+                scheme=$(setpriv --reuid=user --regid=user --init-groups \
+                    env HOME=/home/user XDG_CONFIG_HOME="$cfg" XDG_CONFIG_DIRS="$dirs" \
+                    XDG_RUNTIME_DIR=/run/user/$(id -u user) \
                     kreadconfig6 --file kdeglobals --group General --key ColorScheme)
                 test "$scheme" = BreezeDark
                 grep -qx 'colorScheme=BreezeModified' "$cfg/qmlkonsolerc"
                 grep -qx 'Image=file:///usr/lib/tuxphone/lockscreen.png' "$cfg/kscreenlockerrc"
                 test "$(df -B1 --output=avail /home | tail -1)" -gt 1073741824
                 findmnt -n -M /usr -O ro
-                id -nG tuxcheck | tr ' ' '\n' | grep -qx sudo
+                id -nG user | tr ' ' '\n' | grep -qx sudo
                 test "$(passwd -S root | cut -d' ' -f2)" = L
             """
             try:
@@ -834,11 +830,11 @@ def check_owner(path, pin):
                 # Trace only the configuration checks, never the PIN or sudo input.
                 report(agent, "set -x\n" + script)
                 report(agent, r"""
-                    cd /home/tuxcheck/.config || exit 1
+                    cd /home/user/.config || exit 1
                     grep -HE '^(ColorScheme|colorScheme|Image|favorites)=' kdeglobals qmlkonsolerc kscreenlockerrc plasma-org.kde.plasma.mobileshell-appletsrc
                     df -B1 /home
                     findmnt -M /usr
-                    id tuxcheck
+                    id user
                     passwd -S root
                 """)
                 raise
@@ -852,7 +848,7 @@ def check_owner(path, pin):
                 if systemctl is-active --quiet ssh.service; then exit 1; fi
             """
             process = call(agent, "guest-exec", path="/usr/bin/setpriv",
-                           arg=["--reuid=tuxcheck", "--regid=tuxcheck", "--init-groups",
+                           arg=["--reuid=user", "--regid=user", "--init-groups",
                                 "/bin/sh", "-c", commands],
                            **{"input-data": base64.b64encode(
                                (("".join(map(str, pin)) + "\n") * 2).encode()).decode()})["pid"]
@@ -901,7 +897,7 @@ def check_owner(path, pin):
                     connect() {
                         ssh -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -i "$dir/id" \
                             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/hosts" \
-                            -p 2222 tuxcheck@127.0.0.1 "$1" &
+                            -p 2222 user@127.0.0.1 "$1" &
                         client=$!
                     }
                     touch "$dir/hold"
@@ -954,10 +950,10 @@ def check_owner(path, pin):
 
 OWNER_SCHEME = r'''
 set -eu
-pid=$(pgrep -u tuxcheck -x plasmashell | head -1)
+pid=$(pgrep -u user -x plasmashell | head -1)
 test -n "$pid"
 dirs=$(tr '\000' '\n' <"/proc/$pid/environ" | sed -n 's/^XDG_CONFIG_DIRS=//p')
-setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups env HOME=/home/tuxcheck XDG_CONFIG_HOME=/home/tuxcheck/.config XDG_CONFIG_DIRS="$dirs" XDG_RUNTIME_DIR=/run/user/$(id -u tuxcheck) kreadconfig6 --file kdeglobals --group General --key ColorScheme
+setpriv --reuid=user --regid=user --init-groups env HOME=/home/user XDG_CONFIG_HOME=/home/user/.config XDG_CONFIG_DIRS="$dirs" XDG_RUNTIME_DIR=/run/user/$(id -u user) kreadconfig6 --file kdeglobals --group General --key ColorScheme
 '''
 
 
@@ -973,10 +969,10 @@ def check_flathub(path, phase):
             last_output = {}
             def owner(script):
                 return guest_check(agent, "systemd-run --quiet --wait --pipe --user --expand-environment=no "
-                                   "--machine=tuxcheck@.host /bin/sh -ec " +
+                                   "--machine=user@.host /bin/sh -ec " +
                                    shlex.quote(r"""
-                    test "$(id -un)" = tuxcheck
-                    test "$HOME" = /home/tuxcheck
+                    test "$(id -un)" = user
+                    test "$HOME" = /home/user
                     marker="${XDG_STATE_HOME:-$HOME/.local/state}/tuxphone/flathub-initialized"
                     unit=tuxphone-flathub.service
                     catalog="$(dirname "$marker")/flathub-appstream-initialized"
@@ -1040,7 +1036,7 @@ PY
                         raise SystemExit(label)
                 except (SystemExit, RuntimeError):
                     print("Last Flathub probe:", last_output, flush=True)
-                    report(agent, "tail -40 /home/tuxcheck/discover-test.log; journalctl -b --no-pager -n 50 _SYSTEMD_USER_UNIT=tuxphone-flathub.service; ls -l /home/tuxcheck/.local/state/tuxphone; systemctl --user --machine=tuxcheck@.host status tuxphone-flathub.service; systemctl --user --machine=tuxcheck@.host show tuxphone-flathub.service -p ActiveState -p SubState -p ExecMainStatus -p Result -p NRestarts -p ExecMainStartTimestampMonotonic; runuser -u tuxcheck -- flatpak remotes --user --show-disabled --columns=name,url,options")
+                    report(agent, "tail -40 /home/user/discover-test.log; journalctl -b --no-pager -n 50 _SYSTEMD_USER_UNIT=tuxphone-flathub.service; ls -l /home/user/.local/state/tuxphone; systemctl --user --machine=user@.host status tuxphone-flathub.service; systemctl --user --machine=user@.host show tuxphone-flathub.service -p ActiveState -p SubState -p ExecMainStatus -p Result -p NRestarts -p ExecMainStartTimestampMonotonic; runuser -u user -- flatpak remotes --user --show-disabled --columns=name,url,options")
                     raise
 
             if not guest_check(agent, r"""
@@ -1135,7 +1131,58 @@ PYTHON
             require("registered_offline", "Automatic retry failed", 150)
 
 
-def change_language(path, pin):
+def check_profile(path, pin):
+    # New PIN is a disposable VM credential. QGA transfers it only on stdin.
+    wrong = [(pin[0] + 1) % 10, *pin[1:]]
+    new = [(pin[0] + 2) % 10, *pin[1:]]
+    values = ("".join(map(str, p)) for p in (pin, wrong, new))
+    data = base64.b64encode(("\n".join(values) + "\n").encode()).decode()
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(45)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            script = r"""
+                set -eu
+                runtime=/run/user/$(id -u user)
+                pid=$(pgrep -u user -x plasmashell | head -1)
+                display=$(tr '\000' '\n' </proc/$pid/environ | sed -n 's/^WAYLAND_DISPLAY=//p' | head -1)
+                test -n "$display"
+                session() {
+                    runuser -u user -- env XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
+                        DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" PLASMA_PLATFORM=phone:handset "$@"
+                }
+                session plasma-settings --list --formfactor handset | grep -q '^kcm_tuxphone_profile '
+                session systemd-run --user --wait --pipe --collect --unit=qa-profile \
+                    /usr/lib/tuxphone/qa/tuxphone-profile-lifecycle
+            """
+            process = call(agent, "guest-exec", path="/bin/sh", arg=["-c", script],
+                           **{"input-data": data, "capture-output": True})["pid"]
+            def done():
+                result = call(agent, "guest-exec-status", pid=process)
+                if not result["exited"]:
+                    return False
+                if result.get("exitcode") != 0:
+                    out = base64.b64decode(result.get("err-data", "")).decode(errors="replace")
+                    print(out[-3000:], flush=True)
+                    raise SystemExit("KCM profile lifecycle failed")
+                return True
+            wait_for(done, "KCM profile lifecycle timed out", duration=600)
+            checks = r"""
+                set -eu
+                test "$(cat /var/lib/tuxphone/owner)" = user
+                getent passwd user | cut -d: -f5 | grep -Fq 'Tuxphone QA'
+                test -s /var/cache/systemd/home/user/avatar
+                runuser -u _greetd -- test -r /var/cache/systemd/home/user/avatar
+                runuser -u user -- touch /home/user/.qa-profile
+                sha256sum /var/cache/systemd/home/user/avatar >/var/lib/tuxphone/qa-avatar.sha256
+            """
+            if not guest_check(agent, checks):
+                raise SystemExit("Updated profile or encrypted-home marker missing")
+    print("Verified native mobile KCM: changed name, avatar, PIN; wrong current PIN rejected.")
+    return new
+
+
+def change_language(path, pin, old_pin=None):
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(45)
         sock.connect(path)
@@ -1144,7 +1191,7 @@ def change_language(path, pin):
                 set -eu
                 grep -qx de_CH /var/lib/tuxphone/locale
                 test "$(stat -c %u:%a /var/lib/tuxphone/locale)" = 0:644
-                systemd-run --quiet --wait --pipe --user --machine=tuxcheck@.host \
+                systemd-run --quiet --wait --pipe --user --machine=user@.host \
                     kwriteconfig6 --notify --file plasma-localerc --group Translations --key LANGUAGE fr_CH
             """):
                 raise SystemExit("Cannot change Plasma language")
@@ -1152,14 +1199,20 @@ def change_language(path, pin):
                      "Plasma language did not reach greeter")
             if not guest_check(agent, """
                 sid=$(loginctl show-seat seat0 -p ActiveSession --value)
-                test "$(loginctl show-session "$sid" -p Name --value)" = tuxcheck &&
+                test "$(loginctl show-session "$sid" -p Name --value)" = user &&
                     loginctl terminate-session "$sid"
             """):
                 raise SystemExit("Cannot log out of Plasma")
     wait_for(lambda: ready(path), "No greeter after logout", duration=300)
-    enter_setup(path, pin)
+    enter_setup(path, pin, old_pin)
     check_plasma(path)
     verify_language(path)
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(45)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            if not guest_check(agent, "test -f /home/user/.qa-profile && sha256sum -c /var/lib/tuxphone/qa-avatar.sha256"):
+                raise SystemExit("Changed PIN did not preserve the encrypted home and avatar")
 
 
 def verify_language(path):
@@ -1169,10 +1222,10 @@ def verify_language(path):
         with sock.makefile("rwb") as agent:
             if not guest_check(agent, r"""
                 set -eu
-                pid=$(pgrep -u tuxcheck -x plasmashell | head -1)
+                pid=$(pgrep -u user -x plasmashell | head -1)
                 tr '\000' '\n' <"/proc/$pid/environ" | grep -qx 'LANGUAGE=fr_CH'
                 tr '\000' '\n' <"/proc/$pid/environ" | grep -qx 'LC_MESSAGES=fr_CH.UTF-8'
-                grep -qx LANGUAGE=fr_CH /home/tuxcheck/.config/plasma-localerc
+                grep -qx LANGUAGE=fr_CH /home/user/.config/plasma-localerc
             """):
                 raise SystemExit("Changed translation language lost after login")
 
@@ -1190,12 +1243,12 @@ def ota_update(path, pin, vm):
                 set -eux
                 . /usr/lib/os-release
                 test "$VERSION_ID" = "$1"
-                setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups sh -ec '
-                    printf "%s\n" "$1" >/home/tuxcheck/ota-test-marker
+                setpriv --reuid=user --regid=user --init-groups sh -ec '
+                    printf "%s\n" "$1" >/home/user/ota-test-marker
                 ' marker "$1"
                 sha256sum /etc/ssh/ssh_host_ed25519_key.pub >/var/lib/tuxphone/hostkey.sha256
                 flatpak --version
-                plasma_pid=$(pgrep -u tuxcheck -x plasmashell | head -1)
+                plasma_pid=$(pgrep -u user -x plasmashell | head -1)
                 test -n "$plasma_pid"
                 plasma_env="/proc/$plasma_pid/environ"
                 session_env() {
@@ -1205,8 +1258,8 @@ def ota_update(path, pin, vm):
                 wayland=$(session_env WAYLAND_DISPLAY)
                 bus=$(session_env DBUS_SESSION_BUS_ADDRESS)
                 test -n "$runtime" && test -n "$wayland" && test -n "$bus"
-                setpriv --reuid=tuxcheck --regid=tuxcheck --init-groups env \
-                    HOME=/home/tuxcheck XDG_CONFIG_HOME=/home/tuxcheck/.config \
+                setpriv --reuid=user --regid=user --init-groups env \
+                    HOME=/home/user XDG_CONFIG_HOME=/home/user/.config \
                     XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$wayland" \
                     DBUS_SESSION_BUS_ADDRESS="$bus" QT_QPA_PLATFORM=wayland \
                     plasma-apply-colorscheme BreezeLight
@@ -1236,14 +1289,14 @@ for i in range(30):
 else:
     raise SystemExit("Local OTA feed did not start")'
                 owner() {
-                    systemd-run --quiet --wait --pipe --user --machine=tuxcheck@.host "$@"
+                    systemd-run --quiet --wait --pipe --user --machine=user@.host "$@"
                 }
                 candidate=$(owner /usr/bin/updatectl check)
                 printf '%s\n' "$candidate"
                 printf '%s\n' "$candidate" | grep -F -- "$2"
                 owner /usr/bin/updatectl update
                 systemctl is-active tuxupdate-provider.socket
-                test -z "$(find /home/tuxcheck/.cache/tuxupdate -name 'ota-*.part' -print -quit 2>/dev/null)"
+                test -z "$(find /home/user/.cache/tuxupdate -name 'ota-*.part' -print -quit 2>/dev/null)"
                 bootctl list --no-pager
             '''
             print(f"Installing signed OTA {old_version} -> {new_version}.", flush=True)
@@ -1301,10 +1354,11 @@ else:
         sock.connect(path)
         with sock.makefile("rwb") as agent:
             checks = (
-                ("encrypted-home test marker", f'test "$(cat /home/tuxcheck/ota-test-marker)" = {old_version}'),
+                ("profile avatar and home marker", "test -f /home/user/.qa-profile && sha256sum -c /var/lib/tuxphone/qa-avatar.sha256"),
+                ("encrypted-home test marker", f'test "$(cat /home/user/ota-test-marker)" = {old_version}'),
                 ("persistent SSH host-key integrity", "sha256sum -c /var/lib/tuxphone/hostkey.sha256"),
                 ("persisted user color scheme", 'test "$(' + OWNER_SCHEME + ')" = BreezeLight'),
-                ("persisted terminal color scheme", "grep -qx colorScheme=BreezeModified /home/tuxcheck/.config/qmlkonsolerc"),
+                ("persisted terminal color scheme", "grep -qx colorScheme=BreezeModified /home/user/.config/qmlkonsolerc"),
                 ("sudoers syntax", "visudo -c"),
                 ("previous boot entry", f"bootctl list --no-pager | grep -Fq Tuxphone_{old_version}"),
                 ("updated /usr mount", "findmnt --nofsroot -n -M /usr -o SOURCE"),
@@ -1319,7 +1373,7 @@ else:
                 report(agent, """
                     echo '--- home mount and marker ---'
                     findmnt -M /home
-                    ls -l /home/tuxcheck/ota-test-marker
+                    ls -l /home/user/ota-test-marker
                     echo '--- boot entries ---'
                     bootctl list --no-pager
                     echo '--- usr mount ---'
@@ -1328,7 +1382,7 @@ else:
                     echo '--- KDE effective color scheme ---'
                     """ + OWNER_SCHEME + """
                     echo '--- raw KDE config ---'
-                    grep -HnE 'ColorScheme|colorScheme' /home/tuxcheck/.config/kdeglobals /home/tuxcheck/.config/qmlkonsolerc || true
+                    grep -HnE 'ColorScheme|colorScheme' /home/user/.config/kdeglobals /home/user/.config/qmlkonsolerc || true
                     echo '--- mirrored pre-login palette ---'
                     cat /var/lib/tuxphone/palette
                     echo '--- encrypted volume state ---'
@@ -1379,7 +1433,9 @@ def main():
             check_keyboard(path)
             check_owner(path, pin)
             check_flathub(path, "login")
-            change_language(path, pin)
+            old_pin = pin
+            pin = check_profile(path, pin)
+            change_language(path, pin, old_pin)
             check_flathub(path, "relogin")
             if os.environ.get("TUXPHONE_OTA_DISK"):
                 ota_time = time.monotonic()

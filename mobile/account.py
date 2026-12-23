@@ -16,7 +16,7 @@ LOCALES = {item['id']: item['locale'] for item in json.loads(Path(__file__).with
 
 
 def create(user, pin, language=None, real_name=None):
-    if not isinstance(user, str) or not re.fullmatch('[a-z][a-z0-9]{1,23}', user):
+    if user != 'user':
         return 'name'
     if not isinstance(real_name, str) or not 2 <= len(real_name.strip()) <= 80 or any(ord(c) < 32 for c in real_name):
         return 'name'

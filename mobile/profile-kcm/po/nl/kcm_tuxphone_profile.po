@@ -1,0 +1,79 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Tuxphone Profile\n"
+"Language: nl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Authorization was denied."
+msgstr "Autorisatie geweigerd."
+
+msgid "Cancel"
+msgstr "Annuleren"
+
+msgid "Change PIN"
+msgstr "Pincode wijzigen"
+
+msgid "Change name"
+msgstr "Naam wijzigen"
+
+msgid "Change picture"
+msgstr "Afbeelding wijzigen"
+
+msgid "Check the entered information."
+msgstr "Controleer de ingevoerde gegevens."
+
+msgid "Choose a Plasma picture"
+msgstr "Een Plasma-afbeelding kiezen"
+
+msgid "Choose a stronger PIN."
+msgstr "Kies een sterkere pincode."
+
+msgid "Choose a supported image."
+msgstr "Kies een ondersteunde afbeelding."
+
+msgid "Choose image file"
+msgstr "Afbeeldingsbestand kiezen"
+
+msgid "Current PIN"
+msgstr "Huidige pincode"
+
+msgid "Images"
+msgstr "Afbeeldingen"
+
+msgid "Name"
+msgstr "Naam"
+
+msgid "New PIN"
+msgstr "Nieuwe pincode"
+
+msgid "Picture saved, but the lock screen could not be updated."
+msgstr "Afbeelding opgeslagen, maar het vergrendelscherm kon niet worden bijgewerkt."
+
+msgid "Repeat PIN"
+msgstr "Herhaal pincode"
+
+msgid "Save name"
+msgstr "Naam opslaan"
+
+msgid "Save picture"
+msgstr "Afbeelding opslaan"
+
+msgid "The current PIN is incorrect."
+msgstr "De huidige pincode is onjuist."
+
+msgid "The operation could not be completed."
+msgstr "De bewerking kon niet worden voltooid."
+
+msgid "The user management service is unavailable."
+msgstr "De dienst voor gebruikersbeheer is niet beschikbaar."
+
+msgid "Your PIN also protects your encrypted home. Keep it safe."
+msgstr "Je pincode beschermt ook je versleutelde persoonlijke map. Bewaar deze veilig."
+
+msgid "Changes saved."
+msgstr "Wijzigingen opgeslagen."
+
+msgid "PIN changed."
+msgstr "Pincode gewijzigd."
