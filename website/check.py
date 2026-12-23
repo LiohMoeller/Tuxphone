@@ -38,6 +38,12 @@ with sync_playwright() as pw:
     for code in json.loads(Path('website/locales.json').read_text()):
         page.goto(url+code+'/')
         assert page.locator('html').get_attribute('lang')==code
+        support = page.locator('#support')
+        assert support.locator('a.cta[href="https://liberapay.com/Lioh/"]').count() == 1
+        assert support.locator('a.cta[href="https://liberapay.com/Lioh/"]').inner_text() == {'de': 'Mit Liberapay spenden', 'en': 'Donate with Liberapay', 'fr': 'Faire un don via Liberapay', 'it': 'Dona con Liberapay', 'es': 'Dona con Liberapay', 'nl': 'Doneer met Liberapay', 'pt': 'Doe via Liberapay', 'ja': 'Liberapay で寄付'}[code]
+        assert support.locator('a.cta[href^="https://www.paypal.com/donate/"]').count() == 1
+        assert support.locator('a[href^="taler:"]').count() == 1
+        assert support.locator('details summary').count() == 1
         assert page.locator('a[href="https://spacefun.ch/community"]').count()==2
         readme = Path('README.md' if code == 'de' else f'README.{code}.md')
         expected = re.findall(r'!\[.*?\]\((docs/installer/[^)]+)\)', readme.read_text())

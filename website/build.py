@@ -99,6 +99,7 @@ support_text = {
     "Freie Software braucht Unterstützung",
     "Tuxphone ist kostenlos und unabhängig. Entwicklung, Hardwaretests und die Infrastruktur für Updates kosten Zeit und Geld. Deine Spende macht es möglich, Tuxphone weiterzuentwickeln. Auch kleine, regelmässige Beiträge helfen.",
     "Mit PayPal spenden",
+    "Mit Liberapay spenden",
     "Per Banküberweisung",
     "Kontoinhaber",
     "Mit GNU Taler spenden",
@@ -109,6 +110,7 @@ support_text = {
     "Free software needs your support",
     "Tuxphone is free and independent. Development, hardware testing and update infrastructure take time and money. Your donation helps keep Tuxphone going. Even small, recurring contributions make a difference.",
     "Donate with PayPal",
+    "Donate with Liberapay",
     "Bank transfer",
     "Account holder",
     "Donate with GNU Taler",
@@ -119,6 +121,7 @@ support_text = {
     "Le logiciel libre a besoin de soutien",
     "Tuxphone est gratuit et indépendant. Le développement, les tests matériels et l’infrastructure de mise à jour demandent du temps et de l’argent. Votre don permet de poursuivre le projet. Même un petit don régulier fait la différence.",
     "Faire un don via PayPal",
+    "Faire un don via Liberapay",
     "Par virement bancaire",
     "Titulaire du compte",
     "Faire un don via GNU Taler",
@@ -129,6 +132,7 @@ support_text = {
     "Il software libero ha bisogno di sostegno",
     "Tuxphone è gratuito e indipendente. Lo sviluppo, i test hardware e l’infrastruttura degli aggiornamenti richiedono tempo e denaro. La tua donazione aiuta il progetto a proseguire. Anche piccoli contributi regolari fanno la differenza.",
     "Dona con PayPal",
+    "Dona con Liberapay",
     "Bonifico bancario",
     "Intestatario del conto",
     "Dona con GNU Taler",
@@ -139,6 +143,7 @@ support_text = {
     "El software libre necesita apoyo",
     "Tuxphone es gratuito e independiente. El desarrollo, las pruebas de hardware y la infraestructura de actualizaciones requieren tiempo y dinero. Tu donación ayuda a que Tuxphone siga adelante. Incluso las pequeñas aportaciones periódicas cuentan.",
     "Dona con PayPal",
+    "Dona con Liberapay",
     "Transferencia bancaria",
     "Titular de la cuenta",
     "Dona con GNU Taler",
@@ -149,6 +154,7 @@ support_text = {
     "Vrije software heeft steun nodig",
     "Tuxphone is gratis en onafhankelijk. Ontwikkeling, hardwaretests en update-infrastructuur kosten tijd en geld. Je donatie helpt Tuxphone verder te ontwikkelen. Ook kleine, regelmatige bijdragen maken een verschil.",
     "Doneer met PayPal",
+    "Doneer met Liberapay",
     "Bankoverschrijving",
     "Rekeninghouder",
     "Doneer met GNU Taler",
@@ -159,6 +165,7 @@ support_text = {
     "O software livre precisa de apoio",
     "O Tuxphone é gratuito e independente. O desenvolvimento, os testes de hardware e a infraestrutura de atualizações exigem tempo e dinheiro. Sua doação ajuda o projeto a continuar. Mesmo pequenas contribuições regulares fazem a diferença.",
     "Doe via PayPal",
+    "Doe via Liberapay",
     "Transferência bancária",
     "Titular da conta",
     "Doe via GNU Taler",
@@ -169,6 +176,7 @@ support_text = {
     "自由なソフトウェアには支援が必要です",
     "Tuxphone は無料で独立したプロジェクトです。開発、実機テスト、アップデートの基盤には時間と費用がかかります。皆様の寄付が Tuxphone の継続的な開発を支えます。少額でも継続的な支援が大きな力になります。",
     "PayPal で寄付",
+    "Liberapay で寄付",
     "銀行振込",
     "口座名義",
     "GNU Taler で寄付",
@@ -182,7 +190,7 @@ links = ''.join(f'<link rel="alternate" hreflang="{c}" href="{base}{c}/">' for c
 for code,label in names.items():
     language = code[:2]
     a,b,intro,models,check,install,explore,t1,p1,t2,p2,t3,p3,dev,download,watch,tour,close = texts[language]
-    support, appeal, why, paypal, bank, holder, taler, kde = map(esc, support_text[language])
+    support, appeal, why, paypal, liberapay, bank, holder, taler, kde = map(esc, support_text[language])
     options = ''.join(f'<button lang="{c}" role="menuitemradio" aria-checked="{str(c==code).lower()}">{esc(n)}</button>' for c,n in names.items())
     features = ''.join(f'<div><b>{t}</b>{p}</div>' for t,p in [(t1,p1),(t2,p2),(t3,p3)])
     rows = ''
@@ -258,6 +266,7 @@ for code,label in names.items():
 <h2 id="support-title">{support}</h2>
 <p><strong>{appeal}</strong> {why}</p>
 <div class="actions"><a class="cta" href="https://www.paypal.com/donate/?hosted_button_id=ZDGRBW8FZWWQS">{paypal}</a>
+<a class="cta" href="https://liberapay.com/Lioh/">{liberapay}</a>
 <a href="taler://pay-template/my.taler-ops.ch/instances/liohmoeller/donate">{taler}</a></div>
 <details><summary>{bank}</summary>
 <p>{holder}: LIOH MÖLLER<br>IBAN: DE66 1001 1001 2629 7105 30<br>BIC: NTSBDEB1XXX</p></details>
