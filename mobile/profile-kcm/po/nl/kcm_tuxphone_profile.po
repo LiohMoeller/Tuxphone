@@ -80,3 +80,6 @@ msgstr "Pincode gewijzigd."
 
 msgid "Your home is busy. Try again in a moment."
 msgstr "Je persoonlijke map is bezig. Probeer het zo opnieuw."
+
+msgid "The PINs do not match."
+msgstr "De pincodes verschillen."

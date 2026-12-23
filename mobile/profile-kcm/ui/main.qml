@@ -34,9 +34,8 @@ KCM.SimpleKCM {
         default: return tr("The operation could not be completed.")
         }
     }
-    component PinField: QQC.TextField {
+    component PinField: Kirigami.PasswordField {
         Layout.fillWidth: true
-        echoMode: TextInput.Password
         inputMethodHints: Qt.ImhDialableCharactersOnly | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
         Layout.minimumHeight: Math.max(44, Kirigami.Units.gridUnit * 2.5)
         maximumLength: 16
@@ -64,6 +63,13 @@ KCM.SimpleKCM {
                 root.pictureRevision++
                 if (kcm.error === "") root.resultText = root.pendingResult
                 root.pendingResult = ""
+                if (pinDialog.visible && pinDialog.attempted) {
+                    if (kcm.error === "") pinDialog.close()
+                    else {
+                        oldPin.clear()
+                        oldPin.forceActiveFocus()
+                    }
+                }
             }
         }
     }
@@ -130,32 +136,66 @@ KCM.SimpleKCM {
         }
         Kirigami.InlineMessage {
             Layout.fillWidth: true
-            visible: kcm.error !== ""
+            visible: kcm.error !== "" && !pinDialog.visible
             type: Kirigami.MessageType.Error
             text: root.errorText(kcm.error)
         }
     }
-    PhoneDialog {
+    // Follow Plasma Users' native prompt with footer actions and reveal
+    // buttons. Unlike the desktop KCM, homed also needs the current PIN.
+    Kirigami.PromptDialog {
         id: pinDialog
+        property bool attempted: false
         title: root.tr("Change PIN")
-        standardButtons: QQC.Dialog.NoButton
-        ColumnLayout {
-            spacing: Kirigami.Units.largeSpacing
-            PinField { id: oldPin; placeholderText: root.tr("Current PIN") }
-            PinField { id: newPin; placeholderText: root.tr("New PIN") }
-            PinField { id: repeatPin; placeholderText: root.tr("Repeat PIN") }
-            QQC.Button {
-                Layout.fillWidth: true
-                text: root.tr("Change PIN")
-                enabled: root.validPin(oldPin.text) && root.validPin(newPin.text) &&
-                         newPin.text !== oldPin.text && newPin.text === repeatPin.text && !kcm.busy
-                onClicked: {
-                    root.pendingResult = root.tr("PIN changed.")
-                    kcm.password(root.account.name, oldPin.text, newPin.text)
-                    pinDialog.close()
-                }
+        parent: root.QQC.Overlay.overlay
+        preferredWidth: Math.min(parent.width * 0.92, Kirigami.Units.gridUnit * 32)
+        maximumWidth: preferredWidth
+        standardButtons: Kirigami.Dialog.Cancel
+        closePolicy: kcm.busy ? QQC.Popup.NoAutoClose : QQC.Popup.CloseOnEscape | QQC.Popup.CloseOnPressOutside
+        onOpened: { attempted = false; oldPin.forceActiveFocus() }
+        customFooterActions: Kirigami.Action {
+            id: changePinAction
+            text: root.tr("Change PIN")
+            enabled: root.validPin(oldPin.text) && root.validPin(newPin.text) &&
+                     newPin.text !== oldPin.text && newPin.text === repeatPin.text && !kcm.busy
+            onTriggered: {
+                pinDialog.attempted = true
+                root.pendingResult = root.tr("PIN changed.")
+                kcm.password(root.account.name, oldPin.text, newPin.text)
             }
-            QQC.Button { Layout.fillWidth: true; text: root.tr("Cancel"); onClicked: pinDialog.close() }
+        }
+        ColumnLayout {
+            spacing: Kirigami.Units.smallSpacing
+            PinField {
+                id: oldPin
+                placeholderText: root.tr("Current PIN")
+                enabled: !kcm.busy
+                onAccepted: newPin.forceActiveFocus()
+            }
+            PinField {
+                id: newPin
+                placeholderText: root.tr("New PIN")
+                enabled: !kcm.busy
+                onAccepted: repeatPin.forceActiveFocus()
+            }
+            PinField {
+                id: repeatPin
+                placeholderText: root.tr("Repeat PIN")
+                enabled: !kcm.busy
+                onAccepted: if (changePinAction.enabled) changePinAction.trigger()
+            }
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                type: Kirigami.MessageType.Error
+                visible: root.validPin(newPin.text) && root.validPin(repeatPin.text) && newPin.text !== repeatPin.text
+                text: root.tr("The PINs do not match.")
+            }
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                type: Kirigami.MessageType.Error
+                visible: pinDialog.attempted && kcm.error !== "" && !kcm.busy
+                text: root.errorText(kcm.error)
+            }
         }
         onClosed: { oldPin.clear(); newPin.clear(); repeatPin.clear() }
     }
