@@ -1,0 +1,50 @@
+name: Plasma Mobile backup visual review
+on:
+  pull_request:
+    branches: [feature/mobile-backup]
+    paths:
+      - 'tests/mobile-backup-review.py'
+      - '.github/workflows/mobile-backup-ui-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    env:
+      SOURCE_RUN: '51424835587'
+      SOURCE_SHA: '2a0ee56387f6fad2cb2919a067acc0b4c83cdc1d'
+      ARTIFACT_ID: '17702599274'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate exact previous successful image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Visual QA branch contains no changes to the already verified image inputs.
+          git diff --exit-code "$SOURCE_SHA" HEAD -- . ':!tests/mobile-backup-review.py' ':!.github/workflows/mobile-backup-ui-review.yml'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" |
+            jq -e --arg sha "$SOURCE_SHA" --arg repo "$GITHUB_REPOSITORY"               '.head_sha == $sha and .head_repository.full_name == $repo and .status == "completed" and .conclusion == "success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" |
+            jq -e --argjson id "$SOURCE_RUN" '.workflow_run.id == $id and .name == "Tuxphone-qemu-ota-arm64" and .expired == false and (.digest | test("^sha256:[a-f0-9]{64}$"))'
+          gh run download "$SOURCE_RUN" -R "$GITHUB_REPOSITORY" -n Tuxphone-qemu-ota-arm64 -D out/qemu
+          ( cd out/qemu && sha256sum -c SHA256SUMS )
+      - name: Actual handset settings screenshots
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-arm qemu-efi-aarch64 qemu-system-gui imagemagick tesseract-ocr tesseract-ocr-deu
+          cd out/qemu
+          python3 ../../tests/mobile-backup-review.py
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: backup-mobile-review
+          path: ${{ runner.temp }}/backup-mobile-review/*.png
+          if-no-files-found: warn
