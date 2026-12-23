@@ -388,6 +388,7 @@ KCM.SimpleKCM {
                 spacing: Kirigami.Units.smallSpacing
                 QQC.CheckBox {
                     text: "Tuxphone"
+                    Layout.minimumHeight: Kirigami.Units.gridUnit * 2.6
                     tristate: true
                     checkState: root.stateFor(root.backupRoot)
                     enabled: !kcm.interactiveBusy && !backupStatus.running
@@ -396,6 +397,7 @@ KCM.SimpleKCM {
                 }
                 QQC.CheckBox {
                     text: root.tr("Show hidden files")
+                    Layout.minimumHeight: Kirigami.Units.gridUnit * 2.6
                     checked: root.showHidden
                     onToggled: root.showHidden=checked
                 }
@@ -408,10 +410,12 @@ KCM.SimpleKCM {
                 ListView {
                     id: fileList
                     clip: true
+                    boundsBehavior: Flickable.StopAtBounds
                     model: root.visibleRows(root.backupRoot,0)
                     delegate: QQC.ItemDelegate {
                         required property var modelData
                         width: fileList.width
+                        height: Math.max(implicitHeight, Kirigami.Units.gridUnit * 2.6)
                         enabled: !kcm.interactiveBusy && !backupStatus.running
                         onClicked: {
                             if (modelData.directory) root.toggleExpanded(modelData.path)
@@ -421,12 +425,16 @@ KCM.SimpleKCM {
                             Item { Layout.preferredWidth: Math.min(modelData.depth,4)*Kirigami.Units.largeSpacing }
                             QQC.ToolButton {
                                 visible: modelData.directory
+                                Layout.preferredWidth: Kirigami.Units.gridUnit * 2.6
+                                Layout.preferredHeight: Kirigami.Units.gridUnit * 2.6
                                 icon.name: root.expandedPaths[modelData.path] ? "go-down" : "go-next"
                                 Accessible.name: modelData.name
                                 onClicked: root.toggleExpanded(modelData.path)
                             }
-                            Item { visible: !modelData.directory; Layout.preferredWidth: Kirigami.Units.gridUnit }
+                            Item { visible: !modelData.directory; Layout.preferredWidth: Kirigami.Units.gridUnit * 2.6 }
                             QQC.CheckBox {
+                                Layout.preferredWidth: Kirigami.Units.gridUnit * 2.6
+                                Layout.preferredHeight: Kirigami.Units.gridUnit * 2.6
                                 tristate: true
                                 checkState: root.stateFor(modelData.path)
                                 Accessible.name: modelData.name
@@ -450,6 +458,7 @@ KCM.SimpleKCM {
                 visible: snapshot !== ""
                 Layout.fillWidth: true
                 text: root.tr("Restore")
+                Layout.minimumHeight: Kirigami.Units.gridUnit * 2.6
                 enabled: root.stateFor(root.backupRoot)!==Qt.Unchecked && !kcm.interactiveBusy && !backupStatus.running &&
                          (root.backupRoot in root.treeChildren)
                 onClicked: root.restoreSelection()
