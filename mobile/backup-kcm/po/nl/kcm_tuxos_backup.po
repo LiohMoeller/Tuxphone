@@ -1,0 +1,250 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: TuxOS Backup\n"
+"Language: nl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "A backup or restore is already running."
+msgstr "Er wordt al een back-up of herstel uitgevoerd."
+
+msgid "Automatic backup failed. Open Backup in System Settings for details."
+msgstr "Automatische back-up mislukt. Open Back-up in Systeeminstellingen voor details."
+
+msgid "Automatic backups"
+msgstr "Automatische back-ups"
+
+msgid "Back up now"
+msgstr "Nu back-uppen"
+
+msgid "Back up your files"
+msgstr "Maak een back-up van je bestanden"
+
+msgid "Backup"
+msgstr "Back-up"
+
+msgid "Backup folder"
+msgstr "Back-upmap"
+
+msgid "Backup is running…"
+msgstr "Back-up wordt uitgevoerd…"
+
+msgid "Backup location"
+msgstr "Back-uplocatie"
+
+msgid "Backup password (at least 8 characters)"
+msgstr "Back-upwachtwoord (minstens 8 tekens)"
+
+msgid "Backups are kept until you remove them. Keep your backup password somewhere safe, separately from your computer."
+msgstr "Back-ups worden bewaard totdat je ze verwijdert. Bewaar het back-upwachtwoord veilig, apart van je computer."
+
+msgid "Browse backup"
+msgstr "Back-up doorbladeren"
+
+msgid "Cancel"
+msgstr "Annuleren"
+
+msgid "Change backup location"
+msgstr "Back-uplocatie wijzigen"
+
+msgid "Check the entered information."
+msgstr "Controleer de ingevoerde gegevens."
+
+msgid "Choose a folder on an external drive"
+msgstr "Kies een map op een externe schijf"
+
+msgid "Connect"
+msgstr "Verbinden"
+
+msgid "Connect an existing backup"
+msgstr "Een bestaande back-up verbinden"
+
+msgid "Create an app password in Nextcloud under Personal settings → Security."
+msgstr "Maak in Nextcloud een appwachtwoord aan via Persoonlijke instellingen → Beveiliging."
+
+msgid "Create backup"
+msgstr "Back-up maken"
+
+msgid "Daily"
+msgstr "Dagelijks"
+
+msgid "Enter the HTTPS address of your Nextcloud server."
+msgstr "Voer het HTTPS-adres van je Nextcloud-server in."
+
+msgid "Keep encrypted versions of your personal files on Nextcloud or an external drive. You can recover individual files or a whole backup."
+msgstr "Bewaar versleutelde versies van je persoonlijke bestanden op Nextcloud of een externe schijf. Herstel losse bestanden of een volledige back-up."
+
+msgid "Keep this password safe. It is required to recover your files."
+msgstr "Bewaar dit wachtwoord veilig. Het is nodig om je bestanden te herstellen."
+
+msgid "Last successful backup"
+msgstr "Laatste geslaagde back-up"
+
+msgid "Later"
+msgstr "Later"
+
+msgid "Local or external drive"
+msgstr "Lokale of externe schijf"
+
+msgid "Nextcloud"
+msgstr "Nextcloud"
+
+msgid "Nextcloud app password"
+msgstr "Nextcloud-appwachtwoord"
+
+msgid "Nextcloud server, e.g. https://cloud.example.org"
+msgstr "Nextcloud-server, bijv. https://cloud.example.org"
+
+msgid "Nextcloud username"
+msgstr "Nextcloud-gebruikersnaam"
+
+msgid "No backups found."
+msgstr "Geen back-ups gevonden."
+
+msgid "Not yet backed up"
+msgstr "Nog geen back-up"
+
+msgid "Off"
+msgstr "Uit"
+
+msgid "Open folder"
+msgstr "Map openen"
+
+msgid "Parent folder"
+msgstr "Bovenliggende map"
+
+msgid "Restore"
+msgstr "Herstellen"
+
+msgid "Restore complete backup"
+msgstr "Volledige back-up herstellen"
+
+msgid "Restore files"
+msgstr "Bestanden herstellen"
+
+msgid "Restore this folder"
+msgstr "Deze map herstellen"
+
+msgid "Select a backup date. Restored files go to a new folder; your current files will not be overwritten."
+msgstr "Kies een back-updatum. Herstelde bestanden komen in een nieuwe map; je huidige bestanden worden niet overschreven."
+
+msgid "Set up a backup"
+msgstr "Een back-up instellen"
+
+msgid "Some files could not be backed up. Run another backup."
+msgstr "Sommige bestanden konden niet worden geback-upt. Maak nog een back-up."
+
+msgid "The backup location is unavailable. Check the drive or connection."
+msgstr "De back-uplocatie is niet beschikbaar. Controleer het station of de verbinding."
+
+msgid "The backup password is incorrect."
+msgstr "Het wachtwoord van de back-up is onjuist."
+
+msgid "The operation failed. Check the connection and try again."
+msgstr "De bewerking is mislukt. Controleer de verbinding en probeer opnieuw."
+
+msgid "Weekly"
+msgstr "Wekelijks"
+
+msgid "Would you like to restore your data from a backup?"
+msgstr "Wil je je gegevens herstellen uit een back-up?"
+
+msgid "You can open Backup later at any time in System Settings."
+msgstr "Je kunt Back-up later op elk moment openen in Systeeminstellingen."
+
+msgid "Your files were restored to a separate folder."
+msgstr "Je bestanden zijn in een aparte map hersteld."
+
+msgid "Back"
+msgstr "Terug"
+
+msgid "Nextcloud server"
+msgstr "Nextcloud-server"
+
+msgid "The backup server is not reachable. Check your connection."
+msgstr "De back-upserver is niet bereikbaar. Controleer je verbinding."
+
+msgid "Waiting for an unmetered connection."
+msgstr "Wachten op een verbinding zonder datalimiet."
+
+msgid "Do not back up Downloads"
+msgstr "Downloads niet back-uppen"
+
+msgid "Only back up over unmetered connections"
+msgstr "Alleen back-uppen via verbindingen zonder datalimiet"
+
+msgid "The automatic backup will resume when the connection is available."
+msgstr "De automatische back-up wordt hervat zodra de verbinding beschikbaar is."
+
+msgid "Also reinstall my apps"
+msgstr "Mijn apps ook opnieuw installeren"
+
+msgid "Installed apps:"
+msgstr "Geïnstalleerde apps:"
+
+msgid "Already installed:"
+msgstr "Al geïnstalleerd:"
+
+msgid "Could not install:"
+msgstr "Niet geïnstalleerd:"
+
+msgid "Keep backups for"
+msgstr "Back-ups bewaren gedurende"
+
+msgid "Unlimited"
+msgstr "Onbeperkt"
+
+msgid "7 days"
+msgstr "7 dagen"
+
+msgid "14 days"
+msgstr "14 dagen"
+
+msgid "30 days"
+msgstr "30 dagen"
+
+msgid "90 days"
+msgstr "90 dagen"
+
+msgid "Change retention"
+msgstr "Bewaartermijn wijzigen"
+
+msgid "Older backups from this device will be removed only after a successful new backup. The latest backup is always kept."
+msgstr "Oudere back-ups van dit apparaat worden pas na een nieuwe geslaagde back-up verwijderd. De nieuwste back-up blijft altijd bewaard."
+
+msgid "The backup was saved, but old versions could not be cleaned up."
+msgstr "De back-up is opgeslagen, maar oude versies konden niet worden opgeruimd."
+
+msgid "Keep your backup password somewhere safe, separately from your computer."
+msgstr "Bewaar het back-upwachtwoord veilig, apart van je computer."
+
+msgid "Help"
+msgstr "Help"
+
+msgid "Backup help"
+msgstr "Hulp bij back-ups"
+
+msgid "Your personal files, settings and app data are backed up. Installed Flatpak programs, caches and the trash are excluded. Downloads can be excluded."
+msgstr "Je persoonlijke bestanden, instellingen en appgegevens worden geback-upt. Geïnstalleerde Flatpak-programma’s, caches en de prullenbak zijn uitgesloten. Downloads kunnen worden uitgesloten."
+
+msgid "In Nextcloud, create an app password under Personal settings → Security. Choose a separate backup password and keep it safe."
+msgstr "Maak in Nextcloud een appwachtwoord via Persoonlijke instellingen → Beveiliging. Kies een apart back-upwachtwoord en bewaar het veilig."
+
+msgid "Automatic backups run only when you enable a schedule. Cloud backups can wait for an unmetered connection."
+msgstr "Automatische back-ups worden alleen gemaakt als je een schema activeert. Cloudback-ups kunnen wachten op een verbinding zonder datalimiet."
+
+msgid "Choose how long to keep backups. Older versions from this device are removed after a successful new backup. The latest is always kept."
+msgstr "Kies hoelang je back-ups wilt bewaren. Oudere versies van dit apparaat worden na een nieuwe geslaagde back-up verwijderd. De nieuwste blijft altijd behouden."
+
+msgid "Restore individual files or a full backup into a new folder. You can also reinstall saved apps from known sources. Current files are not overwritten."
+msgstr "Herstel losse bestanden of een volledige back-up naar een nieuwe map. Je kunt ook opgeslagen apps van bekende bronnen opnieuw installeren. Huidige bestanden worden niet overschreven."
+
+msgid "An external drive also protects you if the computer's internal drive fails."
+msgstr "Een externe schijf beschermt je ook als de interne schijf van je computer uitvalt."
+
+msgid "Keep encrypted versions of your personal files on Nextcloud. You can recover individual files or a whole backup."
+msgstr "Bewaar versleutelde versies van je persoonlijke bestanden op Nextcloud. Je kunt afzonderlijke bestanden of een volledige back-up herstellen."
+
+msgid "Keep your backup password somewhere safe, separately from your phone."
+msgstr "Bewaar je back-upwachtwoord op een veilige plek, apart van je telefoon."

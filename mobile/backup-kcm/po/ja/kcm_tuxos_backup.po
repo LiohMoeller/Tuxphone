@@ -1,0 +1,250 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: TuxOS Backup\n"
+"Language: ja\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "A backup or restore is already running."
+msgstr "バックアップまたは復元を実行中です。"
+
+msgid "Automatic backup failed. Open Backup in System Settings for details."
+msgstr "自動バックアップに失敗しました。詳細はシステム設定のバックアップを開いて確認してください。"
+
+msgid "Automatic backups"
+msgstr "自動バックアップ"
+
+msgid "Back up now"
+msgstr "今すぐバックアップ"
+
+msgid "Back up your files"
+msgstr "ファイルをバックアップ"
+
+msgid "Backup"
+msgstr "バックアップ"
+
+msgid "Backup folder"
+msgstr "バックアップフォルダー"
+
+msgid "Backup is running…"
+msgstr "バックアップ中…"
+
+msgid "Backup location"
+msgstr "バックアップ先"
+
+msgid "Backup password (at least 8 characters)"
+msgstr "バックアップのパスワード（8 文字以上）"
+
+msgid "Backups are kept until you remove them. Keep your backup password somewhere safe, separately from your computer."
+msgstr "バックアップは削除するまで保持されます。バックアップのパスワードは、コンピューターとは別の安全な場所に保管してください。"
+
+msgid "Browse backup"
+msgstr "バックアップを参照"
+
+msgid "Cancel"
+msgstr "キャンセル"
+
+msgid "Change backup location"
+msgstr "バックアップ先を変更"
+
+msgid "Check the entered information."
+msgstr "入力した情報を確認してください。"
+
+msgid "Choose a folder on an external drive"
+msgstr "外部ドライブのフォルダーを選択"
+
+msgid "Connect"
+msgstr "接続"
+
+msgid "Connect an existing backup"
+msgstr "既存のバックアップに接続"
+
+msgid "Create an app password in Nextcloud under Personal settings → Security."
+msgstr "Nextcloud の個人設定 → セキュリティでアプリパスワードを作成してください。"
+
+msgid "Create backup"
+msgstr "バックアップを作成"
+
+msgid "Daily"
+msgstr "毎日"
+
+msgid "Enter the HTTPS address of your Nextcloud server."
+msgstr "Nextcloud サーバーの HTTPS アドレスを入力してください。"
+
+msgid "Keep encrypted versions of your personal files on Nextcloud or an external drive. You can recover individual files or a whole backup."
+msgstr "個人ファイルの暗号化された履歴を Nextcloud または外部ドライブに保存できます。個別のファイルまたはバックアップ全体を復元できます。"
+
+msgid "Keep this password safe. It is required to recover your files."
+msgstr "このパスワードを安全に保管してください。ファイルの復元に必要です。"
+
+msgid "Last successful backup"
+msgstr "最後に成功したバックアップ"
+
+msgid "Later"
+msgstr "後で"
+
+msgid "Local or external drive"
+msgstr "ローカルまたは外部ドライブ"
+
+msgid "Nextcloud"
+msgstr "Nextcloud"
+
+msgid "Nextcloud app password"
+msgstr "Nextcloud アプリパスワード"
+
+msgid "Nextcloud server, e.g. https://cloud.example.org"
+msgstr "Nextcloud サーバー（例: https://cloud.example.org）"
+
+msgid "Nextcloud username"
+msgstr "Nextcloud ユーザー名"
+
+msgid "No backups found."
+msgstr "バックアップが見つかりません。"
+
+msgid "Not yet backed up"
+msgstr "バックアップはまだありません"
+
+msgid "Off"
+msgstr "オフ"
+
+msgid "Open folder"
+msgstr "フォルダーを開く"
+
+msgid "Parent folder"
+msgstr "親フォルダー"
+
+msgid "Restore"
+msgstr "復元"
+
+msgid "Restore complete backup"
+msgstr "バックアップ全体を復元"
+
+msgid "Restore files"
+msgstr "ファイルを復元"
+
+msgid "Restore this folder"
+msgstr "このフォルダーを復元"
+
+msgid "Select a backup date. Restored files go to a new folder; your current files will not be overwritten."
+msgstr "バックアップの日付を選択します。復元したファイルは新しいフォルダーに保存され、現在のファイルは上書きされません。"
+
+msgid "Set up a backup"
+msgstr "バックアップを設定"
+
+msgid "Some files could not be backed up. Run another backup."
+msgstr "一部のファイルをバックアップできませんでした。もう一度バックアップしてください。"
+
+msgid "The backup location is unavailable. Check the drive or connection."
+msgstr "バックアップ先を利用できません。ドライブまたは接続を確認してください。"
+
+msgid "The backup password is incorrect."
+msgstr "バックアップのパスワードが正しくありません。"
+
+msgid "The operation failed. Check the connection and try again."
+msgstr "操作に失敗しました。接続を確認して再試行してください。"
+
+msgid "Weekly"
+msgstr "毎週"
+
+msgid "Would you like to restore your data from a backup?"
+msgstr "バックアップからデータを復元しますか？"
+
+msgid "You can open Backup later at any time in System Settings."
+msgstr "後からいつでもシステム設定でバックアップを開けます。"
+
+msgid "Your files were restored to a separate folder."
+msgstr "ファイルは別のフォルダーに復元されました。"
+
+msgid "Back"
+msgstr "戻る"
+
+msgid "Nextcloud server"
+msgstr "Nextcloud サーバー"
+
+msgid "The backup server is not reachable. Check your connection."
+msgstr "バックアップサーバーに接続できません。接続を確認してください。"
+
+msgid "Waiting for an unmetered connection."
+msgstr "従量制でない接続を待機しています。"
+
+msgid "Do not back up Downloads"
+msgstr "ダウンロードをバックアップしない"
+
+msgid "Only back up over unmetered connections"
+msgstr "従量制でない接続でのみバックアップ"
+
+msgid "The automatic backup will resume when the connection is available."
+msgstr "接続が利用可能になると自動バックアップが再開されます。"
+
+msgid "Also reinstall my apps"
+msgstr "アプリも再インストールする"
+
+msgid "Installed apps:"
+msgstr "インストールしたアプリ："
+
+msgid "Already installed:"
+msgstr "インストール済み："
+
+msgid "Could not install:"
+msgstr "インストールできなかったアプリ："
+
+msgid "Keep backups for"
+msgstr "バックアップの保存期間"
+
+msgid "Unlimited"
+msgstr "無期限"
+
+msgid "7 days"
+msgstr "7 日"
+
+msgid "14 days"
+msgstr "14 日"
+
+msgid "30 days"
+msgstr "30 日"
+
+msgid "90 days"
+msgstr "90 日"
+
+msgid "Change retention"
+msgstr "保存期間を変更"
+
+msgid "Older backups from this device will be removed only after a successful new backup. The latest backup is always kept."
+msgstr "このデバイスの古いバックアップは、新しいバックアップが成功した後にのみ削除されます。最新のバックアップは常に保持されます。"
+
+msgid "The backup was saved, but old versions could not be cleaned up."
+msgstr "バックアップは保存されましたが、古い履歴を整理できませんでした。"
+
+msgid "Keep your backup password somewhere safe, separately from your computer."
+msgstr "バックアップのパスワードは、コンピューターとは別の安全な場所に保管してください。"
+
+msgid "Help"
+msgstr "ヘルプ"
+
+msgid "Backup help"
+msgstr "バックアップのヘルプ"
+
+msgid "Your personal files, settings and app data are backed up. Installed Flatpak programs, caches and the trash are excluded. Downloads can be excluded."
+msgstr "個人ファイル、設定、アプリのデータがバックアップされます。インストール済み Flatpak プログラム、キャッシュ、ごみ箱は除外されます。ダウンロードも除外できます。"
+
+msgid "In Nextcloud, create an app password under Personal settings → Security. Choose a separate backup password and keep it safe."
+msgstr "Nextcloud の個人設定 → セキュリティでアプリパスワードを作成してください。別のバックアップ用パスワードを選び、安全に保管してください。"
+
+msgid "Automatic backups run only when you enable a schedule. Cloud backups can wait for an unmetered connection."
+msgstr "自動バックアップはスケジュールを有効にした場合のみ実行されます。クラウドバックアップは従量制でない接続を待つことができます。"
+
+msgid "Choose how long to keep backups. Older versions from this device are removed after a successful new backup. The latest is always kept."
+msgstr "バックアップを保存する期間を選択します。新しいバックアップが成功した後に、このデバイスの古い履歴が削除されます。最新のバックアップは常に保持されます。"
+
+msgid "Restore individual files or a full backup into a new folder. You can also reinstall saved apps from known sources. Current files are not overwritten."
+msgstr "個別のファイルまたはバックアップ全体を新しいフォルダーに復元します。既知の提供元から保存済みアプリを再インストールすることもできます。現在のファイルは上書きされません。"
+
+msgid "An external drive also protects you if the computer's internal drive fails."
+msgstr "外部ドライブは、コンピューターの内部ドライブが故障した場合にもデータを保護します。"
+
+msgid "Keep encrypted versions of your personal files on Nextcloud. You can recover individual files or a whole backup."
+msgstr "個人ファイルの暗号化されたバージョンを Nextcloud に保存します。個別のファイルやバックアップ全体を復元できます。"
+
+msgid "Keep your backup password somewhere safe, separately from your phone."
+msgstr "バックアップのパスワードはスマートフォンとは別の安全な場所に保管してください。"

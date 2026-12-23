@@ -41,6 +41,10 @@ test -s /usr/lib/tuxphone/greeter-powerdevilrc
 test -s /usr/lib/tuxphone/Welcome.qml
 test -s /usr/lib/aarch64-linux-gnu/qt6/plugins/plasma/kcms/systemsettings/kcm_tuxphone_profile.so
 test -s /usr/share/locale/de/LC_MESSAGES/kcm_tuxphone_profile.mo
+test -s /usr/lib/aarch64-linux-gnu/qt6/plugins/plasma/kcms/systemsettings/kcm_tuxphone_backup.so
+test -s /usr/share/locale/de/LC_MESSAGES/kcm_tuxos_backup.mo
+test -s /usr/lib/tuxphone/backupctl.py
+for command in restic rclone curl flatpak xdg-user-dir; do command -v "$command"; done
 if [[ $BOS_DEVICE = qemu ]]; then
     test -x /usr/lib/tuxphone/qa/tuxphone-profile-lifecycle
 fi

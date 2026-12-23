@@ -1,0 +1,10 @@
+[Unit]
+Description=Retry a deferred Tuxphone cloud backup
+ConditionUser=!@system
+
+[Timer]
+OnCalendar=*-*-* *:00/15:00
+Unit=tuxphone-backup-retry.service
+
+[Install]
+WantedBy=timers.target

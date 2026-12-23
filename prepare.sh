@@ -285,9 +285,10 @@ cd mkosi.profiles/tuxphone
 cp "$mobile/profile" mkosi.conf
 # Use the target Sid build overlay, not the host's KDE libraries.
 # Source paths are explicit; only compiled outputs enter the immutable image.
-printf '\n[Build]\nBuildSources=%s:tuxphone-profile-kcm\n' "$mobile/profile-kcm" >>mkosi.conf
+printf '\n[Build]\nBuildSources=%s:tuxphone-profile-kcm %s:tuxphone-backup-kcm\n' "$mobile/profile-kcm" "$mobile/backup-kcm" >>mkosi.conf
 mkdir -p mkosi.build.d
 install -m755 "$mobile/profile-kcm/build.chroot" mkosi.build.d/095-profile-kcm.chroot
+install -m755 "$mobile/backup-kcm/build.chroot" mkosi.build.d/096-backup-kcm.chroot
 rm mkosi.sandbox/etc/apt/sources.list.d/experimental.list
 # Authenticate the original archive; only explicitly allowed hardware/recipe packages may come from it.
 mv mkosi.pkgmngr/etc/apt/sources.list.d/phosh-nightly.sources mkosi.sandbox/etc/apt/sources.list.d/
@@ -379,6 +380,8 @@ mkdir -p "$share" "$units/graphical-session.target.wants" "$lib/tuxphone" "$lib/
 curl -fsSL --retry 3 https://dl.flathub.org/repo/flathub.flatpakrepo -o "$share/flathub.flatpakrepo"
 echo "3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a  $share/flathub.flatpakrepo" | sha256sum -c -
 install -m644 "$mobile/flathub.py" "$lib/tuxphone/"
+install -m644 "$mobile/backupctl.py" "$lib/tuxphone/"
+install -m644 "$mobile"/tuxphone-backup*.service "$mobile"/tuxphone-backup-*.timer "$units/"
 install -Dm644 "$mobile/profile-kcm/homed-profile.rules" "mkosi.extra/usr/share/polkit-1/rules.d/30-tuxphone-profile.rules"
 install -m644 "$mobile/tuxphone-flathub.service" "$units/"
 install -m644 "$mobile"/{test_regional.py,regional.py,keyboards.json,messages.json,account.py,avatars.py,palette.py,welcome.py,Welcome.qml,languages.json,greeter-powerdevilrc,patch_lockscreen.py,solar-system.jpg,greeter_components.py,CREDITS} "$lib/tuxphone/"

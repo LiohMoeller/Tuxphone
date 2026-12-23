@@ -1,0 +1,250 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: TuxOS Backup\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "A backup or restore is already running."
+msgstr "Une sauvegarde ou une restauration est déjà en cours."
+
+msgid "Automatic backup failed. Open Backup in System Settings for details."
+msgstr "La sauvegarde automatique a échoué. Ouvre Sauvegarde dans les paramètres du système pour plus de détails."
+
+msgid "Automatic backups"
+msgstr "Sauvegardes automatiques"
+
+msgid "Back up now"
+msgstr "Sauvegarder maintenant"
+
+msgid "Back up your files"
+msgstr "Sauvegarde tes fichiers"
+
+msgid "Backup"
+msgstr "Sauvegarde"
+
+msgid "Backup folder"
+msgstr "Dossier de sauvegarde"
+
+msgid "Backup is running…"
+msgstr "Sauvegarde en cours…"
+
+msgid "Backup location"
+msgstr "Emplacement de sauvegarde"
+
+msgid "Backup password (at least 8 characters)"
+msgstr "Mot de passe de sauvegarde (8 caractères minimum)"
+
+msgid "Backups are kept until you remove them. Keep your backup password somewhere safe, separately from your computer."
+msgstr "Les sauvegardes sont conservées jusqu’à leur suppression. Garde le mot de passe de sauvegarde en lieu sûr, séparément de ton ordinateur."
+
+msgid "Browse backup"
+msgstr "Parcourir la sauvegarde"
+
+msgid "Cancel"
+msgstr "Annuler"
+
+msgid "Change backup location"
+msgstr "Modifier l’emplacement de sauvegarde"
+
+msgid "Check the entered information."
+msgstr "Vérifie les informations saisies."
+
+msgid "Choose a folder on an external drive"
+msgstr "Choisir un dossier sur un disque externe"
+
+msgid "Connect"
+msgstr "Connecter"
+
+msgid "Connect an existing backup"
+msgstr "Connecter une sauvegarde existante"
+
+msgid "Create an app password in Nextcloud under Personal settings → Security."
+msgstr "Crée un mot de passe d’application dans Nextcloud sous Paramètres personnels → Sécurité."
+
+msgid "Create backup"
+msgstr "Créer la sauvegarde"
+
+msgid "Daily"
+msgstr "Quotidiennes"
+
+msgid "Enter the HTTPS address of your Nextcloud server."
+msgstr "Saisis l’adresse HTTPS de ton serveur Nextcloud."
+
+msgid "Keep encrypted versions of your personal files on Nextcloud or an external drive. You can recover individual files or a whole backup."
+msgstr "Conserve des versions chiffrées de tes fichiers personnels sur Nextcloud ou un disque externe. Tu peux restaurer des fichiers individuels ou une sauvegarde complète."
+
+msgid "Keep this password safe. It is required to recover your files."
+msgstr "Conserve ce mot de passe en lieu sûr. Il est nécessaire pour récupérer tes fichiers."
+
+msgid "Last successful backup"
+msgstr "Dernière sauvegarde réussie"
+
+msgid "Later"
+msgstr "Plus tard"
+
+msgid "Local or external drive"
+msgstr "Disque local ou externe"
+
+msgid "Nextcloud"
+msgstr "Nextcloud"
+
+msgid "Nextcloud app password"
+msgstr "Mot de passe d’application Nextcloud"
+
+msgid "Nextcloud server, e.g. https://cloud.example.org"
+msgstr "Serveur Nextcloud, par ex. https://cloud.example.org"
+
+msgid "Nextcloud username"
+msgstr "Nom d’utilisateur Nextcloud"
+
+msgid "No backups found."
+msgstr "Aucune sauvegarde trouvée."
+
+msgid "Not yet backed up"
+msgstr "Pas encore de sauvegarde"
+
+msgid "Off"
+msgstr "Désactivées"
+
+msgid "Open folder"
+msgstr "Ouvrir le dossier"
+
+msgid "Parent folder"
+msgstr "Dossier parent"
+
+msgid "Restore"
+msgstr "Restaurer"
+
+msgid "Restore complete backup"
+msgstr "Restaurer la sauvegarde complète"
+
+msgid "Restore files"
+msgstr "Restaurer des fichiers"
+
+msgid "Restore this folder"
+msgstr "Restaurer ce dossier"
+
+msgid "Select a backup date. Restored files go to a new folder; your current files will not be overwritten."
+msgstr "Choisis une date de sauvegarde. Les fichiers restaurés sont placés dans un nouveau dossier ; tes fichiers actuels ne seront pas écrasés."
+
+msgid "Set up a backup"
+msgstr "Configurer une sauvegarde"
+
+msgid "Some files could not be backed up. Run another backup."
+msgstr "Certains fichiers n’ont pas pu être sauvegardés. Relance une sauvegarde."
+
+msgid "The backup location is unavailable. Check the drive or connection."
+msgstr "L’emplacement de sauvegarde est indisponible. Vérifie le disque ou la connexion."
+
+msgid "The backup password is incorrect."
+msgstr "Le mot de passe de la sauvegarde est incorrect."
+
+msgid "The operation failed. Check the connection and try again."
+msgstr "L’opération a échoué. Vérifie la connexion et réessaie."
+
+msgid "Weekly"
+msgstr "Hebdomadaires"
+
+msgid "Would you like to restore your data from a backup?"
+msgstr "Souhaites-tu restaurer tes données à partir d’une sauvegarde ?"
+
+msgid "You can open Backup later at any time in System Settings."
+msgstr "Tu peux ouvrir Sauvegarde à tout moment dans les paramètres du système."
+
+msgid "Your files were restored to a separate folder."
+msgstr "Tes fichiers ont été restaurés dans un dossier séparé."
+
+msgid "Back"
+msgstr "Retour"
+
+msgid "Nextcloud server"
+msgstr "Serveur Nextcloud"
+
+msgid "The backup server is not reachable. Check your connection."
+msgstr "Le serveur de sauvegarde est inaccessible. Vérifie ta connexion."
+
+msgid "Waiting for an unmetered connection."
+msgstr "En attente d’une connexion non limitée."
+
+msgid "Do not back up Downloads"
+msgstr "Ne pas sauvegarder les téléchargements"
+
+msgid "Only back up over unmetered connections"
+msgstr "Sauvegarder uniquement via des connexions non limitées"
+
+msgid "The automatic backup will resume when the connection is available."
+msgstr "La sauvegarde automatique reprendra dès que la connexion sera disponible."
+
+msgid "Also reinstall my apps"
+msgstr "Réinstaller aussi mes applications"
+
+msgid "Installed apps:"
+msgstr "Applications installées :"
+
+msgid "Already installed:"
+msgstr "Déjà installées :"
+
+msgid "Could not install:"
+msgstr "Non installées :"
+
+msgid "Keep backups for"
+msgstr "Conserver les sauvegardes"
+
+msgid "Unlimited"
+msgstr "Sans limite"
+
+msgid "7 days"
+msgstr "7 jours"
+
+msgid "14 days"
+msgstr "14 jours"
+
+msgid "30 days"
+msgstr "30 jours"
+
+msgid "90 days"
+msgstr "90 jours"
+
+msgid "Change retention"
+msgstr "Modifier la durée de conservation"
+
+msgid "Older backups from this device will be removed only after a successful new backup. The latest backup is always kept."
+msgstr "Les anciennes sauvegardes de cet appareil sont supprimées uniquement après une nouvelle sauvegarde réussie. La dernière sauvegarde est toujours conservée."
+
+msgid "The backup was saved, but old versions could not be cleaned up."
+msgstr "La sauvegarde a réussi, mais les anciennes versions n’ont pas pu être nettoyées."
+
+msgid "Keep your backup password somewhere safe, separately from your computer."
+msgstr "Garde le mot de passe de sauvegarde en lieu sûr, séparément de ton ordinateur."
+
+msgid "Help"
+msgstr "Aide"
+
+msgid "Backup help"
+msgstr "Aide à la sauvegarde"
+
+msgid "Your personal files, settings and app data are backed up. Installed Flatpak programs, caches and the trash are excluded. Downloads can be excluded."
+msgstr "Tes fichiers personnels, paramètres et données d’applications sont sauvegardés. Les programmes Flatpak installés, les caches et la corbeille sont exclus. Les téléchargements peuvent être exclus."
+
+msgid "In Nextcloud, create an app password under Personal settings → Security. Choose a separate backup password and keep it safe."
+msgstr "Crée un mot de passe d’application dans Nextcloud sous Paramètres personnels → Sécurité. Choisis un mot de passe de sauvegarde distinct et garde-le en lieu sûr."
+
+msgid "Automatic backups run only when you enable a schedule. Cloud backups can wait for an unmetered connection."
+msgstr "Les sauvegardes automatiques ne s’exécutent que si tu actives une planification. Les sauvegardes cloud peuvent attendre une connexion non limitée."
+
+msgid "Choose how long to keep backups. Older versions from this device are removed after a successful new backup. The latest is always kept."
+msgstr "Choisis la durée de conservation. Les anciennes versions de cet appareil sont supprimées après une nouvelle sauvegarde réussie. La dernière est toujours conservée."
+
+msgid "Restore individual files or a full backup into a new folder. You can also reinstall saved apps from known sources. Current files are not overwritten."
+msgstr "Restaure des fichiers individuels ou une sauvegarde complète dans un nouveau dossier. Tu peux aussi réinstaller les applications sauvegardées depuis les sources connues. Les fichiers actuels ne sont pas écrasés."
+
+msgid "An external drive also protects you if the computer's internal drive fails."
+msgstr "Un disque externe te protège aussi en cas de panne du disque interne de l’ordinateur."
+
+msgid "Keep encrypted versions of your personal files on Nextcloud. You can recover individual files or a whole backup."
+msgstr "Conservez des versions chiffrées de vos fichiers personnels sur Nextcloud. Vous pouvez récupérer des fichiers individuels ou une sauvegarde complète."
+
+msgid "Keep your backup password somewhere safe, separately from your phone."
+msgstr "Conservez votre mot de passe de sauvegarde en lieu sûr, séparément de votre téléphone."

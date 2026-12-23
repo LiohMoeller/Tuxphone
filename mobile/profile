@@ -17,6 +17,11 @@ Packages=
         kalk
         qmlkonsole
         flatpak
+        restic
+        rclone
+        curl
+        xdg-user-dirs
+        libnotify-bin
         python3-gi
         gir1.2-flatpak-1.0
         network-manager

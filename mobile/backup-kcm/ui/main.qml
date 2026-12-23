@@ -1,0 +1,534 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+import QtQuick
+import QtQuick.Controls as QQC
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import org.kde.kcmutils as KCM
+
+KCM.SimpleKCM {
+    id: root
+    implicitWidth: 360
+    implicitHeight: 640
+    leftPadding: Kirigami.Units.largeSpacing
+    rightPadding: Kirigami.Units.largeSpacing
+    topPadding: Kirigami.Units.largeSpacing
+    bottomPadding: Kirigami.Units.largeSpacing
+    property var backupStatus: ({configured:false, schedule:"off", running:false})
+    property var snapshots: []
+    property var entries: []
+    property string snapshot: ""
+    property string folder: "/"
+    property string parentFolder: "/"
+    property string recovered: ""
+    property string error: ""
+    property bool choosingBackup: false
+    property int appCount: 0
+    property var appRestoreResult: ({})
+    property var retentionChoices: [0,7,14,30,90]
+    property int pendingRetention: 0
+    function tr(message) { return i18nd("kcm_tuxos_backup", message) }
+    function message(code) {
+        switch (code) {
+        case "invalid": return tr("Check the entered information.")
+        case "nextcloud_url": return tr("Enter the HTTPS address of your Nextcloud server.")
+        case "password": return tr("The backup password is incorrect.")
+        case "storage": return tr("The backup server is not reachable. Check your connection.")
+        case "incomplete": return tr("Some files could not be backed up. Run another backup.")
+        case "busy": return tr("A backup or restore is already running.")
+        case "network": return tr("The backup server is not reachable. Check your connection.")
+        case "metered": return tr("Waiting for an unmetered connection.")
+        case "retention": return tr("The backup was saved, but old versions could not be cleaned up.")
+        default: return tr("The operation failed. Check the connection and try again.")
+        }
+    }
+    function loadSnapshots() { choosingBackup=true; snapshot=""; entries=[]; snapshots=[]; appCount=0; reinstall.checked=false; kcm.request("snapshots", {}) }
+    function loadApps(id) {
+        appCount=0; reinstall.checked=false
+        if (id) kcm.request("apps", {id:id})
+    }
+    function selectBackup(id) {
+        snapshot=""; entries=[]; loadApps(id)
+    }
+    function browse(id, path) { snapshot=id; kcm.request("list", {id:id,path:path}) }
+    function browseSnapshot(id) {
+        const chosen = snapshots.find(item => item.id === id)
+        const start = chosen && chosen.paths.length === 1 ? chosen.paths[0] : "/"
+        browse(id, start)
+    }
+    function startRestore(path, id, apps) {
+        recovered=""; appRestoreResult=({})
+        kcm.request("restore", {id:id || snapshot,path:path,installApps:!!apps})
+    }
+    Component.onCompleted: kcm.request("status", {})
+    Connections {
+        target: kcm
+        function onCompleted() {
+            const result=kcm.result
+            if (!result.ok) {
+                if (kcm.action === "configure" && setup.visible) setup.setupError=root.message(result.error)
+                else error=root.message(result.error)
+                return
+            }
+            error=""
+            if (["status","configure","schedule","options","start"].includes(kcm.action)) {
+                backupStatus=result
+                if (kcm.action==="configure") {
+                    setup.close()
+                    if (setup.mode==="existing") Qt.callLater(root.loadSnapshots)
+                }
+            } else if (kcm.action==="snapshots") {
+                snapshots=result.snapshots
+                if (snapshots.length) Qt.callLater(function() { root.loadApps(versions.currentValue) })
+            } else if (kcm.action==="apps") {
+                appCount=result.appCount
+            } else if (kcm.action==="list") {
+                entries=result.entries; folder=result.path; parentFolder=result.parent
+            } else if (kcm.action==="restore") {
+                recovered=result.target
+                appRestoreResult=result
+            }
+        }
+    }
+    Timer { interval: 3000; repeat: true; running: backupStatus.configured; onTriggered: if (!kcm.busy && !choosingBackup) kcm.request("status",{}) }
+    ColumnLayout {
+        spacing: Kirigami.Units.largeSpacing
+        ColumnLayout {
+            visible: !choosingBackup
+            Layout.fillWidth: true
+            RowLayout {
+                Layout.fillWidth: true
+                Kirigami.Icon {
+                    source: "document-save"
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+                    Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+                }
+                Kirigami.Heading { text: root.tr("Back up your files"); level: 2; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                QQC.ToolButton {
+                    icon.name: "help-contextual"
+                    Accessible.name: root.tr("Help")
+                    onClicked: helpDialog.open()
+                }
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: root.tr("Keep encrypted versions of your personal files on Nextcloud. You can recover individual files or a whole backup.")
+            }
+        }
+        Kirigami.Separator { Layout.fillWidth: true; visible: !choosingBackup }
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            visible: root.error !== ""
+            type: Kirigami.MessageType.Error
+            text: root.error
+        }
+        QQC.BusyIndicator { running: kcm.busy || backupStatus.running; visible: running; Layout.alignment: Qt.AlignHCenter }
+        QQC.Label { visible: backupStatus.running; text: root.tr("Backup is running…"); Layout.alignment: Qt.AlignHCenter }
+        ColumnLayout {
+            visible: !backupStatus.configured && !choosingBackup
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.largeSpacing
+            QQC.Button {
+                text: root.tr("Set up a backup")
+                icon.name: "document-save"
+                enabled: !kcm.busy
+                onClicked: setup.openFor("new")
+                Layout.fillWidth: true
+                Layout.minimumHeight: Kirigami.Units.gridUnit * 2
+            }
+            QQC.Button {
+                text: root.tr("Connect an existing backup")
+                icon.name: "document-revert"
+                enabled: !kcm.busy
+                onClicked: setup.openFor("existing")
+                Layout.fillWidth: true
+                Layout.minimumHeight: Kirigami.Units.gridUnit * 2
+            }
+        }
+        ColumnLayout {
+            visible: backupStatus.configured && !choosingBackup
+            spacing: Kirigami.Units.smallSpacing
+            Layout.fillWidth: true
+            QQC.Label { text: root.tr("Backup location") }
+            QQC.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: (backupStatus.server || "")+" · "+(backupStatus.folder || "")
+            }
+            QQC.Label { text: root.tr("Last successful backup") }
+            QQC.Label {
+                Layout.fillWidth: true
+                text: backupStatus.lastBackup ? Qt.formatDateTime(new Date(backupStatus.lastBackup), Qt.locale().dateTimeFormat(Locale.ShortFormat)) : root.tr("Not yet backed up")
+            }
+            QQC.Label { text: root.tr("Automatic backups") }
+            QQC.ComboBox {
+                id: schedule
+                Layout.fillWidth: true
+                enabled: !kcm.busy && !backupStatus.running
+                textRole: "label"
+                valueRole: "id"
+                model: [{id:"off",label:root.tr("Off")},{id:"daily",label:root.tr("Daily")},{id:"weekly",label:root.tr("Weekly")}]
+                currentIndex: backupStatus.schedule==="daily" ? 1 : backupStatus.schedule==="weekly" ? 2 : 0
+                onActivated: kcm.request("schedule",{schedule:currentValue})
+            }
+            QQC.Label { text: root.tr("Keep backups for") }
+            QQC.ComboBox {
+                id: retention
+                Layout.fillWidth: true
+                enabled: !kcm.busy && !backupStatus.running
+                textRole: "label"
+                valueRole: "days"
+                model: [{days:0,label:root.tr("Unlimited")},
+                        {days:7,label:root.tr("7 days")},
+                        {days:14,label:root.tr("14 days")},
+                        {days:30,label:root.tr("30 days")},
+                        {days:90,label:root.tr("90 days")}]
+                currentIndex: root.retentionChoices.indexOf(backupStatus.retentionDays || 0)
+                onActivated: {
+                    const selected=currentValue
+                    retention.currentIndex=Qt.binding(function() { return root.retentionChoices.indexOf(backupStatus.retentionDays || 0) })
+                    if (selected === 0) kcm.request("options",{retentionDays:0})
+                    else { root.pendingRetention=selected; retentionConfirm.open() }
+                }
+            }
+        }
+        ColumnLayout {
+            visible: backupStatus.configured && !choosingBackup
+            Layout.fillWidth: true
+            QQC.CheckBox {
+                text: root.tr("Do not back up Downloads")
+                checked: !!backupStatus.excludeDownloads
+                enabled: !kcm.busy && !backupStatus.running
+                onToggled: kcm.request("options",{excludeDownloads:checked,unmeteredOnly:backupStatus.unmeteredOnly !== false})
+            }
+            QQC.CheckBox {
+                Layout.fillWidth: true
+                text: root.tr("Only back up over unmetered connections")
+                contentItem: QQC.Label {
+                    text: parent.text
+                    wrapMode: Text.Wrap
+                    leftPadding: parent.indicator.width + parent.spacing
+                    verticalAlignment: Text.AlignVCenter
+                }
+                checked: backupStatus.unmeteredOnly !== false
+                enabled: !kcm.busy && !backupStatus.running
+                onToggled: kcm.request("options",{unmeteredOnly:checked,excludeDownloads:!!backupStatus.excludeDownloads})
+            }
+        }
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            visible: backupStatus.pending && !choosingBackup
+            type: Kirigami.MessageType.Information
+            text: root.tr("The automatic backup will resume when the connection is available.")
+        }
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            visible: backupStatus.configured && !choosingBackup && !!backupStatus.lastError
+            type: Kirigami.MessageType.Warning
+            text: root.message(backupStatus.lastError)
+        }
+        Kirigami.Separator { Layout.fillWidth: true; visible: backupStatus.configured && !choosingBackup }
+        ColumnLayout {
+            visible: backupStatus.configured && !choosingBackup
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.largeSpacing
+            QQC.Button {
+                Layout.fillWidth: true
+                Layout.minimumHeight: Kirigami.Units.gridUnit * 2
+                text: root.tr("Back up now")
+                icon.name: "document-save"
+                enabled: !kcm.busy && !backupStatus.running
+                onClicked: kcm.request("start",{})
+            }
+            QQC.Button {
+                Layout.fillWidth: true
+                Layout.minimumHeight: Kirigami.Units.gridUnit * 2
+                text: root.tr("Restore files")
+                icon.name: "document-revert"
+                enabled: !kcm.busy && !backupStatus.running
+                onClicked: root.loadSnapshots()
+            }
+            QQC.Button {
+                Layout.fillWidth: true
+                Layout.minimumHeight: Kirigami.Units.gridUnit * 2
+                icon.name: "settings-configure"
+                text: root.tr("Change backup location")
+                enabled: !kcm.busy && !backupStatus.running
+                onClicked: setup.openFor("existing")
+            }
+        }
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            visible: recovered !== ""
+            type: Kirigami.MessageType.Positive
+            text: root.tr("Your files were restored to a separate folder.")
+            actions: [Kirigami.Action { text: root.tr("Open folder"); icon.name: "folder-open"; onTriggered: kcm.openRecovery(recovered) }]
+        }
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            visible: recovered !== "" && appRestoreResult.appsInstalled !== undefined
+            type: appRestoreResult.appsMissing && appRestoreResult.appsMissing.length ? Kirigami.MessageType.Warning : Kirigami.MessageType.Positive
+            text: root.tr("Installed apps:") + " " + (appRestoreResult.appsInstalled || 0) + " · " +
+                  root.tr("Already installed:") + " " + (appRestoreResult.appsPresent || 0) + " · " +
+                  root.tr("Could not install:") + " " + ((appRestoreResult.appsMissing || []).length) +
+                  ((appRestoreResult.appsMissing || []).length ? "\n" + appRestoreResult.appsMissing.join("\n") : "")
+        }
+        ColumnLayout {
+            visible: choosingBackup
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            RowLayout {
+                Layout.fillWidth: true
+                Kirigami.Heading { text: root.tr("Restore files"); level: 3; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                QQC.ToolButton {
+                    Accessible.name: root.tr("Help")
+                    icon.name: "help-contextual"
+                    onClicked: helpDialog.open()
+                }
+                QQC.ToolButton {
+                    icon.name: "go-previous"
+                    Accessible.name: root.tr("Back")
+                    enabled: !kcm.busy
+                    onClicked: choosingBackup=false
+                }
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: root.tr("Select a backup date. Restored files go to a new folder; your current files will not be overwritten.")
+            }
+            QQC.ComboBox {
+                id: versions
+                Layout.fillWidth: true
+                enabled: !kcm.busy && snapshots.length > 0
+                model: snapshots.map(s => ({id:s.id, label:Qt.formatDateTime(new Date(s.time), Qt.locale().dateTimeFormat(Locale.ShortFormat))+" · "+s.host}))
+                textRole: "label"; valueRole: "id"
+                onActivated: root.selectBackup(currentValue)
+            }
+            QQC.Label { visible: !snapshots.length; text: root.tr("No backups found.") }
+            QQC.Button {
+                Layout.fillWidth: true
+                visible: snapshots.length > 0 && snapshot === ""
+                enabled: !kcm.busy
+                text: root.tr("Browse backup")
+                onClicked: root.browseSnapshot(versions.currentValue)
+            }
+            QQC.CheckBox {
+                id: reinstall
+                visible: root.appCount > 0
+                enabled: !kcm.busy && !backupStatus.running
+                text: root.tr("Also reinstall my apps") + " (" + root.appCount + ")"
+                checked: false
+            }
+            QQC.Button {
+                visible: snapshots.length > 0
+                Layout.fillWidth: true
+                text: root.tr("Restore complete backup")
+                enabled: !kcm.busy && !backupStatus.running
+                onClicked: root.startRestore("/", versions.currentValue, reinstall.visible && reinstall.checked)
+            }
+            ColumnLayout {
+                visible: snapshot !== ""
+                Layout.fillWidth: true
+                RowLayout {
+                    Layout.fillWidth: true
+                    QQC.ToolButton {
+                        icon.name: "go-up"
+                        Accessible.name: root.tr("Parent folder")
+                        enabled: !kcm.busy && folder !== "/"
+                        onClicked: root.browse(snapshot,parentFolder)
+                    }
+                    QQC.Label { Layout.fillWidth: true; text: folder; elide: Text.ElideMiddle }
+                }
+                QQC.Button {
+                    Layout.fillWidth: true
+                    visible: folder !== "/"
+                    text: root.tr("Restore this folder")
+                    enabled: !kcm.busy && !backupStatus.running
+                    onClicked: root.startRestore(folder)
+                }
+            }
+            QQC.ScrollView {
+                visible: snapshot !== ""
+                Layout.fillWidth: true
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 12
+                Layout.fillHeight: true
+                ListView {
+                    id: fileList
+                    clip: true
+                    model: entries
+                    delegate: QQC.ItemDelegate {
+                        required property var modelData
+                        required property int index
+                        width: fileList.width
+                        highlighted: index === fileList.currentIndex
+                        enabled: !kcm.busy && !backupStatus.running
+                        onClicked: {
+                            fileList.currentIndex=index
+                            if (modelData.directory) root.browse(snapshot,modelData.path)
+                        }
+                        contentItem: RowLayout {
+                            Kirigami.Icon { source: modelData.directory ? "folder" : "text-x-generic"; Layout.preferredWidth: 24; Layout.preferredHeight: 24 }
+                            QQC.Label { text: modelData.name; elide: Text.ElideRight; Layout.fillWidth: true }
+                            QQC.ToolButton {
+                                icon.name: "document-revert"
+                                Accessible.name: root.tr("Restore")
+                                onClicked: root.startRestore(modelData.path)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        QQC.Label {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            visible: backupStatus.configured
+            opacity: 0.8
+            text: root.tr("Keep your backup password somewhere safe, separately from your phone.")
+        }
+    }
+
+    Kirigami.Dialog {
+        id: helpDialog
+        title: root.tr("Backup help")
+        standardButtons: QQC.Dialog.Close
+        padding: Kirigami.Units.largeSpacing
+        width: Math.min(root.width - Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 36)
+        QQC.ScrollView {
+            id: helpScroll
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(root.height * 0.65, Kirigami.Units.gridUnit * 26)
+            contentWidth: availableWidth
+            clip: true
+            ColumnLayout {
+                width: helpScroll.availableWidth
+                spacing: Kirigami.Units.largeSpacing
+                Repeater {
+                    model: [
+                        root.tr("Your personal files, settings and app data are backed up. Installed Flatpak programs, caches and the trash are excluded. Downloads can be excluded."),
+                        root.tr("In Nextcloud, create an app password under Personal settings → Security. Choose a separate backup password and keep it safe."),
+                        root.tr("Automatic backups run only when you enable a schedule. Cloud backups can wait for an unmetered connection."),
+                        root.tr("Choose how long to keep backups. Older versions from this device are removed after a successful new backup. The latest is always kept."),
+                        root.tr("Restore individual files or a full backup into a new folder. You can also reinstall saved apps from known sources. Current files are not overwritten.")
+                    ]
+                    delegate: QQC.Label {
+                        required property string modelData
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: modelData
+                    }
+                }
+            }
+        }
+    }
+    Kirigami.Dialog {
+        id: retentionConfirm
+        title: root.tr("Change retention")
+        padding: Kirigami.Units.largeSpacing
+        width: Math.min(root.width - Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 30)
+        standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
+        onAccepted: kcm.request("options",{retentionDays:root.pendingRetention})
+        onRejected: retention.currentIndex=Qt.binding(function() { return root.retentionChoices.indexOf(backupStatus.retentionDays || 0) })
+        QQC.Label {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: root.tr("Older backups from this device will be removed only after a successful new backup. The latest backup is always kept.")
+        }
+    }
+    Kirigami.Dialog {
+        id: setup
+        objectName: "backupSetup"
+        title: mode==="new" ? root.tr("Set up a backup") : root.tr("Connect an existing backup")
+        property string mode: "new"
+        property string setupError: ""
+        padding: Kirigami.Units.largeSpacing
+        width: Math.min(root.width - Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 36)
+        standardButtons: QQC.Dialog.NoButton
+        function openFor(which) {
+            setupError=""; mode=which; server.text=backupStatus.server || ""; username.text=backupStatus.username || ""; repoFolder.text=backupStatus.folder || "Tuxphone-Backup"; open()
+        }
+        QQC.ScrollView {
+            id: setupScroll
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(root.height * 0.72, Kirigami.Units.gridUnit * 30)
+            contentWidth: availableWidth
+            clip: true
+            ColumnLayout {
+                width: setupScroll.availableWidth
+                Kirigami.InlineMessage {
+                    Layout.fillWidth: true
+                    visible: setup.setupError !== ""
+                    type: Kirigami.MessageType.Error
+                    text: setup.setupError
+                }
+                Kirigami.FormLayout {
+                    Layout.fillWidth: true
+                    wideMode: false
+                    QQC.TextField {
+                        id: server
+                        Kirigami.FormData.label: root.tr("Nextcloud server")
+                        Layout.fillWidth: true
+                        placeholderText: "https://cloud.example.org"
+                        Accessible.name: root.tr("Nextcloud server")
+                    }
+                    QQC.TextField {
+                        id: username
+                        Kirigami.FormData.label: root.tr("Nextcloud username")
+                        Layout.fillWidth: true
+                        Accessible.name: root.tr("Nextcloud username")
+                    }
+                    QQC.TextField {
+                        id: token
+                        Kirigami.FormData.label: root.tr("Nextcloud app password")
+                        Layout.fillWidth: true
+                        Accessible.name: root.tr("Nextcloud app password")
+                        echoMode: TextInput.Password
+                        inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+                    }
+                    QQC.Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        opacity: 0.8
+                        text: root.tr("Create an app password in Nextcloud under Personal settings → Security.")
+                    }
+                    QQC.TextField {
+                        id: repoFolder
+                        Kirigami.FormData.label: root.tr("Backup folder")
+                        Layout.fillWidth: true
+                        Accessible.name: root.tr("Backup folder")
+                    }
+                    QQC.TextField {
+                        id: password
+                        Kirigami.FormData.label: root.tr("Backup password (at least 8 characters)")
+                        Layout.fillWidth: true
+                        Accessible.name: root.tr("Backup password (at least 8 characters)")
+                        echoMode: TextInput.Password
+                        inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+                    }
+                }
+                QQC.Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: root.tr("Keep this password safe. It is required to recover your files.") }
+                RowLayout {
+                    Layout.fillWidth: true
+                    QQC.Button {
+                        text: root.tr("Cancel")
+                        enabled: !kcm.busy
+                        onClicked: setup.close()
+                    }
+                    Item { Layout.fillWidth: true }
+                    QQC.Button {
+                        text: setup.mode==="new" ? root.tr("Create backup") : root.tr("Connect")
+                        enabled: !kcm.busy && password.text.length>=8 &&
+                            server.text.length>0 && username.text.length>0 && token.text.length>0 && repoFolder.text.length>0
+                        onClicked: {
+                            setup.setupError=""
+                            kcm.request("configure", {mode:setup.mode,kind:"nextcloud",server:server.text,username:username.text,token:token.text,folder:repoFolder.text,password:password.text,excludeDownloads:!!backupStatus.excludeDownloads,unmeteredOnly:backupStatus.unmeteredOnly !== false,retentionDays:0})
+                        }
+                    }
+                    QQC.BusyIndicator { running: kcm.busy; visible: running }
+                }
+            }
+        }
+        onClosed: { token.clear(); password.clear() }
+    }
+}

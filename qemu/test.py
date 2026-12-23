@@ -1237,6 +1237,7 @@ def check_profile(path, pin):
                         DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" PLASMA_PLATFORM=phone:handset "$@"
                 }
                 session plasma-settings --list --formfactor handset | grep -q '^kcm_tuxphone_profile '
+                session plasma-settings --list --formfactor handset | grep -q '^kcm_tuxphone_backup '
                 session systemd-run --user --wait --pipe --collect --unit=qa-profile \
                     /usr/lib/tuxphone/qa/tuxphone-profile-lifecycle
             """

@@ -1,0 +1,13 @@
+[Unit]
+Description=Back up personal files using Restic
+PartOf=graphical-session.target
+ConditionUser=!@system
+ConditionPathExists=%h/.config/tuxphone-backup/config.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/lib/tuxphone/backupctl.py --automatic
+UMask=0077
+NoNewPrivileges=yes
+TimeoutStartSec=infinity
+LimitCORE=0
