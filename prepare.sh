@@ -380,6 +380,7 @@ curl -fsSL --retry 3 https://dl.flathub.org/repo/flathub.flatpakrepo -o "$share/
 echo "3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a  $share/flathub.flatpakrepo" | sha256sum -c -
 install -m644 "$mobile/flathub.py" "$lib/tuxphone/"
 install -Dm644 "$mobile/profile-kcm/homed-profile.rules" "mkosi.extra/usr/share/polkit-1/rules.d/30-tuxphone-profile.rules"
+install -Dm644 "$mobile/profile-kcm/settings-policy.conf" "$lib/tuxphone/settings-policy/kdeglobals"
 install -m644 "$mobile/tuxphone-flathub.service" "$units/"
 install -m644 "$mobile"/{test_regional.py,regional.py,keyboards.json,messages.json,account.py,avatars.py,palette.py,welcome.py,Welcome.qml,languages.json,greeter-powerdevilrc,patch_lockscreen.py,solar-system.jpg,greeter_components.py,CREDITS} "$lib/tuxphone/"
 install -m755 "$mobile/greeter" "$mobile/run-welcome" "$mobile/wizard" "$mobile/session" "$lib/tuxphone/"

@@ -430,7 +430,7 @@ Window {
                 boundsBehavior: Flickable.StopAtBounds
                 flickableDirection: Flickable.VerticalFlick
                 interactive: true
-                cellWidth: Math.floor(width / Math.max(2, Math.min(5, Math.floor(width / (4.3 * unit)))))
+                cellWidth: Math.floor(width / Math.max(2, Math.min(4, Math.floor(width / (6 * unit)))))
                 cellHeight: cellWidth
                 delegate: FocusScope {
                     id: cell

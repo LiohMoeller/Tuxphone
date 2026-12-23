@@ -31,28 +31,24 @@ KCM.SimpleKCM {
     component PinField: QQC.TextField {
         Layout.fillWidth: true
         echoMode: TextInput.Password
-        inputMethodHints: Qt.ImhDigitsOnly | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+        inputMethodHints: Qt.ImhDialableCharactersOnly | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+        Layout.minimumHeight: Math.max(44, Kirigami.Units.gridUnit * 2.5)
         maximumLength: 16
         validator: RegularExpressionValidator { regularExpression: /^[0-9]{0,16}$/ }
     }
-    component ProfilePicture: Item {
-        property url source
-        implicitWidth: Kirigami.Units.gridUnit * 5
+    // Use the same native circular avatar control as KDE's Users KCM.
+    component ProfilePicture: Kirigami.Avatar {
+        implicitWidth: Kirigami.Units.gridUnit * 6
         implicitHeight: implicitWidth
-        Kirigami.Icon {
-            anchors.fill: parent
-            source: "user-identity"
-            visible: picture.status !== Image.Ready
-        }
-        Image {
-            id: picture
-            anchors.fill: parent
-            source: parent.source
-            cache: false
-            fillMode: Image.PreserveAspectFit
-            sourceSize.width: 256
-            sourceSize.height: 256
-        }
+        cache: false
+        name: root.account ? root.account.realName : ""
+        icon.name: "user-identity"
+    }
+    component PhoneDialog: Kirigami.Dialog {
+        parent: root.QQC.Overlay.overlay
+        preferredWidth: Math.min(parent.width * 0.92, Kirigami.Units.gridUnit * 32)
+        maximumWidth: preferredWidth
+        padding: Kirigami.Units.largeSpacing
     }
     Connections {
         target: kcm
@@ -94,7 +90,7 @@ KCM.SimpleKCM {
         QQC.Button {
             Layout.fillWidth: true
             text: root.tr("Change PIN")
-            icon.name: "password-change"
+            icon.name: "object-locked"
             enabled: !!root.account && !kcm.busy
             onClicked: pinDialog.open()
         }
@@ -117,34 +113,36 @@ KCM.SimpleKCM {
             text: root.errorText(kcm.error)
         }
     }
-    Kirigami.Dialog {
+    PhoneDialog {
         id: nameDialog
         title: root.tr("Change name")
         standardButtons: QQC.Dialog.NoButton
         ColumnLayout {
+            spacing: Kirigami.Units.largeSpacing
             QQC.TextField {
                 id: displayName
+                Layout.minimumHeight: Math.max(44, Kirigami.Units.gridUnit * 2.5)
                 Layout.fillWidth: true
                 placeholderText: root.tr("Name")
                 maximumLength: 80
                 validator: RegularExpressionValidator { regularExpression: /^[^\x00-\x1f\x7f]*$/ }
             }
-            PinField { id: namePin; placeholderText: root.tr("Current PIN") }
             QQC.Button {
                 Layout.fillWidth: true
                 text: root.tr("Save name")
-                enabled: displayName.text.trim().length >= 2 && root.validPin(namePin.text) && !kcm.busy
-                onClicked: { root.pendingResult = root.tr("Changes saved."); kcm.name(root.account.name, displayName.text, namePin.text); nameDialog.close() }
+                enabled: !!root.account && displayName.text.trim().length >= 2 && !kcm.busy && displayName.text.trim() !== root.account.realName
+                onClicked: { root.pendingResult = root.tr("Changes saved."); kcm.name(root.account.name, displayName.text); nameDialog.close() }
             }
             QQC.Button { Layout.fillWidth: true; text: root.tr("Cancel"); onClicked: nameDialog.close() }
         }
-        onClosed: { namePin.clear(); displayName.clear() }
+        onClosed: displayName.clear()
     }
-    Kirigami.Dialog {
+    PhoneDialog {
         id: pinDialog
         title: root.tr("Change PIN")
         standardButtons: QQC.Dialog.NoButton
         ColumnLayout {
+            spacing: Kirigami.Units.largeSpacing
             PinField { id: oldPin; placeholderText: root.tr("Current PIN") }
             PinField { id: newPin; placeholderText: root.tr("New PIN") }
             PinField { id: repeatPin; placeholderText: root.tr("Repeat PIN") }
@@ -163,44 +161,75 @@ KCM.SimpleKCM {
         }
         onClosed: { oldPin.clear(); newPin.clear(); repeatPin.clear() }
     }
-    Kirigami.Dialog {
+    PhoneDialog {
         id: pictureDialog
         property url chosen
         title: root.tr("Change picture")
         standardButtons: QQC.Dialog.NoButton
         ColumnLayout {
-            ProfilePicture { Layout.alignment: Qt.AlignHCenter; source: pictureDialog.chosen }
+            spacing: Kirigami.Units.largeSpacing
+            ProfilePicture {
+                Layout.alignment: Qt.AlignHCenter
+                source: pictureDialog.chosen.toString() !== "" ? pictureDialog.chosen :
+                    (root.account ? root.account.avatar : "")
+            }
             QQC.Label { text: root.tr("Choose a Plasma picture"); visible: kcm.avatars.length > 0 }
-            QQC.ScrollView {
+            GridView {
+                id: profileGrid
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(3 * Kirigami.Units.gridUnit * 4, 180)
+                Layout.preferredHeight: Math.min(root.height * 0.52, 24 * Kirigami.Units.gridUnit)
+                Layout.minimumHeight: 3 * Kirigami.Units.gridUnit
                 visible: kcm.avatars.length > 0
-                GridView {
-                    cellWidth: Kirigami.Units.gridUnit * 4
-                    cellHeight: cellWidth
-                    model: kcm.avatars
-                    clip: true
-                    delegate: QQC.ItemDelegate {
-                        required property var modelData
-                        width: Kirigami.Units.gridUnit * 4
-                        height: width
-                        highlighted: pictureDialog.chosen.toString() === modelData.toString()
-                        contentItem: ProfilePicture { source: modelData }
-                        onClicked: pictureDialog.chosen = modelData
+                cellWidth: Math.floor(width / Math.max(2, Math.min(4, Math.floor(width / (6 * Kirigami.Units.gridUnit)))))
+                cellHeight: cellWidth
+                model: kcm.avatars
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                flickableDirection: Flickable.VerticalFlick
+                delegate: Item {
+                    id: tile
+                    required property var modelData
+                    width: profileGrid.cellWidth
+                    height: width
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Button
+                    Accessible.name: root.tr("Choose a Plasma picture")
+                    Accessible.onPressAction: pictureDialog.chosen = modelData
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: Kirigami.Units.smallSpacing
+                        radius: width/2
+                        color: "transparent"
+                        border.width: pictureDialog.chosen.toString() === tile.modelData.toString() || tile.activeFocus ? 3 : 0
+                        border.color: Kirigami.Theme.highlightColor
+                        ProfilePicture {
+                            anchors.fill: parent
+                            anchors.margins: 3
+                            source: tile.modelData
+                        }
                     }
+                    TapHandler {
+                        gesturePolicy: TapHandler.DragThreshold
+                        onTapped: pictureDialog.chosen = tile.modelData
+                    }
+                    Keys.onReturnPressed: pictureDialog.chosen = modelData
+                    Keys.onSpacePressed: pictureDialog.chosen = modelData
+                }
+                QQC.ScrollBar.vertical: QQC.ScrollBar {
+                    policy: profileGrid.contentHeight > profileGrid.height ? QQC.ScrollBar.AlwaysOn : QQC.ScrollBar.AlwaysOff
+                    interactive: true
                 }
             }
             QQC.Button { Layout.fillWidth: true; text: root.tr("Choose image file"); onClicked: fileDialog.open() }
-            PinField { id: avatarPin; placeholderText: root.tr("Current PIN") }
             QQC.Button {
                 Layout.fillWidth: true
                 text: root.tr("Save picture")
-                enabled: pictureDialog.chosen.toString() !== "" && root.validPin(avatarPin.text) && !kcm.busy
-                onClicked: { root.pendingResult = root.tr("Changes saved."); kcm.avatar(root.account.name, pictureDialog.chosen, avatarPin.text); pictureDialog.close() }
+                enabled: pictureDialog.chosen.toString() !== "" && !kcm.busy
+                onClicked: { root.pendingResult = root.tr("Changes saved."); kcm.avatar(root.account.name, pictureDialog.chosen); pictureDialog.close() }
             }
             QQC.Button { Layout.fillWidth: true; text: root.tr("Cancel"); onClicked: pictureDialog.close() }
         }
-        onClosed: { avatarPin.clear(); chosen = "" }
+        onClosed: chosen = ""
     }
     FileDialog {
         id: fileDialog

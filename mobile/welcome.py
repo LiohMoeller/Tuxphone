@@ -126,6 +126,13 @@ class RoundAvatarProvider(QQuickImageProvider):
         reader = QImageReader(str(path))
         reader.setAutoTransform(True)
         original = reader.size()
+        if not original.isValid() or max(original.width(), original.height()) > 8192:
+            return QImage()
+        try:
+            if path.stat().st_size > 32 * 1024 * 1024:
+                return QImage()
+        except OSError:
+            return QImage()
         if original.isValid():
             reader.setScaledSize(original.scaled(QSize(extent, extent), Qt.AspectRatioMode.KeepAspectRatio))
         picture = reader.read()

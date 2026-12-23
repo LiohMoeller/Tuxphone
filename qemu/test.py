@@ -99,7 +99,8 @@ test -f "$mobile_settings_desktop"
 launchers=$(grep -El '^(Exec|TryExec)=([^[:space:]]*/)?systemsettings(6)?([[:space:]]|$)' /usr/share/applications/*.desktop)
 test -n "$launchers"
 printf '%s\\n' "$launchers" | while IFS= read -r desktop; do
-    grep -qx 'Hidden=true' "/usr/local/share/applications/${desktop##*/}" || exit 1
+    grep -qx 'Hidden=true' "/usr/lib/tuxphone/desktop-data/applications/${desktop##*/}" || exit 1
+    grep -qx 'NoDisplay=true' "/usr/lib/tuxphone/desktop-data/applications/${desktop##*/}" || exit 1
 done
 # Plasma Mobile games must not be preinstalled; users may add games later.
 if dpkg-query -W -f='${Status}' plasma-mobile-games 2>/dev/null | grep -qx 'install ok installed'; then
@@ -597,6 +598,30 @@ def check_plasma(path):
     tr '\\000' '\\n' <"/proc/$pid/environ" | grep -qx 'PLASMA_DEFAULT_SHELL=org.kde.plasma.mobileshell' || exit 24
     tr '\\000' '\\n' <"/proc/$pid/environ" | grep -Eq '^LANG=de_CH[.](UTF-8|utf8)$' || exit 30
     pgrep -u user -fx '(/usr/bin/)?plasma-keyboard( .*)?' >/dev/null || exit 25
+    datadirs=$(tr '\\000' '\\n' <"/proc/$pid/environ" | sed -n 's/^XDG_DATA_DIRS=//p' | head -1)
+    case ":$datadirs:" in *:/usr/lib/tuxphone/desktop-data:*) ;; *) exit 35 ;; esac
+    runuser -u user -- env XDG_DATA_DIRS="$datadirs" HOME=/home/user python3 -I - <<'PYAPP'
+import os,re,subprocess
+from pathlib import Path
+dirs=[Path(os.environ.get("XDG_DATA_HOME",Path.home()/".local/share"))]+[Path(p) for p in os.environ["XDG_DATA_DIRS"].split(":")]
+def effective(name):
+    for folder in dirs:
+        f=folder/"applications"/name
+        if f.is_file():
+            return f.read_text(errors="replace").splitlines()
+    return []
+mobile=[Path(p).name for p in subprocess.check_output(["dpkg-query","-L","plasma-settings"],text=True).splitlines() if "/applications/" in p and p.endswith(".desktop")]
+assert any(effective(name) and "Hidden=true" not in effective(name) and "NoDisplay=true" not in effective(name) for name in mobile)
+desktop=[]
+for f in Path("/usr/share/applications").glob("*.desktop"):
+    text=f.read_text(errors="replace")
+    if f.name in {"org.kde.systemsettings.desktop","systemsettings.desktop","systemsettings6.desktop"} or re.search(r"^(?:Exec|TryExec)=(?:[^\\s]*/)?systemsettings6?(?:\\s|$)",text,re.M):
+        desktop.append(f.name)
+assert desktop
+for name in desktop:
+    assert "Hidden=true" in effective(name) and "NoDisplay=true" in effective(name),name
+PYAPP
+    test "$?" = 0 || exit 35
     """
     last = None
     deadline = time.monotonic() + 840
@@ -1262,9 +1287,25 @@ def check_profile(path, pin):
                 test -n "$display"
                 session() {
                     runuser -u user -- env XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
-                        DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" PLASMA_PLATFORM=phone:handset "$@"
+                        DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" PLASMA_PLATFORM=phone:handset XDG_CONFIG_DIRS="$XDG_CONFIG_DIRS" "$@"
                 }
-                session plasma-settings --list --formfactor handset | grep -q '^kcm_tuxphone_profile '
+                # The actual logged-in session must use KDE's native
+                # system-wide policy, including after updating an old home.
+                configdirs=$(tr '\000' '\n' </proc/$pid/environ | sed -n 's/^XDG_CONFIG_DIRS=//p' | head -1)
+                case ":$configdirs:" in *:/usr/lib/tuxphone/settings-policy:*) ;; *) exit 1 ;; esac
+                export XDG_CONFIG_DIRS="$configdirs"
+                modules=$(session plasma-settings --list --formfactor handset)
+                printf '%s\n' "$modules" | grep -q '^kcm_tuxphone_profile '
+                if printf '%s\n' "$modules" | grep -q '^kcm_users '; then
+                    echo 'Desktop account-management KCM is still offered on Tuxphone' >&2
+                    exit 1
+                fi
+                # Mimic the upstream KDE KCM modifying AccountsService
+                # before the phone's KCM updates the homed avatar.
+                account=$(busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts org.freedesktop.Accounts FindUserByName s user | cut -d'"' -f2)
+                other=$(find /usr/share/plasma/avatars -type f -name '*.png' | sort | head -1)
+                test -n "$other"
+                session busctl --system --allow-interactive-authorization=no call org.freedesktop.Accounts "$account" org.freedesktop.Accounts.User SetIconFile s "$other"
                 session systemd-run --user --wait --pipe --collect --unit=qa-profile \
                     /usr/lib/tuxphone/qa/tuxphone-profile-lifecycle
             """
@@ -1292,7 +1333,7 @@ def check_profile(path, pin):
             """
             if not guest_check(agent, checks):
                 raise SystemExit("Updated profile or encrypted-home marker missing")
-    print("Verified native mobile KCM: changed name, avatar, PIN; wrong current PIN rejected.")
+    print("Verified native mobile KCM: changed name and avatar without PIN; changed PIN separately and rejected wrong current PIN.")
     return new
 
 
@@ -1325,7 +1366,7 @@ def change_language(path, pin, old_pin=None):
         sock.settimeout(45)
         sock.connect(path)
         with sock.makefile("rwb") as agent:
-            if not guest_check(agent, "test -f /home/user/.qa-profile && sha256sum -c /var/lib/tuxphone/qa-avatar.sha256"):
+            if not guest_check(agent, "test -f /home/user/.qa-profile && sha256sum -c /var/lib/tuxphone/qa-avatar.sha256 && cmp /var/cache/systemd/home/user/avatar /home/user/.identity-blob/avatar && getent passwd user | cut -d: -f5 | grep -Fq 'Tuxphone QA'"):
                 raise SystemExit("Changed PIN did not preserve the encrypted home and avatar")
 
 
