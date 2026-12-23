@@ -163,15 +163,19 @@ KCM.SimpleKCM {
     }
     PhoneDialog {
         id: pictureDialog
-        property url chosen
+        function applyPicture(url) {
+            if (!root.account || kcm.busy || url.toString() === "") return
+            root.pendingResult = root.tr("Changes saved.")
+            kcm.avatar(root.account.name, url)
+            close()
+        }
         title: root.tr("Change picture")
         standardButtons: QQC.Dialog.NoButton
         ColumnLayout {
             spacing: Kirigami.Units.largeSpacing
             ProfilePicture {
                 Layout.alignment: Qt.AlignHCenter
-                source: pictureDialog.chosen.toString() !== "" ? pictureDialog.chosen :
-                    (root.account ? root.account.avatar : "")
+                source: root.account ? root.account.avatar : ""
             }
             QQC.Label { text: root.tr("Choose a Plasma picture"); visible: kcm.avatars.length > 0 }
             GridView {
@@ -194,13 +198,13 @@ KCM.SimpleKCM {
                     activeFocusOnTab: true
                     Accessible.role: Accessible.Button
                     Accessible.name: root.tr("Choose a Plasma picture")
-                    Accessible.onPressAction: pictureDialog.chosen = modelData
+                    Accessible.onPressAction: pictureDialog.applyPicture(modelData)
                     Rectangle {
                         anchors.fill: parent
                         anchors.margins: Kirigami.Units.smallSpacing
                         radius: width/2
                         color: "transparent"
-                        border.width: pictureDialog.chosen.toString() === tile.modelData.toString() || tile.activeFocus ? 3 : 0
+                        border.width: (root.account && root.account.avatar.toString() === tile.modelData.toString()) || tile.activeFocus ? 3 : 0
                         border.color: Kirigami.Theme.highlightColor
                         ProfilePicture {
                             anchors.fill: parent
@@ -210,10 +214,10 @@ KCM.SimpleKCM {
                     }
                     TapHandler {
                         gesturePolicy: TapHandler.DragThreshold
-                        onTapped: pictureDialog.chosen = tile.modelData
+                        onTapped: pictureDialog.applyPicture(tile.modelData)
                     }
-                    Keys.onReturnPressed: pictureDialog.chosen = modelData
-                    Keys.onSpacePressed: pictureDialog.chosen = modelData
+                    Keys.onReturnPressed: pictureDialog.applyPicture(modelData)
+                    Keys.onSpacePressed: pictureDialog.applyPicture(modelData)
                 }
                 QQC.ScrollBar.vertical: QQC.ScrollBar {
                     policy: profileGrid.contentHeight > profileGrid.height ? QQC.ScrollBar.AlwaysOn : QQC.ScrollBar.AlwaysOff
@@ -221,20 +225,13 @@ KCM.SimpleKCM {
                 }
             }
             QQC.Button { Layout.fillWidth: true; text: root.tr("Choose image file"); onClicked: fileDialog.open() }
-            QQC.Button {
-                Layout.fillWidth: true
-                text: root.tr("Save picture")
-                enabled: pictureDialog.chosen.toString() !== "" && !kcm.busy
-                onClicked: { root.pendingResult = root.tr("Changes saved."); kcm.avatar(root.account.name, pictureDialog.chosen); pictureDialog.close() }
-            }
             QQC.Button { Layout.fillWidth: true; text: root.tr("Cancel"); onClicked: pictureDialog.close() }
         }
-        onClosed: chosen = ""
     }
     FileDialog {
         id: fileDialog
         title: root.tr("Choose image file")
         nameFilters: [root.tr("Images") + " (*.png *.jpg *.jpeg *.webp)"]
-        onAccepted: pictureDialog.chosen = selectedFile
+        onAccepted: pictureDialog.applyPicture(selectedFile)
     }
 }
