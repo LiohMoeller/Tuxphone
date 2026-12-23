@@ -77,3 +77,6 @@ msgstr "Cambios guardados."
 
 msgid "PIN changed."
 msgstr "PIN cambiado."
+
+msgid "Your home is busy. Try again in a moment."
+msgstr "Tu carpeta personal está ocupada. Inténtalo de nuevo en un momento."

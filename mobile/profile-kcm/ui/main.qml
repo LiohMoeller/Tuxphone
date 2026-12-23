@@ -18,6 +18,8 @@ KCM.SimpleKCM {
         switch (code) {
         case "quality": return tr("Choose a stronger PIN.")
         case "password": return tr("The current PIN is incorrect.")
+        case "pending":
+        case "busy": return tr("Your home is busy. Try again in a moment.")
         case "denied": return tr("Authorization was denied.")
         case "image": return tr("Choose a supported image.")
         case "avatarSync": return tr("Picture saved, but the lock screen could not be updated.")

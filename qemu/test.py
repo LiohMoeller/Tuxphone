@@ -1164,6 +1164,7 @@ def check_profile(path, pin):
                 if result.get("exitcode") != 0:
                     out = base64.b64decode(result.get("err-data", "")).decode(errors="replace")
                     print(out[-3000:], flush=True)
+                    report(agent, "homectl list --no-pager")
                     raise SystemExit("KCM profile lifecycle failed")
                 return True
             wait_for(done, "KCM profile lifecycle timed out", duration=600)

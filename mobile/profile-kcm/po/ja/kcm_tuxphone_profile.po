@@ -77,3 +77,6 @@ msgstr "変更を保存しました。"
 
 msgid "PIN changed."
 msgstr "PIN を変更しました。"
+
+msgid "Your home is busy. Try again in a moment."
+msgstr "ホームフォルダーは処理中です。少し待ってから再試行してください。"

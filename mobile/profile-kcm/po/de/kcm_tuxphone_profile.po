@@ -77,3 +77,6 @@ msgstr "Änderungen gespeichert."
 
 msgid "PIN changed."
 msgstr "PIN geändert."
+
+msgid "Your home is busy. Try again in a moment."
+msgstr "Dein persönliches Verzeichnis wird gerade verwendet. Versuche es gleich nochmals."

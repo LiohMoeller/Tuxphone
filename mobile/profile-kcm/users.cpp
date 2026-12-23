@@ -2,6 +2,9 @@
 #include <KQuickConfigModule>
 #include <KPluginFactory>
 #include <QFutureWatcher>
+#include <QElapsedTimer>
+#include <QThread>
+#include <algorithm>
 #include <QtConcurrentRun>
 #include <QDir>
 #include <QDirIterator>
@@ -71,6 +74,12 @@ QString call(sd_bus *b, sd_bus_message *m, sd_bus_message **reply=nullptr) {
     int r=sd_bus_call(b,m,180ULL*1000000,&error,reply);
     // Never display raw daemon text: it may contain account record data.
     QString name=QString::fromUtf8(error.name ? error.name : "");
+    // Distinguish homed's pre-worker rejection from an EBUSY returned by a
+    // worker. Only the former is known not to have started the requested
+    // operation. Classify the upstream message, never log its contents.
+    const bool pending = name == QStringLiteral("org.freedesktop.home1.HomeBusy") &&
+        QRegularExpression(QStringLiteral("^An operation on home [a-z][a-z0-9]{1,23} is currently being executed\\.$"))
+            .match(QString::fromUtf8(error.message ? error.message : "")).hasMatch();
     sd_bus_error_free(&error);
     if (r>=0) return {};
     // Only the validated D-Bus error name and errno, never a raw daemon
@@ -79,6 +88,10 @@ QString call(sd_bus *b, sd_bus_message *m, sd_bus_message **reply=nullptr) {
         qWarning().noquote() << "Tuxphone home1" << sd_bus_message_get_member(m) << "failed:" << name << "errno" << -r;
     else
         qWarning() << "Tuxphone home1 call failed; errno" << -r;
+    if (name == QStringLiteral("org.freedesktop.home1.HomeBusy")) {
+        qWarning() << "Tuxphone home1 busy before operation:" << pending;
+        return pending ? QStringLiteral("pending") : QStringLiteral("busy");
+    }
     if (name.contains(QStringLiteral("LowPasswordQuality"))) return QStringLiteral("quality");
     if (name.contains(QStringLiteral("BadPassword"))) return QStringLiteral("password");
     if (name.contains(QStringLiteral("AccessDenied")) || name.contains(QStringLiteral("InteractiveAuthorizationRequired")))
@@ -112,11 +125,26 @@ QString changePassword(const QString &name,const QString &old,const QString &nex
     if (!homes.error.isEmpty()) return homes.error;
     if (homes.users.size()!=1 || homes.users.first().toMap().value(QStringLiteral("name")).toString()!=name)
         return QStringLiteral("denied");
-    auto b=bus(); auto m=request(b.get(),"ChangePasswordHome",true);
-    auto a=json(passwordSecret(next)).toUtf8(), c=json(passwordSecret(old)).toUtf8();
-    int r=m?sd_bus_message_append(m.get(),"sss",name.toUtf8().constData(),a.constData(),c.constData()):-1;
-    explicit_bzero(a.data(),a.size()); explicit_bzero(c.data(),c.size());
-    return r<0 ? QStringLiteral("connection"):call(b.get(),m.get());
+    // An immediately following call can collide with another in-progress
+    // operation: systemd replies to the previous operation before updating
+    // the home state. Retry only its explicit pre-worker HomeBusy response.
+    // Never retry BadPassword, a worker failure, or an ambiguous timeout.
+    QElapsedTimer elapsed;
+    elapsed.start();
+    unsigned long delay=250;
+    for (;;) {
+        auto b=bus(); auto m=request(b.get(),"ChangePasswordHome",true);
+        auto a=json(passwordSecret(next)).toUtf8(), c=json(passwordSecret(old)).toUtf8();
+        int r=m?sd_bus_message_append(m.get(),"sss",name.toUtf8().constData(),a.constData(),c.constData()):-1;
+        explicit_bzero(a.data(),a.size()); explicit_bzero(c.data(),c.size());
+        if (r<0) return QStringLiteral("connection");
+        const auto result=call(b.get(),m.get());
+        if (result!=QStringLiteral("pending")) return result;
+        const auto remaining=30000-elapsed.elapsed();
+        if (remaining<=0) return QStringLiteral("busy");
+        QThread::msleep(std::min<unsigned long>(delay,static_cast<unsigned long>(remaining)));
+        delay=std::min<unsigned long>(delay*2,2000);
+    }
 }
 QString updateProfile(const QString &name,const QUrl &url,const QString &real,const QString &password) {
     if (!validName(name)||!validPin(password)) return QStringLiteral("invalid");

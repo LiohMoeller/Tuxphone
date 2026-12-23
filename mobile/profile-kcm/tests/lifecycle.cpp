@@ -25,7 +25,7 @@ static void require(bool condition, const char *stage) {
 static void waitFor(QObject *module, const char *stage, bool success = true) {
     QElapsedTimer timer;
     timer.start();
-    while (module->property("busy").toBool() && timer.elapsed() < 190000) {
+    while (module->property("busy").toBool() && timer.elapsed() < 230000) {
         QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
         QThread::msleep(25);
     }

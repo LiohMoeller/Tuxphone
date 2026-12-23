@@ -77,3 +77,6 @@ msgstr "Alterações salvas."
 
 msgid "PIN changed."
 msgstr "PIN alterado."
+
+msgid "Your home is busy. Try again in a moment."
+msgstr "Sua pasta pessoal está ocupada. Tente novamente em instantes."
