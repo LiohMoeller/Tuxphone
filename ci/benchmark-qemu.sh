@@ -28,7 +28,7 @@ grep '^MemTotal:' /proc/meminfo
 if [[ -c /dev/kvm ]]; then ls -l /dev/kvm; else echo 'No /dev/kvm on this runner'; fi
 root=$(mktemp -d "$RUNNER_TEMP/qemu-bench.XXXXXXXX")
 trap 'rm -rf -- "$root"' EXIT
-mkdir -p "$root/qemu" "$root/out/qemu" "$root/bin"
+mkdir -p "$root/qemu" "$root/tests" "$root/out/qemu" "$root/bin"
 # Match the exact archive digest, not just its name, before extracting.
 curl --fail --silent --show-error --location --retry 3 \
     --header "Authorization: Bearer $GH_TOKEN" \
@@ -38,6 +38,7 @@ printf '%s  %s\n' "${digest#sha256:}" "$root/image.zip" | sha256sum --strict -c 
 unzip -q "$root/image.zip" -d "$root/out/qemu"
 rm -f "$root/image.zip"
 git show "$source:qemu/test.py" > "$root/qemu/test.py"
+git show "$source:tests/greeter.py" > "$root/tests/greeter.py"
 export QEMU_BENCH_REAL
 QEMU_BENCH_REAL=$(command -v qemu-system-aarch64)
 # Preserve every byte of the downloaded artifact (including start.sh).
