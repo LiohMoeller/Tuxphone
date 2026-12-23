@@ -14,6 +14,12 @@ KCM.SimpleKCM {
     readonly property var account: kcm.users.length === 1 ? kcm.users[0] : null
     function tr(s) { return i18nd("kcm_tuxphone_profile", s) }
     function validPin(s) { return /^[0-9]{4,16}$/.test(s) }
+    function saveName() {
+        if (!root.account || kcm.busy || displayName.text.trim().length < 2 ||
+            displayName.text.trim() === root.account.realName) return
+        root.pendingResult = root.tr("Changes saved.")
+        kcm.name(root.account.name, displayName.text.trim())
+    }
     function errorText(code) {
         switch (code) {
         case "quality": return tr("Choose a stronger PIN.")
@@ -63,36 +69,52 @@ KCM.SimpleKCM {
     }
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing
-        ProfilePicture {
+        // Like Plasma's own Users KCM, use the portrait as the picture
+        // button and edit the name inline, not through a tiny extra dialog.
+        QQC.Button {
+            id: portraitButton
             Layout.alignment: Qt.AlignHCenter
-            source: root.account && root.account.avatar.toString() ? root.account.avatar.toString() + "?revision=" + root.pictureRevision : ""
-        }
-        Kirigami.Heading {
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
-            text: root.account ? root.account.realName : ""
-            wrapMode: Text.Wrap
-        }
-        QQC.Button {
-            Layout.fillWidth: true
-            text: root.tr("Change name")
-            icon.name: "document-edit"
-            enabled: !!root.account && !kcm.busy
-            onClicked: { displayName.text = root.account.realName; nameDialog.open() }
-        }
-        QQC.Button {
-            Layout.fillWidth: true
+            Layout.topMargin: Kirigami.Units.largeSpacing
             text: root.tr("Change picture")
-            icon.name: "user-identity"
+            padding: Kirigami.Units.largeSpacing
             enabled: !!root.account && !kcm.busy
+            implicitWidth: Kirigami.Units.gridUnit * 7 + padding * 2
+            implicitHeight: implicitWidth
+            Accessible.name: text
             onClicked: pictureDialog.open()
+            contentItem: ProfilePicture {
+                source: root.account && root.account.avatar.toString() ? root.account.avatar.toString() + "?revision=" + root.pictureRevision : ""
+            }
+            QQC.ToolTip.text: text
+            QQC.ToolTip.visible: hovered || visualFocus
         }
-        QQC.Button {
+        Kirigami.FormLayout {
             Layout.fillWidth: true
-            text: root.tr("Change PIN")
-            icon.name: "object-locked"
-            enabled: !!root.account && !kcm.busy
-            onClicked: pinDialog.open()
+            QQC.TextField {
+                id: displayName
+                Kirigami.FormData.label: root.tr("Name") + ":"
+                Layout.fillWidth: true
+                Layout.minimumHeight: Math.max(44, Kirigami.Units.gridUnit * 2.5)
+                text: root.account ? root.account.realName : ""
+                maximumLength: 80
+                enabled: !!root.account && !kcm.busy
+                validator: RegularExpressionValidator { regularExpression: /^[^\x00-\x1f\x7f]*$/ }
+                onAccepted: root.saveName()
+            }
+            QQC.Button {
+                text: root.tr("Save name")
+                Layout.fillWidth: true
+                visible: !!root.account && displayName.text.trim() !== root.account.realName
+                enabled: displayName.text.trim().length >= 2 && !kcm.busy
+                icon.name: "document-save"
+                onClicked: root.saveName()
+            }
+            QQC.Button {
+                text: root.tr("Change PIN")
+                icon.name: "object-locked"
+                enabled: !!root.account && !kcm.busy
+                onClicked: pinDialog.open()
+            }
         }
         QQC.Label {
             Layout.fillWidth: true
@@ -112,30 +134,6 @@ KCM.SimpleKCM {
             type: Kirigami.MessageType.Error
             text: root.errorText(kcm.error)
         }
-    }
-    PhoneDialog {
-        id: nameDialog
-        title: root.tr("Change name")
-        standardButtons: QQC.Dialog.NoButton
-        ColumnLayout {
-            spacing: Kirigami.Units.largeSpacing
-            QQC.TextField {
-                id: displayName
-                Layout.minimumHeight: Math.max(44, Kirigami.Units.gridUnit * 2.5)
-                Layout.fillWidth: true
-                placeholderText: root.tr("Name")
-                maximumLength: 80
-                validator: RegularExpressionValidator { regularExpression: /^[^\x00-\x1f\x7f]*$/ }
-            }
-            QQC.Button {
-                Layout.fillWidth: true
-                text: root.tr("Save name")
-                enabled: !!root.account && displayName.text.trim().length >= 2 && !kcm.busy && displayName.text.trim() !== root.account.realName
-                onClicked: { root.pendingResult = root.tr("Changes saved."); kcm.name(root.account.name, displayName.text); nameDialog.close() }
-            }
-            QQC.Button { Layout.fillWidth: true; text: root.tr("Cancel"); onClicked: nameDialog.close() }
-        }
-        onClosed: displayName.clear()
     }
     PhoneDialog {
         id: pinDialog
