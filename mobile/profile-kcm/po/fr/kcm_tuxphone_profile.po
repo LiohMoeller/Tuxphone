@@ -80,3 +80,6 @@ msgstr "PIN modifié."
 
 msgid "Your home is busy. Try again in a moment."
 msgstr "Ton dossier personnel est occupé. Réessaie dans un instant."
+
+msgid "The PINs do not match."
+msgstr "Les codes PIN diffèrent."

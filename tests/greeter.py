@@ -11,7 +11,8 @@ root = Path('/usr/lib/tuxphone')
 sys.path.insert(0, str(root))
 import regional
 import avatars
-from PySide6.QtCore import QObject, Signal, Slot, QUrl, QEventLoop, QTimer
+from welcome import RoundAvatarProvider
+from PySide6.QtCore import QObject, Signal, Slot, QUrl, QEventLoop, QTimer, QSize
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtQml import QQmlApplicationEngine
@@ -35,12 +36,20 @@ app = QGuiApplication([])
 for user, light, w, h in [('', False, 360, 640), ('', True, 412, 915), ('test', False, 360, 640), ('test', True, 412, 915),
                           ('test', False, 800, 400)]:
     login = Login()
-    pictures = [dict(id=key, url=QUrl.fromLocalFile(str(path)).toString())
-                for key, path in avatars.catalogue().items()] if not user else []
+    catalogue = avatars.catalogue() if not user else {}
+    pictures = [dict(id=key, url="image://round-avatar/" + key) for key in catalogue]
     assert user or pictures
     expected_avatar = pictures[0]["id"] if not user and light else ""
     secret = ''.join(secrets.choice('0123456789') for _ in range(6))
     engine = QQmlApplicationEngine()
+    provider = RoundAvatarProvider(catalogue)
+    engine.addImageProvider("round-avatar", provider)
+    if pictures:
+        rendered = provider.requestImage(pictures[0]["id"], QSize(), QSize(128,128))
+        assert not rendered.isNull() and rendered.size() == QSize(128,128)
+        assert rendered.pixelColor(0,0).alpha() == 0
+        assert rendered.pixelColor(127,127).alpha() == 0
+        assert provider.requestImage("../not-an-avatar", QSize(), QSize(128,128)).isNull()
     for key, value in dict(accountName=user, accountRealName="Astrunaut Example Long Profile Name" if user else "",
                            accountAvatar="", supportedAvatars=pictures, login=login, lightMode=light, testing=True,
                            initialLanguage='de_CH', initialKeyboard='ch',
@@ -60,7 +69,12 @@ for user, light, w, h in [('', False, 360, 640), ('', True, 412, 915), ('test', 
         window.advance()
         app.processEvents()
         window.openPictureChooser()
-        app.processEvents()
+        loop = QEventLoop()
+        QTimer.singleShot(500, loop.quit)
+        loop.exec()
+        state = json.loads(window.snapshot())
+        assert state['avatarOpen'] and state['avatarPickerFits'], (w,h,state)
+        assert state['avatarChoices'], (w,h,state)
         assert window.findChild(QObject, 'setupInput').property('visible')
         window.selectAvatar(pictures[0]["id"])
         app.processEvents()

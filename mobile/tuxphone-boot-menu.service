@@ -1,0 +1,19 @@
+[Unit]
+Description=Migrate the original Tuxphone boot menu default
+ConditionPathExists=/sys/firmware/efi
+ConditionPathExists=!/var/lib/tuxphone/boot-menu-default-v1
+RequiresMountsFor=/boot
+After=local-fs.target systemd-tmpfiles-setup.service
+Before=systemd-sysupdated.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/lib/tuxphone/boot_menu.py
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=full
+ReadWritePaths=/boot
+
+[Install]
+WantedBy=multi-user.target

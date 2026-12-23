@@ -55,15 +55,20 @@ int main(int argc, char **argv) {
     const auto oldPin = in.readLine(), wrongPin = in.readLine(), newPin = in.readLine();
     require(oldPin.size()==4 && wrongPin.size()==4 && newPin.size()==4 &&
             oldPin!=newPin && wrongPin!=oldPin, "INPUT");
+    // A metadata-only request must still be restricted to this owner.
+    require(QMetaObject::invokeMethod(module, "name", Q_ARG(QString,QStringLiteral("root")),
+        Q_ARG(QString,QStringLiteral("Not the owner"))), "INVOKE_OTHER_USER");
+    waitFor(module,"OTHER_USER",false);
+    require(module->property("error").toString()==QStringLiteral("denied"), "OTHER_USER_REASON");
     const auto avatars = module->property("avatars").toList();
     require(!avatars.isEmpty(), "PLASMA_PICTURES");
     require(QMetaObject::invokeMethod(module, "avatar", Q_ARG(QString,owner),
-        Q_ARG(QUrl,avatars.first().toUrl()), Q_ARG(QString,oldPin)), "INVOKE_AVATAR");
-    waitFor(module,"AVATAR");
+        Q_ARG(QUrl,avatars.last().toUrl())), "INVOKE_AVATAR");
+    waitFor(module,"AVATAR_WITHOUT_PIN");
     require(!account(module).value(QStringLiteral("avatar")).toUrl().isEmpty(), "AVATAR_CACHE");
     require(QMetaObject::invokeMethod(module, "name", Q_ARG(QString,owner),
-        Q_ARG(QString,QStringLiteral("Tuxphone QA")), Q_ARG(QString,oldPin)), "INVOKE_NAME");
-    waitFor(module,"NAME");
+        Q_ARG(QString,QStringLiteral("Tuxphone QA"))), "INVOKE_NAME");
+    waitFor(module,"NAME_WITHOUT_PIN");
     require(account(module).value(QStringLiteral("realName")).toString()==QStringLiteral("Tuxphone QA") &&
             account(module).value(QStringLiteral("name")).toString()==owner &&
             !account(module).value(QStringLiteral("avatar")).toUrl().isEmpty(), "NAME_AND_AVATAR");

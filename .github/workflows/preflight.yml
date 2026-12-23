@@ -8,7 +8,7 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
         with:
@@ -33,6 +33,13 @@ jobs:
         run: |
           python3 -m unittest discover -s mobile -p 'test_*.py' -v
           python3 -m unittest discover -s ci -p 'test_*.py' -v
+      - name: Real encrypted backup and restore with Debian Sid packages
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src debian:sid bash -euc '
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 nodejs restic rclone openssl curl flatpak xdg-user-dirs systemd ca-certificates
+            TUXOS_TEST_WEBDAV=1 python3 -B -m unittest discover -s mobile -p test_backup.py -v
+          '
       - name: Existing offline release, installer and OTA security regressions
         run: |
           python3 tools/test-release-notes.py
