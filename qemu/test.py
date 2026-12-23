@@ -1329,6 +1329,12 @@ def ota_update(path, pin, vm):
                 set -eux
                 . /usr/lib/os-release
                 test "$VERSION_ID" = "$1"
+                # Simulate an old installation that received only OTA updates,
+                # retaining the exact original one-second ESP template.
+                test -f /var/lib/tuxphone/boot-menu-default-v1
+                printf '# Wait a bit so we can select debug entries\ntimeout 1\n' >/boot/loader/loader.conf
+                rm /var/lib/tuxphone/boot-menu-default-v1
+                grep -qx 'timeout 1' /boot/loader/loader.conf
                 setpriv --reuid=user --regid=user --init-groups sh -ec '
                     printf "%s\n" "$1" >/home/user/ota-test-marker
                 ' marker "$1"
@@ -1447,6 +1453,7 @@ else:
                 ("persisted terminal color scheme", "grep -qx colorScheme=BreezeModified /home/user/.config/qmlkonsolerc"),
                 ("sudoers syntax", "visudo -c"),
                 ("previous boot entry", f"bootctl list --no-pager | grep -Fq Tuxphone_{old_version}"),
+                ("boot menu legacy ESP migrated", "grep -qx \'timeout 5\' /boot/loader/loader.conf && test -f /var/lib/tuxphone/boot-menu-default-v1"),
                 ("updated /usr mount", "findmnt --nofsroot -n -M /usr -o SOURCE"),
             )
             failed = []

@@ -54,6 +54,9 @@ test -s /usr/share/polkit-1/rules.d/10-tuxphone-timezone.rules
 test -s /usr/share/polkit-1/rules.d/20-tuxphone-update.rules
 test -x /usr/lib/tuxphone/update_authorization.py
 test -x /usr/lib/tuxphone/ota_sleep_guard.py
+test -s /usr/lib/tuxphone/boot_menu.py
+test -L /usr/lib/systemd/system/multi-user.target.wants/tuxphone-boot-menu.service
+systemd-analyze verify --man=no tuxphone-boot-menu.service
 test -s /usr/lib/systemd/system/systemd-sysupdated.service.d/20-tuxphone-sleep-guard.conf
 systemd-analyze verify --man=no systemd-sysupdated.service tuxphone-ota-sleep-guard.service
 # On immutable /usr, the D-Bus launch helper's build-time group can differ

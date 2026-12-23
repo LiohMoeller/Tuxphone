@@ -415,6 +415,10 @@ install -Dm644 "$mobile/timezone.rules" mkosi.extra/usr/share/polkit-1/rules.d/1
 install -Dm644 "$mobile/update.rules" mkosi.extra/usr/share/polkit-1/rules.d/20-tuxphone-update.rules
 install -Dm755 "$mobile/update_authorization.py" "$lib/tuxphone/update_authorization.py"
 install -Dm755 "$mobile/ota_sleep_guard.py" "$lib/tuxphone/ota_sleep_guard.py"
+install -Dm644 "$mobile/boot_menu.py" "$lib/tuxphone/boot_menu.py"
+install -Dm644 "$mobile/tuxphone-boot-menu.service" "$lib/systemd/system/tuxphone-boot-menu.service"
+install -d "$lib/systemd/system/multi-user.target.wants"
+ln -sfn ../tuxphone-boot-menu.service "$lib/systemd/system/multi-user.target.wants/tuxphone-boot-menu.service"
 install -Dm644 "$mobile/tuxphone-ota-sleep-guard.service" "$lib/systemd/system/tuxphone-ota-sleep-guard.service"
 install -Dm644 "$mobile/sysupdated-sleep-guard.conf" "$lib/systemd/system/systemd-sysupdated.service.d/20-tuxphone-sleep-guard.conf"
 cat >mkosi.extra/etc/xdg/kscreenlockerrc <<'LOCK'
