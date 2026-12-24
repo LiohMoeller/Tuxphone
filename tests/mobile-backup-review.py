@@ -77,9 +77,11 @@ runtime=/run/user/$(id -u user)
 pid=$(pgrep -u user -x plasmashell | head -1)
 display=$(tr '\000' '\n' </proc/$pid/environ | sed -n 's/^WAYLAND_DISPLAY=//p' | head -1)
 test -n "$display"
+configdirs=$(tr '\000' '\n' </proc/$pid/environ | sed -n 's/^XDG_CONFIG_DIRS=//p' | head -1)
+test -n "$configdirs"
 session() {
     runuser -u user -- env HOME=/home/user XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
-        DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" PLASMA_PLATFORM=phone:handset \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" PLASMA_PLATFORM=phone:handset XDG_CONFIG_DIRS="$configdirs" \
         LANG=de_CH.UTF-8 LANGUAGE=de_CH LC_MESSAGES=de_CH.UTF-8 \
         SSL_CERT_FILE=/tmp/tuxphone-qa-webdav/cert.pem CURL_CA_BUNDLE=/tmp/tuxphone-qa-webdav/cert.pem \
         NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost "$@"
@@ -116,15 +118,23 @@ def review(path):
                 return x/width,y/height
             try:
                 display=run(r"""
-                    session kscreen-doctor -o
-                    output=$(session kscreen-doctor -o | sed -n 's/^Output: \([0-9][0-9]*\).*/\1/p' | head -1)
-                    test -n "$output"
+                    # kscreen-doctor emits ANSI colors even with stdout piped.
+                    # Strip only SGR codes, then identify the single actual output.
+                    plain() { session kscreen-doctor -o | sed -E 's/\x1b\[[0-9;]*m//g'; }
+                    before=$(plain)
+                    printf '%s\n' "$before"
+                    output=$(printf '%s\n' "$before" | sed -n 's/^Output: \([0-9][0-9]*\).*/\1/p')
+                    case "$output" in ''|*[!0-9]*) exit 1 ;; esac
                     session kscreen-doctor "output.$output.scale.2"
                     sleep 4
-                    session kscreen-doctor -o
+                    plain
                 """)
                 print(display,flush=True)
                 assert re.search(r'Scale:\s*2(?:\.0+)?\b',display,re.I), "Missing handset output scale"
+                assert re.search(r'Geometry:\s*0,0 360x640\b',display), "Missing 360x640 logical handset geometry"
+                # Activity in the already authenticated test session wakes the screen.
+                vmtest.tap(qmp,.5,.08)
+                time.sleep(3)
                 w,h,_=vmtest.screenshot(qmp,path)
                 assert (w,h)==(720,1280),(w,h)
                 run("session plasma-settings --help | grep -q -- --module; session plasma-settings --list --formfactor handset | grep -q '^kcm_tuxphone_backup '")
