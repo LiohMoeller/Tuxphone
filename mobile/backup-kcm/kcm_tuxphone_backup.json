@@ -1,0 +1,28 @@
+{
+  "KPlugin": {
+    "Name": "Backup",
+    "Name[de]": "Datensicherung",
+    "Name[fr]": "Sauvegarde",
+    "Name[it]": "Backup",
+    "Name[es]": "Copia de seguridad",
+    "Name[nl]": "Back-up",
+    "Name[pt_BR]": "Backup",
+    "Name[ja]": "バックアップ",
+    "Description": "Back up and restore personal files",
+    "Description[de]": "Persönliche Dateien sichern und wiederherstellen",
+    "Description[fr]": "Sauvegarder et restaurer les fichiers personnels",
+    "Description[it]": "Salva e ripristina i file personali",
+    "Description[es]": "Copia y restaura archivos personales",
+    "Description[nl]": "Persoonlijke bestanden back-uppen en herstellen",
+    "Description[pt_BR]": "Faça backup e restaure arquivos pessoais",
+    "Description[ja]": "個人ファイルをバックアップおよび復元",
+    "Icon": "document-save",
+    "FormFactors": [
+      "phone",
+      "handset"
+    ]
+  },
+  "X-KDE-System-Settings-Parent-Category": "personalization",
+  "X-KDE-Keywords": "backup,restore,restic,nextcloud,files",
+  "X-KDE-Weight": 45
+}

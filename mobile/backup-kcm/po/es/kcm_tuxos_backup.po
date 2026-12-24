@@ -1,0 +1,280 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: TuxOS Backup\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "A backup or restore is already running."
+msgstr "Ya hay una copia o restauración en curso."
+
+msgid "Automatic backup failed. Open Backup in System Settings for details."
+msgstr "La copia automática ha fallado. Abre Copia de seguridad en las Preferencias del sistema para ver los detalles."
+
+msgid "Automatic backups"
+msgstr "Copias automáticas"
+
+msgid "Back up now"
+msgstr "Hacer copia ahora"
+
+msgid "Back up your files"
+msgstr "Guarda tus archivos"
+
+msgid "Backup"
+msgstr "Copia de seguridad"
+
+msgid "Backup folder"
+msgstr "Carpeta de copia"
+
+msgid "Backup is running…"
+msgstr "Copia de seguridad en curso…"
+
+msgid "Backup location"
+msgstr "Ubicación de la copia"
+
+msgid "Backup password (at least 8 characters)"
+msgstr "Contraseña de copia (al menos 8 caracteres)"
+
+msgid "Backups are kept until you remove them. Keep your backup password somewhere safe, separately from your computer."
+msgstr "Las copias se conservan hasta que las elimines. Guarda su contraseña en un lugar seguro, separado de tu ordenador."
+
+msgid "Browse backup"
+msgstr "Explorar copia"
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "Change backup location"
+msgstr "Cambiar ubicación de la copia"
+
+msgid "Check the entered information."
+msgstr "Comprueba los datos introducidos."
+
+msgid "Choose a folder on an external drive"
+msgstr "Elige una carpeta en una unidad externa"
+
+msgid "Connect"
+msgstr "Conectar"
+
+msgid "Connect an existing backup"
+msgstr "Conectar una copia existente"
+
+msgid "Create an app password in Nextcloud under Personal settings → Security."
+msgstr "Crea una contraseña de aplicación en Nextcloud en Ajustes personales → Seguridad."
+
+msgid "Create backup"
+msgstr "Crear copia"
+
+msgid "Daily"
+msgstr "Diarias"
+
+msgid "Enter the HTTPS address of your Nextcloud server."
+msgstr "Introduce la dirección HTTPS de tu servidor Nextcloud."
+
+msgid "Keep encrypted versions of your personal files on Nextcloud or an external drive. You can recover individual files or a whole backup."
+msgstr "Conserva versiones cifradas de tus archivos personales en Nextcloud o en una unidad externa. Puedes recuperar archivos individuales o una copia completa."
+
+msgid "Keep this password safe. It is required to recover your files."
+msgstr "Guarda esta contraseña en un lugar seguro. Es necesaria para recuperar tus archivos."
+
+msgid "Last successful backup"
+msgstr "Última copia completada"
+
+msgid "Later"
+msgstr "Más tarde"
+
+msgid "Local or external drive"
+msgstr "Unidad local o externa"
+
+msgid "Nextcloud"
+msgstr "Nextcloud"
+
+msgid "Nextcloud app password"
+msgstr "Contraseña de aplicación de Nextcloud"
+
+msgid "Nextcloud server, e.g. https://cloud.example.org"
+msgstr "Servidor Nextcloud, p. ej. https://cloud.example.org"
+
+msgid "Nextcloud username"
+msgstr "Usuario de Nextcloud"
+
+msgid "No backups found."
+msgstr "No se han encontrado copias."
+
+msgid "Not yet backed up"
+msgstr "Aún no hay copia"
+
+msgid "Off"
+msgstr "Desactivadas"
+
+msgid "Open folder"
+msgstr "Abrir carpeta"
+
+msgid "Parent folder"
+msgstr "Carpeta superior"
+
+msgid "Restore"
+msgstr "Restaurar"
+
+msgid "Restore complete backup"
+msgstr "Restaurar copia completa"
+
+msgid "Restore files"
+msgstr "Restaurar archivos"
+
+msgid "Restore this folder"
+msgstr "Restaurar esta carpeta"
+
+msgid "Select a backup date. Restored files go to a new folder; your current files will not be overwritten."
+msgstr "Selecciona una fecha de copia. Los archivos restaurados se guardan en una carpeta nueva; no se sobrescribirán los actuales."
+
+msgid "Set up a backup"
+msgstr "Configurar una copia de seguridad"
+
+msgid "Some files could not be backed up. Run another backup."
+msgstr "No se han podido guardar algunos archivos. Ejecuta otra copia de seguridad."
+
+msgid "The backup location is unavailable. Check the drive or connection."
+msgstr "La ubicación de la copia no está disponible. Comprueba la unidad o la conexión."
+
+msgid "The backup password is incorrect."
+msgstr "La contraseña de la copia de seguridad es incorrecta."
+
+msgid "The operation failed. Check the connection and try again."
+msgstr "La operación ha fallado. Comprueba la conexión y vuelve a intentarlo."
+
+msgid "Weekly"
+msgstr "Semanales"
+
+msgid "Would you like to restore your data from a backup?"
+msgstr "¿Quieres restaurar tus datos desde una copia de seguridad?"
+
+msgid "You can open Backup later at any time in System Settings."
+msgstr "Puedes abrir Copia de seguridad en cualquier momento en las Preferencias del sistema."
+
+msgid "Your files were restored to a separate folder."
+msgstr "Tus archivos se han restaurado en una carpeta separada."
+
+msgid "Back"
+msgstr "Atrás"
+
+msgid "Nextcloud server"
+msgstr "Servidor Nextcloud"
+
+msgid "The backup server is not reachable. Check your connection."
+msgstr "No se puede acceder al servidor de copias. Comprueba la conexión."
+
+msgid "Do not back up Downloads"
+msgstr "No guardar Descargas"
+
+msgid "The automatic backup will resume when the connection is available."
+msgstr "La copia automática se reanudará cuando la conexión esté disponible."
+
+msgid "Also reinstall my apps"
+msgstr "Volver a instalar también mis aplicaciones"
+
+msgid "Installed apps:"
+msgstr "Aplicaciones instaladas:"
+
+msgid "Already installed:"
+msgstr "Ya instaladas:"
+
+msgid "Could not install:"
+msgstr "No instaladas:"
+
+msgid "Keep backups for"
+msgstr "Conservar copias durante"
+
+msgid "Unlimited"
+msgstr "Sin límite"
+
+msgid "7 days"
+msgstr "7 días"
+
+msgid "14 days"
+msgstr "14 días"
+
+msgid "30 days"
+msgstr "30 días"
+
+msgid "90 days"
+msgstr "90 días"
+
+msgid "Change retention"
+msgstr "Cambiar retención"
+
+msgid "Only older backup copies from this device will be deleted at your backup destination after a new backup succeeds. Your original files and other devices' backups are not affected. The latest backup is always kept."
+msgstr "Solo se eliminarán las copias antiguas de este dispositivo en el destino de las copias de seguridad después de completar una nueva copia. Tus archivos originales y las copias de otros dispositivos no se modifican. Siempre se conserva la copia más reciente."
+
+msgid "The backup was saved, but old versions could not be cleaned up."
+msgstr "La copia se ha guardado, pero no se han podido eliminar versiones antiguas."
+
+msgid "Keep your backup password somewhere safe, separately from your computer."
+msgstr "Guarda la contraseña de la copia en un lugar seguro, separado del ordenador."
+
+msgid "Help"
+msgstr "Ayuda"
+
+msgid "Backup help"
+msgstr "Ayuda de copia de seguridad"
+
+msgid "Keep encrypted versions of your personal files on Nextcloud. You can recover individual files or a whole backup."
+msgstr "Guarda versiones cifradas de tus archivos personales en Nextcloud. Puedes recuperar archivos individuales o una copia de seguridad completa."
+
+msgid "Keep your backup password somewhere safe, separately from your phone."
+msgstr "Guarda la contraseña de la copia de seguridad en un lugar seguro, separado del teléfono."
+
+msgid "What is backed up?"
+msgstr "¿Qué se guarda?"
+
+msgid "Your photos, documents, personal settings and app data are saved. Installed Flatpak apps can be downloaded again, so they are not copied. Temporary files and items in the Trash are not backed up. You can also exclude Downloads."
+msgstr "Se guardan tus fotos, documentos, ajustes personales y datos de las aplicaciones. Las aplicaciones Flatpak instaladas no se copian, ya que puedes descargarlas otra vez. Los archivos temporales y el contenido de la papelera no se guardan. También puedes excluir Descargas."
+
+msgid "Set up Nextcloud"
+msgstr "Configurar Nextcloud"
+
+msgid "Your encrypted backup is stored in Nextcloud. Create an app password there under Personal settings → Security to connect your account. Choose a separate password to encrypt your backup and keep it somewhere safe: you will need it to recover your files."
+msgstr "Tu copia cifrada se guarda en Nextcloud. Crea allí una contraseña de aplicación en Ajustes personales → Seguridad para conectar tu cuenta. Elige otra contraseña para cifrar tu copia y guárdala en un lugar seguro: la necesitarás para recuperar tus archivos."
+
+msgid "Back up automatically"
+msgstr "Copias de seguridad automáticas"
+
+msgid "Choose daily or weekly backups, or start one yourself. With Nextcloud, you can avoid mobile data and metered connections. Scheduled backups wait until a suitable connection is available."
+msgstr "Elige copias diarias o semanales, o inicia una cuando quieras. Con Nextcloud puedes evitar los datos móviles y las conexiones de uso medido. Las copias programadas esperan hasta que haya una conexión adecuada."
+
+msgid "How long to keep your backups"
+msgstr "Cuánto tiempo conservar tus copias"
+
+msgid "If you set a time limit, only older backup copies from this device are deleted at your backup destination, and only after a new backup succeeds. Your original files and backups from other devices are never deleted. Your latest backup is always kept."
+msgstr "Si defines un límite de tiempo, solo se eliminan las copias antiguas de este dispositivo en el destino de las copias de seguridad, y únicamente después de que se complete una nueva copia. Nunca se eliminan tus archivos originales ni las copias de otros dispositivos. Siempre se conserva la copia más reciente."
+
+msgid "Get your files back"
+msgstr "Recupera tus archivos"
+
+msgid "Choose a date to recover a file, a folder or a whole backup. Your recovered files go into a new folder, so nothing is overwritten. If you wish, you can also reinstall saved Flatpak apps from your existing trusted sources."
+msgstr "Elige una fecha para recuperar un archivo, una carpeta o toda la copia. Los archivos recuperados se guardan en una carpeta nueva, sin sobrescribir nada. Si quieres, también puedes reinstalar las aplicaciones Flatpak guardadas desde tus fuentes de confianza ya configuradas."
+
+msgid "Avoid mobile data and metered connections"
+msgstr "Evitar datos móviles y conexiones de uso medido"
+
+msgid "Only runs Nextcloud backups when your device reports a connection without a data limit."
+msgstr "Las copias en Nextcloud solo se hacen si tu dispositivo detecta una conexión sin límite de datos."
+
+msgid "Waiting for a connection without a data limit."
+msgstr "Esperando una conexión sin límite de datos."
+
+
+
+
+
+
+
+msgid "Show hidden files"
+msgstr "Mostrar archivos ocultos"
+
+msgid "Backup password"
+msgstr "Contraseña de la copia"
+
+msgid "Enter the password you used to encrypt this backup."
+msgstr "Introduce la contraseña con la que cifraste la copia de seguridad."

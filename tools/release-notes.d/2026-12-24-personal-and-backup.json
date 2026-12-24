@@ -1,0 +1,50 @@
+{
+  "de": [
+    "Dein Tuxphone wird persönlicher. In der Ersteinrichtung und bei der Anmeldung siehst du ein rundes Benutzerbild. In der Bildauswahl kannst du bequem durch die Bilder wischen.",
+    "Unter Einstellungen kannst du dein Benutzerbild und deinen Namen ändern, ohne deine PIN erneut eingeben zu müssen. Wenn du die PIN änderst, schützt die neue PIN auch deinen verschlüsselten persönlichen Ordner.",
+    "Deine Daten verdienen einen sicheren Platz. Mit der Datensicherung in den mobilen Einstellungen kannst du Nextcloud verwenden, Sicherungen auf Wunsch nur über unbeschränkte Verbindungen erstellen und bei der Wiederherstellung einzelne Dateien oder ganze Ordner auswählen.",
+    "Das Startmenü wartet jetzt fünf Sekunden, damit du bei Bedarf die vorherige Version wählen kannst. Ein Systemupdate stellt die alte Standardeinstellung auf fünf Sekunden um. Deine eigene Einstellung bleibt erhalten."
+  ],
+  "en": [
+    "Make Tuxphone your own. Setup and sign-in now show a round profile picture. Swipe through the picture picker to find an image you like.",
+    "Change your name or picture in Settings without entering your PIN again. When you change your PIN, the new PIN also protects your encrypted personal folder.",
+    "Give your files a safe place. The backup page in mobile Settings lets you use Nextcloud, restrict backups to unmetered connections, and choose individual files or entire folders to restore.",
+    "The boot menu now gives you five seconds to choose the previous version if needed. A system update can migrate the old default without overriding your own setting."
+  ],
+  "fr": [
+    "Personnalise ton Tuxphone. Un avatar rond apparaît lors de la configuration et de la connexion. Fais défiler les images pour choisir celle que tu préfères.",
+    "Dans les paramètres, tu peux changer ton nom ou ton image sans saisir à nouveau ton code PIN. Si tu modifies ce code, le nouveau protège aussi ton dossier personnel chiffré.",
+    "Garde tes fichiers en lieu sûr. La sauvegarde dans les paramètres mobiles permet d'utiliser Nextcloud, de limiter les sauvegardes aux connexions sans limite de données et de sélectionner des fichiers ou des dossiers entiers à restaurer.",
+    "Le menu de démarrage attend désormais cinq secondes pour te laisser choisir la version précédente si nécessaire. Une mise à jour peut remplacer l'ancienne valeur par défaut sans modifier ton propre réglage."
+  ],
+  "it": [
+    "Rendi Tuxphone davvero tuo. Durante la configurazione e l'accesso vedrai un'immagine del profilo circolare. Scorri le immagini per scegliere quella che preferisci.",
+    "Nelle impostazioni puoi cambiare nome e immagine senza inserire nuovamente il PIN. Se cambi il PIN, il nuovo codice protegge anche la tua cartella personale cifrata.",
+    "Conserva i tuoi file in un luogo sicuro. Il backup nelle impostazioni mobili permette di usare Nextcloud, limitare i backup alle connessioni senza limiti di traffico e scegliere singoli file o intere cartelle da ripristinare.",
+    "Il menu di avvio attende ora cinque secondi per permetterti di scegliere la versione precedente, se necessario. Un aggiornamento può sostituire il vecchio valore predefinito senza modificare la tua impostazione personale."
+  ],
+  "es": [
+    "Haz de Tuxphone tu propio teléfono. Durante la configuración y al iniciar sesión verás una imagen de perfil redonda. Desliza la lista de imágenes para elegir la que más te guste.",
+    "En Ajustes puedes cambiar el nombre y la imagen sin volver a introducir el PIN. Si cambias el PIN, el nuevo también protege tu carpeta personal cifrada.",
+    "Guarda tus archivos en un lugar seguro. Desde los ajustes móviles puedes usar Nextcloud para las copias de seguridad, limitarlas a conexiones sin medición y seleccionar archivos o carpetas completas que quieras restaurar.",
+    "El menú de arranque espera ahora cinco segundos para que puedas elegir la versión anterior si lo necesitas. Una actualización puede sustituir el valor predeterminado antiguo sin cambiar tu ajuste personal."
+  ],
+  "nl": [
+    "Maak Tuxphone echt van jou. Tijdens het instellen en aanmelden zie je een ronde profielfoto. Veeg door de afbeeldingen en kies er een die bij je past.",
+    "In Instellingen kun je je naam en foto wijzigen zonder opnieuw je pincode in te voeren. Wijzig je de pincode, dan beschermt de nieuwe code ook je versleutelde persoonlijke map.",
+    "Geef je bestanden een veilige plek. De back-upfunctie in de mobiele instellingen ondersteunt Nextcloud, back-ups via verbindingen zonder datalimiet en het selecteren van afzonderlijke bestanden of hele mappen om te herstellen.",
+    "Het opstartmenu wacht nu vijf seconden, zodat je zo nodig de vorige versie kunt kiezen. Een systeemupdate kan de oude standaardinstelling vervangen zonder je eigen instelling te overschrijven."
+  ],
+  "pt": [
+    "Deixe o Tuxphone com a sua cara. Na configuração e na tela de login, você verá uma foto de perfil redonda. Deslize pela lista de imagens para escolher a sua favorita.",
+    "Nos ajustes, você pode mudar o nome e a foto sem digitar o PIN novamente. Quando alterar o PIN, o novo código também protegerá sua pasta pessoal criptografada.",
+    "Guarde seus arquivos em um lugar seguro. O backup nos ajustes do celular permite usar o Nextcloud, limitar os backups a conexões sem franquia de dados e escolher arquivos ou pastas inteiras para restaurar.",
+    "O menu de inicialização agora espera cinco segundos para que você possa escolher a versão anterior, se necessário. Uma atualização pode substituir o padrão antigo sem mudar a sua configuração pessoal."
+  ],
+  "ja": [
+    "Tuxphoneを自分らしく使えるようになりました。初期設定とログイン画面では丸いプロフィール画像が表示されます。画像一覧をスワイプして、お好きな画像を選べます。",
+    "設定から、PINを再入力せずに名前や画像を変更できます。PINを変更した場合、新しいPINは暗号化された個人用フォルダーも保護します。",
+    "大切なファイルを安全な場所に保管しましょう。モバイル設定のバックアップではNextcloudを利用でき、従量制でない接続に限定したり、復元するファイルやフォルダーを選んだりできます。",
+    "起動メニューの待ち時間は5秒になりました。必要に応じて以前のバージョンを選べます。システム更新時は古い初期値を移行できますが、ご自身で変更した設定は上書きしません。"
+  ]
+}

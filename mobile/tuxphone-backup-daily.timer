@@ -1,0 +1,11 @@
+[Unit]
+Description=Tuxphone daily personal backup
+ConditionUser=!@system
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+Unit=tuxphone-backup.service
+
+[Install]
+WantedBy=timers.target

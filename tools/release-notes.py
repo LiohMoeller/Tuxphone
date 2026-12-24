@@ -51,6 +51,69 @@ def render(repo, tag, head, tags):
             return body
 
 
+
+# The public notes are written for people, not as a list of commit messages.
+# Keep the old render() for the narrowly scoped legacy refresh workflow.
+LANGUAGES = ("fr", "it", "es", "nl", "pt", "ja", "de", "en")
+NOTE_DIR = "tools/release-notes.d/"
+
+
+def user_changes(previous, head):
+    if previous:
+        paths = run("git", "diff", "--name-only", "--diff-filter=A",
+                    previous, head, "--", NOTE_DIR)
+    else:
+        paths = run("git", "ls-tree", "-r", "--name-only", head, "--", NOTE_DIR)
+    combined = {lang: [] for lang in LANGUAGES}
+    for path in sorted(paths.splitlines()):
+        if not re.fullmatch(r"tools/release-notes\.d/[A-Za-z0-9_.-]+\.json", path):
+            continue
+        entry = json.loads(run("git", "show", f"{head}:{path}"))
+        if set(entry) != set(LANGUAGES):
+            raise ValueError(f"Incomplete translations in {path}")
+        for lang in LANGUAGES:
+            lines = entry[lang]
+            if not isinstance(lines, list) or not lines or any(
+                    not isinstance(line, str) or not line.strip() or "\n" in line
+                    for line in lines):
+                raise ValueError(f"Invalid {lang} release notes in {path}")
+            combined[lang].extend(lines)
+    return combined
+
+
+def render_preview(repo, tag, head, tags):
+    previous = max((t for t in tags if version(t) < version(tag)),
+                   key=version, default=None)
+    data = json.loads(run("git", "show", f"{head}:tools/release-notes-text.json"))
+    if tuple(data) != LANGUAGES or any(len(row) != 7 for row in data.values()):
+        raise ValueError("Incomplete public release-note language templates")
+    changes = user_changes(previous, head)
+    # Preserve the German and English headings the existing installer parses.
+    # Place other languages and technical details before those two sections,
+    # so older installers never display an unrelated language in their pane.
+    sections = []
+    for lang in LANGUAGES:
+        title, heading, update, fallback, ota, flash, thanks = data[lang]
+        details = "\n".join(f"- {line}" for line in changes[lang]) or fallback
+        sections.append(f"## {title}\n\n### {heading}\n\n{details}\n\n"
+                        f"### {update}\n\n{ota}\n\n{flash}\n\n{thanks}")
+    human = "\n\n".join(sections)
+    raw = render(repo, tag, head, tags)
+    link, tail = raw.split("\n\n### Changes\n\n", 1)
+    technical = tail.split("\n\n### Notes\n\n", 1)[0].splitlines()
+    # GitHub has a body-size limit. Always preserve the human sections and
+    # the compare link; trim only the optional commit list if necessary.
+    navigation = " · ".join(f"[{data[lang][0]}](#{data[lang][0].lower().replace(' ', '-').replace('(', '').replace(')', '')})" for lang in LANGUAGES)
+    prefix = navigation + "\n\n" + link + "\n\n<details>\n<summary>Technical changes · Git history</summary>\n\n"
+    suffix = "\n\n</details>\n\n" + human
+    while technical and len((prefix + "\n".join(technical) + suffix).encode()) >= 120000:
+        technical.pop()
+    body = prefix + "\n".join(technical) + suffix
+    if len(body.encode()) >= 120000:
+        raise ValueError("Public release notes exceed maximum body size")
+    return body
+
+
 def refresh(repo, tag, tags):
     if tag not in tags or tag == tags[0]:
         return
@@ -87,4 +150,4 @@ if __name__ == "__main__":
             if target in sys.argv[2:] or str(version(target)[0]) in sys.argv[2:]:
                 refresh(repository, target, releases)
     else:
-        print(render(repository, sys.argv[1], sys.argv[2], releases))
+        print(render_preview(repository, sys.argv[1], sys.argv[2], releases))

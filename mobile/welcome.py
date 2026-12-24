@@ -12,9 +12,9 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import regional
 import avatars
-from PySide6.QtCore import QObject, Signal, Slot, QUrl, QProcess, QEvent, Qt
-from PySide6.QtGui import QGuiApplication
-from PySide6.QtQuick import QQuickWindow
+from PySide6.QtCore import QObject, Signal, Slot, QUrl, QProcess, QEvent, Qt, QSize, QRectF
+from PySide6.QtGui import QGuiApplication, QImage, QImageReader, QPainter, QPainterPath
+from PySide6.QtQuick import QQuickWindow, QQuickImageProvider
 from PySide6.QtQml import QQmlApplicationEngine
 
 LANGUAGES = json.loads(Path(__file__).with_name('languages.json').read_text())
@@ -105,6 +105,64 @@ def profile(name):
     return real, QUrl.fromLocalFile(str(avatar)) if os.access(avatar, os.R_OK) else QUrl()
 
 
+class RoundAvatarProvider(QQuickImageProvider):
+    """Render circles in software as well as on the mobile compositor.
+
+    The provider accepts only IDs of the already validated packaged catalogue
+    or the single known owner avatar. Never interpret an ID as a file path.
+    The original files and the homed picture remain unchanged.
+    """
+    def __init__(self, pictures, owner_avatar=QUrl()):
+        super().__init__(QQuickImageProvider.ImageType.Image)
+        self.pictures = {**pictures}
+        if owner_avatar.isLocalFile():
+            self.pictures["account"] = Path(owner_avatar.toLocalFile())
+
+    def requestImage(self, avatar_id, size, requested_size):
+        path = self.pictures.get(avatar_id)
+        if path is None:
+            return QImage()
+        extent = max(64, min(512, max(requested_size.width(), requested_size.height(), 128)))
+        reader = QImageReader(str(path))
+        reader.setAutoTransform(True)
+        original = reader.size()
+        if not original.isValid() or max(original.width(), original.height()) > 8192:
+            return QImage()
+        try:
+            if path.stat().st_size > 32 * 1024 * 1024:
+                return QImage()
+        except OSError:
+            return QImage()
+        if original.isValid():
+            reader.setScaledSize(original.scaled(QSize(extent, extent), Qt.AspectRatioMode.KeepAspectRatio))
+        picture = reader.read()
+        if picture.isNull():
+            return QImage()
+        result = QImage(extent, extent, QImage.Format.Format_ARGB32_Premultiplied)
+        result.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(result)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        circle = QPainterPath()
+        circle.addEllipse(QRectF(0, 0, extent, extent))
+        painter.setClipPath(circle)
+        # Transparent mascot images fit within the circle; opaque photos are
+        # cropped centrally to fill it instead of being distorted.
+        fit = picture.hasAlphaChannel()
+        if fit:
+            inner = extent * 0.78
+            scale = min(inner / picture.width(), inner / picture.height())
+        else:
+            scale = max(extent / picture.width(), extent / picture.height())
+        w,h = picture.width()*scale,picture.height()*scale
+        painter.drawImage(QRectF((extent-w)/2, (extent-h)/2, w, h), picture)
+        painter.end()
+        if size is not None:
+            size.setWidth(extent)
+            size.setHeight(extent)
+        return result
+
+
 class GreeterPower(QObject):
     """Run KDE's native power manager in the isolated PIN-login session."""
 
@@ -166,11 +224,13 @@ if __name__ == '__main__':
     real, avatar = profile(name)
     engine.rootContext().setContextProperty('accountName', name)
     engine.rootContext().setContextProperty('accountRealName', real)
-    engine.rootContext().setContextProperty('accountAvatar', avatar)
+    pictures = avatars.catalogue() if not name else {}
+    engine.addImageProvider('round-avatar', RoundAvatarProvider(pictures, avatar))
+    engine.rootContext().setContextProperty('accountAvatar', QUrl('image://round-avatar/account') if avatar.isLocalFile() else QUrl())
     engine.rootContext().setContextProperty('lightMode', os.environ.get('TUXPHONE_PALETTE') == 'light')
     context = engine.rootContext()
-    context.setContextProperty('supportedAvatars', [dict(id=key, url=QUrl.fromLocalFile(str(path)).toString())
-                                                  for key, path in avatars.catalogue().items()] if not name else [])
+    context.setContextProperty('supportedAvatars', [dict(id=key, url='image://round-avatar/' + key)
+                                                  for key in pictures])
     context.setContextProperty('supportedKeyboards', regional.KEYBOARDS)
     context.setContextProperty('initialKeyboard', regional.default_keyboard(regional.stored()))
     context.setContextProperty('keyboardForLanguage', regional.KEYBOARD_DEFAULTS)

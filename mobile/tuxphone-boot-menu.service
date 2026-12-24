@@ -1,0 +1,23 @@
+[Unit]
+Description=Migrate the original Tuxphone boot menu default
+ConditionPathExists=/sys/firmware/efi
+ConditionPathExists=!/var/lib/tuxphone/boot-menu-default-v1
+# Pull in the runtime-generated ESP mount without requiring a named
+# unit that does not exist in the offline image build root.
+RequiresMountsFor=/boot
+After=local-fs.target systemd-tmpfiles-setup.service
+Before=systemd-sysupdated.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/lib/tuxphone/boot_menu.py
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+# ProtectSystem=full also makes an automounted /boot read-only.
+# Retain read-only system and configuration paths, leaving only the
+# verified ESP and persistent state available for the one-time migration.
+ReadOnlyPaths=/usr /etc -/efi
+
+[Install]
+WantedBy=multi-user.target

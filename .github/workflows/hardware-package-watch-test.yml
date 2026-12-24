@@ -1,0 +1,28 @@
+name: Bengal hardware package watch
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/preview.yml'
+      - '.github/workflows/hardware-package-watch-test.yml'
+      - 'ci/hardware_versions.py'
+      - 'ci/test_hardware_versions.py'
+permissions:
+  contents: read
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s ci -p test_hardware_versions.py -v
+      - name: Read actual signed arm64 hardware archive
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch upstream/main https://github.com/LiohMoeller/bengalos-recipes.git "$RUNNER_TEMP/bengal"
+          python3 ci/hardware_versions.py candidate "$RUNNER_TEMP/bengal/mkosi.conf.d/mkosi.profiles/phosh/mkosi.pkgmngr/etc/apt/sources.list.d/phosh-nightly.sources" | tee hardware-candidate.json
+      - uses: actions/upload-artifact@v6
+        with:
+          name: signed-hardware-candidates
+          path: hardware-candidate.json
+          if-no-files-found: error

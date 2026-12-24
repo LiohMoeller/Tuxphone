@@ -80,3 +80,6 @@ msgstr "PIN を変更しました。"
 
 msgid "Your home is busy. Try again in a moment."
 msgstr "ホームフォルダーは処理中です。少し待ってから再試行してください。"
+
+msgid "The PINs do not match."
+msgstr "PIN が一致しません。"

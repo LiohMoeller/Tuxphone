@@ -1,0 +1,14 @@
+[Unit]
+Description=Resume deferred backup of personal files using Restic
+PartOf=graphical-session.target
+ConditionUser=!@system
+ConditionPathExists=%h/.config/tuxphone-backup/config.json
+ConditionPathExists=%h/.config/tuxphone-backup/pending.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/lib/tuxphone/backupctl.py --retry
+UMask=0077
+NoNewPrivileges=yes
+TimeoutStartSec=infinity
+LimitCORE=0

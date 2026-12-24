@@ -41,6 +41,10 @@ test -s /usr/lib/tuxphone/greeter-powerdevilrc
 test -s /usr/lib/tuxphone/Welcome.qml
 test -s /usr/lib/aarch64-linux-gnu/qt6/plugins/plasma/kcms/systemsettings/kcm_tuxphone_profile.so
 test -s /usr/share/locale/de/LC_MESSAGES/kcm_tuxphone_profile.mo
+test -s /usr/lib/aarch64-linux-gnu/qt6/plugins/plasma/kcms/systemsettings/kcm_tuxphone_backup.so
+test -s /usr/share/locale/de/LC_MESSAGES/kcm_tuxos_backup.mo
+test -s /usr/lib/tuxphone/backupctl.py
+for command in restic rclone curl flatpak xdg-user-dir; do command -v "$command"; done
 if [[ $BOS_DEVICE = qemu ]]; then
     test -x /usr/lib/tuxphone/qa/tuxphone-profile-lifecycle
 fi
@@ -54,7 +58,32 @@ test -s /usr/share/polkit-1/rules.d/10-tuxphone-timezone.rules
 test -s /usr/share/polkit-1/rules.d/20-tuxphone-update.rules
 test -x /usr/lib/tuxphone/update_authorization.py
 test -x /usr/lib/tuxphone/ota_sleep_guard.py
+test -s /usr/lib/tuxphone/boot_menu.py
+test -s /usr/lib/systemd/system/tuxphone-boot-menu.service
+grep -Fxq 'Wants=tuxphone-boot-menu.service' /usr/lib/systemd/system/multi-user.target.d/90-tuxphone-boot-menu.conf
+systemd-analyze verify --man=no tuxphone-boot-menu.service
 test -s /usr/lib/systemd/system/systemd-sysupdated.service.d/20-tuxphone-sleep-guard.conf
+# The extra-tree staging may dereference the compatibility symlink from
+# ci/sysupdated. Two independent units with the same BusName then race,
+# and D-Bus activation can bypass the canonical suspend guard.
+# Restore the intended alias only when the duplicate is byte-identical.
+unitdir=/usr/lib/systemd/system
+canonical="$unitdir/systemd-sysupdated.service"
+alias="$unitdir/dbus-org.freedesktop.sysupdate1.service"
+activation=/usr/share/dbus-1/system-services/org.freedesktop.sysupdate1.service
+test -s "$canonical"
+if grep -Fxq 'SystemdService=dbus-org.freedesktop.sysupdate1.service' "$activation"; then
+    if [[ ! -L "$alias" ]]; then
+        test -f "$alias" && cmp -s "$canonical" "$alias" || {
+            echo "Unexpected sysupdate D-Bus unit; refusing to replace it" >&2
+            exit 1
+        }
+        ln -sfn systemd-sysupdated.service "$alias"
+    fi
+    test "$(readlink -f "$alias")" = "$(readlink -f "$canonical")"
+else
+    grep -Fxq 'SystemdService=systemd-sysupdated.service' "$activation"
+fi
 systemd-analyze verify --man=no systemd-sysupdated.service tuxphone-ota-sleep-guard.service
 # On immutable /usr, the D-Bus launch helper's build-time group can differ
 # from the runtime messagebus GID. Delegate just this KDE helper to systemd.
@@ -199,20 +228,36 @@ done
 # desktop-oriented System Settings launcher; its libraries/package may be
 # required by KDE components such as the screen locker.
 test "$(dpkg-query -W -f='${Status}' plasma-settings)" = 'install ok installed'
+# Plasma Mobile discovers native KCM plugins directly; kiosk settings and
+# hidden desktop entries alone do not remove the upstream multi-user KCM.
+# Divert exactly that package-owned plugin out of the Qt search path. The
+# module remains in the image and dpkg can still upgrade it normally.
+desktop_users=/usr/lib/aarch64-linux-gnu/qt6/plugins/plasma/kcms/systemsettings/kcm_users.so
+disabled_users=/usr/lib/tuxphone/disabled-kcms/kcm_users.so
+install -d -m755 "${disabled_users%/*}"
+dpkg-query -S "$desktop_users"
+dpkg-divert --local --rename --divert "$disabled_users" --add "$desktop_users"
+test "$(dpkg-divert --truename "$desktop_users")" = "$disabled_users"
+test ! -e "$desktop_users"
+test -s "$disabled_users"
 python3 - <<'PYSETTINGS'
 from pathlib import Path
 import re
 
 source = Path('/usr/share/applications')
-override = Path('/usr/local/share/applications')
-override.mkdir(parents=True, exist_ok=True)
+# /usr/local may be overlaid or kept across a signed system update.
+# The immutable session data directory already precedes it in XDG_DATA_DIRS.
+overrides = (Path('/usr/lib/tuxphone/desktop-data/applications'),
+             Path('/usr/local/share/applications'))
+for override in overrides:
+    override.mkdir(parents=True, exist_ok=True)
 hidden = []
 for desktop in source.glob('*.desktop'):
     try:
         lines = desktop.read_text(errors='replace').splitlines()
     except OSError:
         continue
-    desktop_app = False
+    desktop_app = desktop.name in {'org.kde.systemsettings.desktop', 'systemsettings.desktop', 'systemsettings6.desktop'}
     for line in lines:
         if not line.startswith(('Exec=', 'TryExec=')):
             continue
@@ -224,10 +269,11 @@ for desktop in source.glob('*.desktop'):
             desktop_app = True
             break
     if desktop_app:
-        (override / desktop.name).write_text(
-            '[Desktop Entry]\nType=Application\nHidden=true\n',
-            encoding='utf-8',
-        )
+        for override in overrides:
+            (override / desktop.name).write_text(
+                '[Desktop Entry]\nType=Application\nHidden=true\nNoDisplay=true\n',
+                encoding='utf-8',
+            )
         hidden.append(desktop.name)
 if not hidden:
     raise SystemExit('Could not find the desktop System Settings launcher to hide')
