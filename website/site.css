@@ -105,3 +105,19 @@ body:has(#tour[open]){overflow:hidden}
 .brand-label{display:flex;flex-direction:column;gap:3px;line-height:1.15;white-space:nowrap}
 .brand-credit{font-size:11px;font-weight:500;letter-spacing:0;color:#bdc6d7}
 @media(max-width:365px){.brand-credit{font-size:10px}}
+
+/* Our own applications, presented with original portrait captures. */
+.programmes-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.programme-card{display:flex;flex-direction:column;gap:20px;min-width:0;padding:24px;background:#131c30;border:1px solid #34405a;border-radius:16px}
+.programme-card h3{font-size:22px;line-height:1.25;margin:0 0 12px;letter-spacing:-.015em}
+.programme-card p{color:#bcc6da;margin:0 0 12px;font-size:16px;overflow-wrap:anywhere}
+.programme-media{display:flex;flex:1;align-items:center;justify-content:center;gap:14px;min-width:0;padding:4px 0}
+.programme-shot{display:block;min-width:0;flex:0 1 240px;max-width:100%;border:1px solid #4e5a70;border-radius:12px;overflow:hidden;line-height:0}
+.programme-shot:hover{border-color:var(--gold)}
+.programme-shot:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.programme-shot img{display:block;width:100%;height:auto;object-fit:contain}
+.programme-icon{width:min(100%,150px);height:auto;display:block;margin:auto}
+.programme-link{display:inline-block;margin:4px 0 0;font-weight:650}
+.programme-caption{font-size:14px;color:#bbc5d7}
+@media(max-width:820px){.programmes-grid{grid-template-columns:1fr}.programme-card{padding:20px}}
+@media(max-width:420px){.programme-card{padding:16px;gap:16px}.programme-media{gap:8px}.programme-card h3{font-size:20px}}

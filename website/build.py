@@ -15,6 +15,43 @@ style_version = hashlib.sha256((src/'site.css').read_bytes()).hexdigest()[:12]
 script_version = hashlib.sha256((src/'site.js').read_bytes()).hexdigest()[:12]
 shutil.copytree('docs/installer',out/'docs/installer',dirs_exist_ok=True)
 names = json.loads((src/'locales.json').read_text())
+programmes = json.loads((src/'programmes.json').read_text())
+assert set(programmes) == set(names), 'Programme translations must cover the website locales exactly'
+programme_assets = {
+    'tuxupdate': (),
+    'backup': ('backup.png', 'restore.png'),
+    'profile': ('profile.png',),
+    'setup': ('setup.png',),
+}
+programme_dir = out/'programmes'
+programme_dir.mkdir()
+for asset in ('tuxupdate.svg', *(a for assets in programme_assets.values() for a in assets)):
+    shutil.copyfile(src/'programmes'/asset, programme_dir/asset)
+
+def programme_url(asset):
+    digest = hashlib.sha256((src/'programmes'/asset).read_bytes()).hexdigest()[:16]
+    return f'../programmes/{asset}?v={digest}'
+
+def programme_cards(language):
+    app_text = programmes[language]['apps']
+    assert list(app_text) == list(programme_assets), language
+    cards = []
+    for key, assets in programme_assets.items():
+        app = app_text[key]
+        assert app['title'] and app['text'] and len(app['alt']) == len(assets) and all(app['alt']), (language,key)
+        images = ''
+        for asset, alt in zip(assets, app['alt']):
+            image = programme_url(asset)
+            images += f'<a class="programme-shot" href="{image}"><img src="{image}" alt="{esc(alt)}" width="720" height="1280" loading="lazy" decoding="async"></a>'
+        if not assets:
+            images = f'<img class="programme-icon" src="{programme_url("tuxupdate.svg")}" alt="" width="256" height="256" loading="lazy">'
+        link = ''
+        if key in ('setup', 'tuxupdate'):
+            link_target = '#install' if key == 'setup' else 'https://github.com/LiohMoeller/Tuxupdate'
+            assert app['link'], (language,key)
+            link = f'<a class="programme-link" href="{link_target}">{esc(app["link"])} →</a>'
+        cards.append(f'<div class="programme-card" data-programme="{key}"><div><h3>{esc(app["title"])}</h3><p>{esc(app["text"])}</p>{link}</div><div class="programme-media">{images}</div></div>')
+    return ''.join(cards)
 texts = {}
 for line in (src/'text.tsv').read_text().splitlines():
     key,*values = line.split('|')
@@ -191,6 +228,8 @@ for code,label in names.items():
     language = code[:2]
     a,b,intro,models,check,install,explore,t1,p1,t2,p2,t3,p3,dev,download,watch,tour,close = texts[language]
     support, appeal, why, paypal, liberapay, bank, holder, taler, kde = map(esc, support_text[language])
+    programme_nav, programme_heading, programme_intro, programme_caption = (esc(programmes[language][key]) for key in ('nav','heading','intro','caption'))
+    programme_html = programme_cards(language)
     options = ''.join(f'<button lang="{c}" role="menuitemradio" aria-checked="{str(c==code).lower()}">{esc(n)}</button>' for c,n in names.items())
     features = ''.join(f'<div><b>{t}</b>{p}</div>' for t,p in [(t1,p1),(t2,p2),(t3,p3)])
     rows = ''
@@ -240,7 +279,7 @@ for code,label in names.items():
 <script defer src="../site.js?v={script_version}"></script></head>
 <body><main>
 <header><a class="brand" href="#top"><img src="../icon.png" alt=""><span class="brand-label"><span>TUXPHONE</span><span class="brand-credit">{esc(AUTHOR_CREDIT[code])}</span></span></a>
-<nav><a href="#devices">{models}</a><a href="#install">{install}</a><a href="#explore">{explore}</a><a href="#support">{support}</a><a href="{community}">Spacefun Community ↗</a></nav>
+<nav><a href="#devices">{models}</a><a href="#programmes">{programme_nav}</a><a href="#install">{install}</a><a href="#explore">{explore}</a><a href="#support">{support}</a><a href="{community}">Spacefun Community ↗</a></nav>
 <div class="language-picker"><button id="language" aria-expanded="false" aria-haspopup="menu" aria-controls="language-menu">{esc(label)}</button>
 <div id="language-menu" role="menu" aria-labelledby="language" hidden>{options}</div></div></header>
 <article id="top"><div><small>DEBIAN · PLASMA MOBILE · IMMUTABLE</small>
@@ -258,6 +297,12 @@ for code,label in names.items():
 </dialog>
 <div class="features">{features}</div>
 <section id="devices"><h2>{models}</h2><ul class="models">{rows}</ul></section>
+<section id="programmes" aria-labelledby="programmes-title">
+<h2 id="programmes-title">{programme_heading}</h2>
+<p>{programme_intro}</p>
+<div class="programmes-grid">{programme_html}</div>
+<p class="programme-caption">{programme_caption}</p>
+</section>
 <section id="install"><small>INSTALLER · ALPHA</small><h2>{install}</h2>
 <div class="warning">{warnings[language]}</div>
 <p><a href="{repo}-Installer/releases/latest">{download} ↗</a></p>{manual}</section>
