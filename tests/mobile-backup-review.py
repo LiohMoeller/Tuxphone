@@ -79,9 +79,12 @@ display=$(tr '\000' '\n' </proc/$pid/environ | sed -n 's/^WAYLAND_DISPLAY=//p' |
 test -n "$display"
 configdirs=$(tr '\000' '\n' </proc/$pid/environ | sed -n 's/^XDG_CONFIG_DIRS=//p' | head -1)
 test -n "$configdirs"
+datadirs=$(tr '\000' '\n' </proc/$pid/environ | sed -n 's/^XDG_DATA_DIRS=//p' | head -1)
+test -n "$datadirs"
 session() {
     runuser -u user -- env HOME=/home/user XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
-        DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" PLASMA_PLATFORM=phone:handset XDG_CONFIG_DIRS="$configdirs" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" PLASMA_PLATFORM=phone:handset XDG_CONFIG_DIRS="$configdirs" XDG_DATA_DIRS="$datadirs" \
+        XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE XDG_SESSION_DESKTOP=plasma-mobile \
         LANG=de_CH.UTF-8 LANGUAGE=de_CH LC_MESSAGES=de_CH.UTF-8 \
         SSL_CERT_FILE=/tmp/tuxphone-qa-webdav/cert.pem CURL_CA_BUNDLE=/tmp/tuxphone-qa-webdav/cert.pem \
         NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost "$@"
@@ -110,6 +113,26 @@ def review(path):
                     done
                     exit 1
                 """), "Native settings plugin not loaded",duration=120)
+                # On the narrow handset the native settings navigation can
+                # remain open after --module. Select the actual matching row
+                # if the page content is not already in view.
+                title, ready_label = {
+                    "kcm_tuxphone_profile": ("Benutzerprofil", "PIN ändern"),
+                    "kcm_tuxphone_backup": ("Datensicherung", "Datensicherung einrichten"),
+                }[module]
+                for attempt in range(16):
+                    path_frame = capture(qmp, "00-native-navigation")
+                    boxes = text_boxes(path_frame)
+                    hits = find_phrase(boxes, ready_label)
+                    if len(hits) == 1:
+                        break
+                    nav = find_phrase(boxes, title)
+                    if len(nav) == 1 and nav[0][0] < 420 and nav[0][1] < 420:
+                        w,h,_ = vmtest.screenshot(qmp,path)
+                        vmtest.tap(qmp,nav[0][0]/w,nav[0][1]/h)
+                        time.sleep(8)
+                        break
+                    time.sleep(3)
                 return process
             def point(name, phrases, index=0, seconds=100):
                 _, points=wait_frame(qmp,name,phrases,seconds=seconds)
@@ -202,6 +225,15 @@ def main():
             vmtest.wait_for(ready, "No greeter in the verified image", duration=510)
             vmtest.enter_setup(path)
             vmtest.check_plasma(path)
+            # The stock first-login wizard maps late under TCG. Confirm its
+            # real frame before dismissing it in this disposable review VM.
+            vmtest.check_wizard(path)
+            with socket.socket(socket.AF_UNIX) as sock:
+                sock.settimeout(45)
+                sock.connect(path)
+                with sock.makefile("rwb") as agent:
+                    vmtest.guest_check(agent, "pkill -TERM -u user -f '^/usr/lib/tuxphone/plasma-mobile-initial-start( |$)' || true")
+                    vmtest.wait_for(lambda: vmtest.guest_check(agent, "if pgrep -u user -f '^/usr/lib/tuxphone/plasma-mobile-initial-start( |$)' >/dev/null; then exit 1; fi"), "Welcome wizard still covers the native settings",duration=75)
             review(path)
         finally:
             vm.terminate()
