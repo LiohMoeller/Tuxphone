@@ -1,6 +1,8 @@
 """Exercise the actual Backup KCM QML and native Kirigami dialog without a backup account."""
 import os
 import sys
+import faulthandler
+faulthandler.dump_traceback_later(25, repeat=True)
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -79,10 +81,14 @@ app.setFont(QFont("Sans Serif", 13))
 device = QTest.createTouchDevice()
 print("Native Qt touch device initialized", flush=True)
 backend = BackupContext()
+print('Creating QQmlApplicationEngine', flush=True)
 engine = QQmlApplicationEngine()
+print('QQmlApplicationEngine created', flush=True)
 engine.rootContext().setContextObject(backend)
+print('Context object ready', flush=True)
 engine.rootContext().setContextProperty("kcm", backend)
 engine.rootContext().setContextProperty("backupQmlUrl", QUrl.fromLocalFile(str(Path(sys.argv[1]).resolve())))
+print('About to load native QML', flush=True)
 engine.loadData(b"""import QtQuick
 import org.kde.kirigami as Kirigami
 Kirigami.ApplicationWindow {
@@ -165,4 +171,5 @@ window.close()
 engine.deleteLater()
 QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
 QTest.qWait(50)
+faulthandler.cancel_dump_traceback_later()
 print("Native Backup KCM help passed initial/configured/restore, portrait and wide viewports.")
