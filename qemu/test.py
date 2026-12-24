@@ -92,6 +92,12 @@ test -s /usr/lib/tuxphone/wizard-data/wallpapers/Next/contents/images/1440x2960.
 test -x /usr/bin/plasma-discover
 # Keep the mobile settings app, but hide the desktop System Settings launcher.
 test "$(dpkg-query -W -f='${Status}' plasma-settings)" = 'install ok installed'
+# The desktop multi-user plugin itself must not be discoverable.
+desktop_users=/usr/lib/aarch64-linux-gnu/qt6/plugins/plasma/kcms/systemsettings/kcm_users.so
+disabled_users=/usr/lib/tuxphone/disabled-kcms/kcm_users.so
+test ! -e "$desktop_users"
+test -s "$disabled_users"
+test "$(dpkg-divert --truename "$desktop_users")" = "$disabled_users"
 mobile_settings_desktop=$(dpkg-query -L plasma-settings | grep -E '/applications/[^/]+[.]desktop$' | head -1)
 test -n "$mobile_settings_desktop"
 test -f "$mobile_settings_desktop"
@@ -1342,6 +1348,7 @@ def check_profile(path, pin):
                 printf '%s\n' "$modules" | grep -q '^kcm_tuxphone_profile '
                 printf '%s\n' "$modules" | grep -q '^kcm_tuxphone_backup '
                 if printf '%s\n' "$modules" | grep -q '^kcm_users '; then
+                    printf '%s\n' "$modules" >&2
                     echo 'Desktop account-management KCM is still offered on Tuxphone' >&2
                     exit 1
                 fi

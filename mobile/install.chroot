@@ -207,6 +207,18 @@ done
 # desktop-oriented System Settings launcher; its libraries/package may be
 # required by KDE components such as the screen locker.
 test "$(dpkg-query -W -f='${Status}' plasma-settings)" = 'install ok installed'
+# Plasma Mobile discovers native KCM plugins directly; kiosk settings and
+# hidden desktop entries alone do not remove the upstream multi-user KCM.
+# Divert exactly that package-owned plugin out of the Qt search path. The
+# module remains in the image and dpkg can still upgrade it normally.
+desktop_users=/usr/lib/aarch64-linux-gnu/qt6/plugins/plasma/kcms/systemsettings/kcm_users.so
+disabled_users=/usr/lib/tuxphone/disabled-kcms/kcm_users.so
+install -d -m755 "${disabled_users%/*}"
+dpkg-query -S "$desktop_users"
+dpkg-divert --local --rename --divert "$disabled_users" --add "$desktop_users"
+test "$(dpkg-divert --truename "$desktop_users")" = "$disabled_users"
+test ! -e "$desktop_users"
+test -s "$disabled_users"
 python3 - <<'PYSETTINGS'
 from pathlib import Path
 import re
