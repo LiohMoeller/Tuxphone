@@ -230,6 +230,35 @@ def review(path):
                 assert_unlocked()
                 run("session plasma-settings --help | grep -q -- --module; session plasma-settings --list --formfactor handset | grep -q '^kcm_tuxphone_backup '")
                 errors=[]
+                if os.environ.get("REVIEW_SCOPE") != "backup":
+                    try:
+                        launch("kcm_tuxphone_profile")
+                        point("01-profile",["Name","PIN ändern","tuxcheck"])
+                        time.sleep(4)
+                        frame,points=wait_frame(qmp,"01-profile",["Name","PIN ändern","tuxcheck"])
+                        w,h,_=vmtest.screenshot(qmp,path)
+                        assert abs(points[0][0]/w-.5)<.04, ("Name label off center",points[0])
+                        assert abs(points[2][0]/w-.5)<.04, ("Name text off center",points[2])
+                        assert abs(points[1][0]/w-.5)<.08, ("PIN action off center",points[1])
+                        y=points[0][1]/h
+                        print("Native Name label, field text and PIN action centered.",flush=True)
+                        # Native avatar button is centered above the Name row.
+                        vmtest.tap(qmp,.5,max(.12,y-.13))
+                        point("02-profile-avatar",["Plasma-Bild auswählen","Bilddatei auswählen"])
+                        time.sleep(8)
+                        capture(qmp,"02-profile-avatar")
+                        vmtest.swipe(qmp,.5,.59,.34)
+                        time.sleep(6)
+                        capture(qmp,"03-profile-avatar-scrolled")
+                        launch("kcm_tuxphone_profile")
+                        vmtest.tap(qmp,*point("01-profile",["PIN ändern"]))
+                        point("04-profile-pin",["Aktuelle PIN","Neue PIN","PIN wiederholen"])
+                        capture(qmp,"04-profile-pin")
+                    except (Exception, SystemExit) as error:
+                        capture(qmp,"98-profile-failure")
+                        vmtest.report(agent,SESSION+"session systemctl --user status tuxphone-qa-idle-inhibit.service --no-pager || true; tail -40 /home/user/qa-settings.log || true")
+                        errors.append(f"Profile: {error}")
+                        print(errors[-1],flush=True)
                 if os.environ.get("REVIEW_SCOPE") != "profile":
                     try:
                         launch("kcm_tuxphone_backup")
@@ -248,9 +277,10 @@ def review(path):
                             vmtest.swipe(qmp,.5,.80,.38)
                             time.sleep(3)
                         vmtest.tap(qmp,*point("10-restore-entry",["Dateien wiederherstellen"]))
-                        point("11-restore",["Tuxphone","Documents"])
-                        vmtest.tap(qmp,*point("11-restore",["Documents"]))
-                        point("12-restore-expanded",["Documents","Willkommen.txt","Pictures"],seconds=120)
+                        point("11-restore",["Versteckte Dateien anzeigen","Documents"])
+                        _, docs_y=point("11-restore",["Documents"])
+                        vmtest.tap(qmp,.13,docs_y)
+                        point("12-restore-expanded",["Documents","Willkommen.txt","Downloads"],seconds=120)
                         capture(qmp,"12-restore-expanded")
                         print("Verified Nextcloud setup, encrypted TLS backup and expanded restore tree.",flush=True)
                     except (Exception, SystemExit) as error:
@@ -264,35 +294,17 @@ def review(path):
                         vmtest.tap(qmp,.872,y)
                         point("08-backup-help",["Was wird gesichert"])
                         capture(qmp,"08-backup-help")
-                        vmtest.swipe(qmp,.5,.66,.35)
-                        time.sleep(3)
+                        vmtest.swipe(qmp,.5,.76,.35)
+                        time.sleep(4)
+                        frame=capture(qmp,"09-backup-help-scrolled")
+                        if not find_phrase(text_boxes(frame),"Wie lange deine Sicherungen bleiben"):
+                            vmtest.swipe(qmp,.95,.40,.70)
+                            time.sleep(4)
+                        point("09-backup-help-scrolled",["Wie lange deine Sicherungen bleiben"],seconds=45)
                         capture(qmp,"09-backup-help-scrolled")
                     except (Exception, SystemExit) as error:
                         capture(qmp,"98-help-failure")
                         errors.append(f"Help: {error}")
-                        print(errors[-1],flush=True)
-                if os.environ.get("REVIEW_SCOPE") != "backup":
-                    try:
-                        launch("kcm_tuxphone_profile")
-                        _,y=point("01-profile",["Name","PIN ändern"])
-                        time.sleep(4)
-                        capture(qmp,"01-profile")
-                        # Native avatar button is centered above the Name row.
-                        vmtest.tap(qmp,.5,max(.12,y-.13))
-                        point("02-profile-avatar",["Plasma-Bild auswählen","Bilddatei auswählen"])
-                        time.sleep(8)
-                        capture(qmp,"02-profile-avatar")
-                        vmtest.swipe(qmp,.5,.59,.34)
-                        time.sleep(6)
-                        capture(qmp,"03-profile-avatar-scrolled")
-                        launch("kcm_tuxphone_profile")
-                        vmtest.tap(qmp,*point("01-profile",["PIN ändern"]))
-                        point("04-profile-pin",["Aktuelle PIN","Neue PIN","PIN wiederholen"])
-                        capture(qmp,"04-profile-pin")
-                    except (Exception, SystemExit) as error:
-                        capture(qmp,"98-profile-failure")
-                        vmtest.report(agent,SESSION+"session systemctl --user status tuxphone-qa-idle-inhibit.service --no-pager || true; tail -40 /home/user/qa-settings.log || true")
-                        errors.append(f"Profile: {error}")
                         print(errors[-1],flush=True)
                 if errors:
                     raise SystemExit("; ".join(errors))

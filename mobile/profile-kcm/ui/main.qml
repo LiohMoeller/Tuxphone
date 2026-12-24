@@ -94,12 +94,20 @@ KCM.SimpleKCM {
             QQC.ToolTip.text: text
             QQC.ToolTip.visible: hovered || visualFocus
         }
-        Kirigami.FormLayout {
+        ColumnLayout {
             Layout.fillWidth: true
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 18
+            Layout.alignment: Qt.AlignHCenter
+            spacing: Kirigami.Units.smallSpacing
+            QQC.Label {
+                Layout.alignment: Qt.AlignHCenter
+                text: root.tr("Name")
+            }
             QQC.TextField {
                 id: displayName
-                Kirigami.FormData.label: root.tr("Name") + ":"
+                Accessible.name: root.tr("Name")
                 Layout.fillWidth: true
+                horizontalAlignment: TextInput.AlignHCenter
                 Layout.minimumHeight: Math.max(44, Kirigami.Units.gridUnit * 2.5)
                 text: root.account ? root.account.realName : ""
                 maximumLength: 80
@@ -117,6 +125,8 @@ KCM.SimpleKCM {
             }
             QQC.Button {
                 text: root.tr("Change PIN")
+                Layout.alignment: Qt.AlignHCenter
+                Layout.topMargin: Kirigami.Units.largeSpacing
                 icon.name: "object-locked"
                 enabled: !!root.account && !kcm.busy
                 onClicked: pinDialog.open()

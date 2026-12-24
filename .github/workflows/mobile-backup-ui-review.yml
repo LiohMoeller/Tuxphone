@@ -15,11 +15,11 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 55
     env:
-      REVIEW_SCOPE: 'backup'
-      SOURCE_RUN: '51505490330'
-      SOURCE_SHA: '6ccdd6bfd6b7d33457b3d903405b9b2038fab97e'
-      ARTIFACT_ID: '17736930489'
-      ARTIFACT_DIGEST: 'c32b023afcee4ee48d37c951811ac88bd9fc633ba6fc2413c98038959ca59587'
+      REVIEW_SCOPE: 'both'
+      SOURCE_RUN: '51542059788'
+      SOURCE_SHA: 'e1c0a9a8b0c5051cd7c2870099a3a05310b050a7'
+      ARTIFACT_ID: '17751340512'
+      ARTIFACT_DIGEST: '598385b64e06494a9a4f5ad8d962de35e881883efc89e8d7f36f2d5228f11023'
     steps:
       - uses: actions/checkout@v6
         with:
