@@ -652,6 +652,11 @@ printf '%s\n' "$modules" | grep -q '^kcm_mobile_wifi '
 grep -qx 'NoDisplay=true' /home/user/.local/share/applications/systemsettings.desktop
 grep -qx 'X-Tuxphone-QA-Marker=preserved' /home/user/.local/share/applications/systemsettings.desktop
 """
+    if phase == "ota":
+        script += r"""
+grep -qx 'NoDisplay=true' /home/user/.local/share/applications/systemsettings6.desktop
+grep -qx 'X-Tuxphone-QA-Marker=preserved' /home/user/.local/share/applications/systemsettings6.desktop
+"""
     output = {}
     if not guest_check(agent, script, timeout=150, output=output):
         print(output, flush=True)
@@ -696,12 +701,16 @@ PYREPRO
         print(output, flush=True)
 
 
-def seed_stale_settings_override(agent):
+def seed_stale_settings_override(agent, alias="systemsettings.desktop"):
     # Simulate a homescreen menu editor saving an older, visible copy in
     # encrypted home. Rebuild the actual KDE cache so the before/after
     # regression is exercised even when both OTA images have the new code.
-    script = SETTINGS_SESSION + r"""
-session python3 -I - <<'PYSEED'
+    assert alias in {"systemsettings.desktop", "systemsettings6.desktop"}
+    # Use a separate, newly created alias before OTA, rather than overwriting
+    # the earlier already migrated file and relying on a cache mtime change.
+    script = SETTINGS_SESSION + f"\nalias={alias}\n" + r"""
+session python3 -I - "$alias" <<'PYSEED'
+import sys
 from pathlib import Path
 source = Path("/usr/share/applications/systemsettings.desktop").read_text()
 lines = source.splitlines()
@@ -709,17 +718,25 @@ start = lines.index("[Desktop Entry]")
 end = next((i for i in range(start+1,len(lines)) if lines[i].startswith("[")),len(lines))
 group = [line for line in lines[start+1:end] if not line.startswith(("Hidden=","NoDisplay=","X-Tuxphone-QA-Marker="))]
 group.extend(("NoDisplay=false","X-Tuxphone-QA-Marker=preserved"))
-path = Path.home()/".local/share/applications/systemsettings.desktop"
+path = Path.home()/".local/share/applications"/sys.argv[1]
 path.parent.mkdir(parents=True,exist_ok=True)
 path.write_text("\n".join(lines[:start+1]+group+lines[end:])+"\n")
 PYSEED
-session kbuildsycoca6 --noincremental
-# A real native menu query must see the conflicting user's launcher now.
-if session /usr/lib/tuxphone/qa/tuxphone-settings-menu >/tmp/qa-settings-before 2>&1; then
-    echo 'Legacy user override unexpectedly remained hidden' >&2
+echo "Seeded legacy launcher: $alias"
+if ! session kbuildsycoca6 --noincremental; then
+    echo "Native KDE cache rebuild failed for $alias" >&2
     exit 1
 fi
-grep -F 'Desktop System Settings is still visible in the native Folio menu:' /tmp/qa-settings-before
+# A real native menu query must see this exact conflicting launcher now.
+# Print native output regardless of the result to expose other failures.
+status=0
+session /usr/lib/tuxphone/qa/tuxphone-settings-menu >/tmp/qa-settings-before 2>&1 || status=$?
+cat /tmp/qa-settings-before
+if test "$status" -ne 1; then
+    echo "Could not confirm seeded stale desktop launcher: native status $status" >&2
+    exit 1
+fi
+grep -F "Desktop System Settings is still visible in the native Folio menu: \"$alias\"" /tmp/qa-settings-before
 """
     output = {}
     if not guest_check(agent, script, timeout=120, output=output):
@@ -1580,7 +1597,7 @@ def ota_update(path, pin, vm):
         sock.settimeout(40)
         sock.connect(path)
         with sock.makefile("rwb") as agent:
-            seed_stale_settings_override(agent)
+            seed_stale_settings_override(agent, "systemsettings6.desktop")
             stage = r'''
                 exec >/dev/ttyAMA0 2>&1
                 set -eux
