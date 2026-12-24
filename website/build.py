@@ -303,9 +303,9 @@ for code,label in names.items():
 <a class="video-fallback" href="../{video_dir}/Tuxphone-Homepage.mp4" hidden>{watch} ↗</a>
 </dialog>
 <dialog id="image-viewer" aria-labelledby="image-viewer-title">
-<div class="image-viewer-bar"><strong id="image-viewer-title">{esc(IMAGE_VIEWER_TITLE[language])}</strong>
-<form method="dialog"><button aria-label="{close}" autofocus type="submit">×</button></form></div>
+<span class="image-viewer-label" id="image-viewer-title">{esc(IMAGE_VIEWER_TITLE[language])}</span>
 <div class="image-viewer-stage"></div>
+<form class="image-viewer-close" method="dialog"><button aria-label="{close}" autofocus type="submit">×</button></form>
 </dialog>
 <div class="features">{features}</div>
 <section id="devices"><h2>{models}</h2><ul class="models">{rows}</ul></section>

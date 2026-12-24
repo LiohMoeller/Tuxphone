@@ -49,6 +49,15 @@ jobs:
       - run: python3 website/build.py
       - run: node website/test.cjs
       - run: pip install playwright && python3 website/check.py
+        env:
+          WEBSITE_QA_CAPTURE: ${{ github.event_name == 'pull_request' && '1' || '0' }}
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: website-lightbox-mobile-proof
+          path: qa-proof/Tuxphone-Lightbox-Mobil.png
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
