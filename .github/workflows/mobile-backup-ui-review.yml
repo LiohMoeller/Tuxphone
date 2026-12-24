@@ -16,10 +16,10 @@ jobs:
     timeout-minutes: 55
     env:
       REVIEW_SCOPE: 'help'
-      SOURCE_RUN: '51558754945'
-      SOURCE_SHA: 'ccbda909c3fe24762e5eefdf58bb0c33b294f627'
-      ARTIFACT_ID: '17757676876'
-      ARTIFACT_DIGEST: '680eb3cfd36b5fb7db7f71fd1a69d942997f8dd7977cc509b6091c824b379a4a'
+      SOURCE_RUN: '51568643348'
+      SOURCE_SHA: 'd1848f970bb2068a5e6871cd1c54b9ed09eef0e1'
+      ARTIFACT_ID: '17761264170'
+      ARTIFACT_DIGEST: '2c16fd7c72d38b98a0843767c461ac09c31c0ccb555bed8bb705e81eebbe7061'
     steps:
       - uses: actions/checkout@v6
         with:

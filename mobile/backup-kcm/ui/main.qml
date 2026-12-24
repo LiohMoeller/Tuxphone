@@ -515,56 +515,37 @@ KCM.SimpleKCM {
 
     Kirigami.Dialog {
         id: helpDialog
-        onOpened: helpScroll.contentY = 0
         title: root.tr("Backup help")
         standardButtons: QQC.Dialog.Close
         padding: Kirigami.Units.largeSpacing
-        width: Math.min(root.width - Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 36)
-        // Give the help text its own explicit vertical touch viewport.
-        // Kirigami.Dialog already scrolls its content; an implicit ScrollView
-        // nested inside it can leave touch scrolling with the outer dialog.
-        Flickable {
-            id: helpScroll
+        preferredWidth: Math.min(root.width - Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 36)
+        // Kirigami owns the single, height-limited touch scroll viewport.
+        // Direct layout content provides the native dialog's implicit height.
+        ColumnLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(root.height * 0.66, Kirigami.Units.gridUnit * 25)
-            contentWidth: width
-            contentHeight: helpContent.implicitHeight
-            clip: true
-            interactive: contentHeight > height
-            flickableDirection: Flickable.VerticalFlick
-            boundsBehavior: Flickable.StopAtBounds
-            QQC.ScrollBar.vertical: QQC.ScrollBar {
-                policy: QQC.ScrollBar.AlwaysOn
-                interactive: true
-            }
-            ColumnLayout {
-                id: helpContent
-                width: Math.max(0, helpScroll.width - Kirigami.Units.largeSpacing)
-                height: implicitHeight
-                spacing: Kirigami.Units.largeSpacing * 2
-                Repeater {
-                    model: [
-                        { heading: root.tr("What is backed up?"), body: root.tr("Your photos, documents, personal settings and app data are saved. Installed Flatpak apps can be downloaded again, so they are not copied. Temporary files and items in the Trash are not backed up. You can also exclude Downloads.") },
-                        { heading: root.tr("Set up Nextcloud"), body: root.tr("Your encrypted backup is stored in Nextcloud. Create an app password there under Personal settings → Security to connect your account. Choose a separate password to encrypt your backup and keep it somewhere safe: you will need it to recover your files.") },
-                        { heading: root.tr("Back up automatically"), body: root.tr("Choose daily or weekly backups, or start one yourself. With Nextcloud, you can avoid mobile data and metered connections. Scheduled backups wait until a suitable connection is available.") },
-                        { heading: root.tr("How long to keep your backups"), body: root.tr("If you set a time limit, only older backup copies from this device are deleted at your backup destination, and only after a new backup succeeds. Your original files and backups from other devices are never deleted. Your latest backup is always kept.") },
-                        { heading: root.tr("Get your files back"), body: root.tr("Choose a date to recover a file, a folder or a whole backup. Your recovered files go into a new folder, so nothing is overwritten. If you wish, you can also reinstall saved Flatpak apps from your existing trusted sources.") }
-                    ]
-                    delegate: ColumnLayout {
-                        required property var modelData
+            spacing: Kirigami.Units.largeSpacing * 2
+            Repeater {
+                model: [
+                    { heading: root.tr("What is backed up?"), body: root.tr("Your photos, documents, personal settings and app data are saved. Installed Flatpak apps can be downloaded again, so they are not copied. Temporary files and items in the Trash are not backed up. You can also exclude Downloads.") },
+                    { heading: root.tr("Set up Nextcloud"), body: root.tr("Your encrypted backup is stored in Nextcloud. Create an app password there under Personal settings → Security to connect your account. Choose a separate password to encrypt your backup and keep it somewhere safe: you will need it to recover your files.") },
+                    { heading: root.tr("Back up automatically"), body: root.tr("Choose daily or weekly backups, or start one yourself. With Nextcloud, you can avoid mobile data and metered connections. Scheduled backups wait until a suitable connection is available.") },
+                    { heading: root.tr("How long to keep your backups"), body: root.tr("If you set a time limit, only older backup copies from this device are deleted at your backup destination, and only after a new backup succeeds. Your original files and backups from other devices are never deleted. Your latest backup is always kept.") },
+                    { heading: root.tr("Get your files back"), body: root.tr("Choose a date to recover a file, a folder or a whole backup. Your recovered files go into a new folder, so nothing is overwritten. If you wish, you can also reinstall saved Flatpak apps from your existing trusted sources.") }
+                ]
+                delegate: ColumnLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.smallSpacing
+                    Kirigami.Heading {
                         Layout.fillWidth: true
-                        spacing: Kirigami.Units.smallSpacing
-                        Kirigami.Heading {
-                            Layout.fillWidth: true
-                            level: 3
-                            wrapMode: Text.Wrap
-                            text: modelData.heading
-                        }
-                        QQC.Label {
-                            Layout.fillWidth: true
-                            wrapMode: Text.Wrap
-                            text: modelData.body
-                        }
+                        level: 3
+                        wrapMode: Text.Wrap
+                        text: modelData.heading
+                    }
+                    QQC.Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: modelData.body
                     }
                 }
             }

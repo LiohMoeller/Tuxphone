@@ -473,9 +473,21 @@ def enter_setup(path, pin=None, old_pin=None):
                                 busctl --address="unix:path=$runtime/bus" --no-pager list |
                                 grep -q '^org.kde.Solid.PowerManagement '
                         """), "Native PowerDevil did not acquire the greeter session bus")
-                if dpms_is("off"):
-                    type_keys(["power"])
-                power_check(lambda: dpms_is("on"), "Could not confirm initial greeter DPMS state", 45)
+                # The compositor may idle between the first status query and
+                # the next one under TCG. Re-establish an awake starting state
+                # with the real power key only after observing DPMS off.
+                initial_wake_requested = False
+
+                def initial_display_on():
+                    nonlocal initial_wake_requested
+                    if dpms_is("on"):
+                        return True
+                    if not initial_wake_requested and dpms_is("off"):
+                        initial_wake_requested = True
+                        type_keys(["power"])
+                    return False
+
+                power_check(initial_display_on, "Could not confirm initial greeter DPMS state", 45)
                 type_keys(["power"])
                 # Do not mistake the ordinary idle timeout for a successful key press.
                 def received_power_key():
