@@ -13,7 +13,7 @@ KCM.SimpleKCM {
     rightPadding: Kirigami.Units.largeSpacing
     topPadding: Kirigami.Units.largeSpacing
     bottomPadding: Kirigami.Units.largeSpacing
-    property var backupStatus: ({configured:false, schedule:"off", running:false})
+    property var backupStatus: ({configured:false, schedule:"off", running:false, pending:false})
     property var snapshots: []
     property var treeChildren: ({})
     property var expandedPaths: ({})
@@ -101,6 +101,20 @@ KCM.SimpleKCM {
         if (path in treeChildren) { expanded[path]=true; expandedPaths=expanded }
         else requestChildren(path)
     }
+    function cacheListing(path, entries) {
+        // A QVariantList read from kcm.result may reference the live
+        // property. Detach every row before the next backend response.
+        const stablePath=String(path)
+        const stableEntries=[]
+        for (const entry of entries)
+            stableEntries.push({path:String(entry.path), name:String(entry.name), directory:Boolean(entry.directory)})
+        const children=Object.assign({},treeChildren)
+        children[stablePath]=stableEntries
+        treeChildren=children
+        const expanded=Object.assign({},expandedPaths)
+        expanded[stablePath]=true
+        expandedPaths=expanded
+    }
     function visibleRows(path, depth) {
         let rows=[]
         for (const entry of treeChildren[path] || []) {
@@ -158,20 +172,18 @@ KCM.SimpleKCM {
             }
             error=""
             if (["status","configure","schedule","options","start"].includes(kcm.action)) {
-                backupStatus=result
+                backupStatus=Object.assign({},result)
                 if (kcm.action==="configure") {
                     setup.close()
                     if (setup.mode==="existing") Qt.callLater(root.loadSnapshots)
                 }
             } else if (kcm.action==="snapshots") {
-                snapshots=result.snapshots
+                snapshots=JSON.parse(JSON.stringify(result.snapshots))
                 if (snapshots.length) Qt.callLater(function() { root.selectBackup(versions.currentValue) })
             } else if (kcm.action==="apps") {
                 appCount=result.appCount
             } else if (kcm.action==="list") {
-                let children=Object.assign({},treeChildren)
-                children[result.path]=result.entries; treeChildren=children
-                let expanded=Object.assign({},expandedPaths); expanded[result.path]=true; expandedPaths=expanded
+                root.cacheListing(result.path,result.entries)
                 if (fetchAppsAfterListing) { fetchAppsAfterListing=false; Qt.callLater(function() { if (choosingBackup) root.loadApps(snapshot) }) }
             } else if (kcm.action==="restore") {
                 recovered=result.target

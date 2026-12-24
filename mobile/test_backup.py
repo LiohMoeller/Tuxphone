@@ -65,7 +65,7 @@ class Backend(unittest.TestCase):
         if not node: self.skipTest("Node.js not installed")
         qml=(Path(__file__).resolve().parent/"backup-kcm/ui/main.qml").read_text()
         methods=[]
-        for name in ("ancestor","ruleFor","stateFor","setSelection","visibleRows","syncRows","selectedFrontier"):
+        for name in ("ancestor","ruleFor","stateFor","setSelection","cacheListing","visibleRows","syncRows","selectedFrontier"):
             match=re.search(r"^    function "+name+r"\(.*?^    }",qml,re.M|re.S)
             self.assertIsNotNone(match,name)
             methods.append(match.group(0))
@@ -85,6 +85,17 @@ const fileRows={get count(){return entries.length},get(i){return entries[i]},
  insert(i,v){entries.splice(i,0,v); mutations.push(["insert",i,v.entryName])},
  remove(i,n){entries.splice(i,n); mutations.push(["remove",i,n])}}
 """+"\n".join(methods)+"""
+// A native QVariant sequence can refer to the changing backend response.
+const savedChildren=treeChildren
+const savedExpanded=expandedPaths
+treeChildren={}; expandedPaths={}
+let live=[{path:backupRoot+"/Documents",name:"Documents",directory:true},{path:backupRoot+"/Pictures",name:"Pictures",directory:true}]
+cacheListing(backupRoot,live)
+live[0].path=backupRoot+"/Documents/a"; live[0].name="a"; live[0].directory=false
+live.splice(1)
+cacheListing(backupRoot+"/Documents",live)
+assert.deepEqual(visibleRows(backupRoot,0).map(row=>[row.name,row.depth]),[["Documents",0],["a",1],["Pictures",0]])
+treeChildren=savedChildren; expandedPaths=savedExpanded
 assert.equal(stateFor(backupRoot),Qt.Checked)
 assert.equal(visibleRows(backupRoot,0).length,4)
 expandedPaths={}
