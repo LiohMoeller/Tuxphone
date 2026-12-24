@@ -24,7 +24,7 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=executable) if executable else pw.chromium.launch(channel='chrome')
     page = browser.new_page(locale='de-CH')
     mobile_page = browser.new_page(locale='de-CH', has_touch=True, is_mobile=True,
-                                   viewport={'width':375, 'height':780})
+                                   viewport={'width':390, 'height':844})
     errors = []
     page.on('pageerror',lambda e: errors.append(str(e)))
     page.on('response',lambda r: errors.append(r.url) if r.status>=400 else None)
@@ -56,7 +56,7 @@ with sync_playwright() as pw:
         test_page.wait_for_function('Math.abs(document.querySelector("#apps").getBoundingClientRect().top - 24) <= 2')
         assert abs(test_page.locator('#apps').evaluate('section => section.getBoundingClientRect().top') - legacy_top) <= 2
 
-    def exercise_viewer(test_page, code, selector, action, close_method):
+    def exercise_viewer(test_page, code, selector, action, close_method, capture=False):
         trigger = test_page.locator(selector).first
         assert trigger.get_attribute('aria-controls') == 'image-viewer'
         assert trigger.get_attribute('aria-haspopup') == 'dialog'
@@ -77,15 +77,29 @@ with sync_playwright() as pw:
         assert dialog.is_visible()
         assert dialog.get_attribute('aria-labelledby') == 'image-viewer-title'
         assert dialog.locator('#image-viewer-title').inner_text() == viewer_titles[code]
+        assert test_page.get_by_role('dialog', name=viewer_titles[code]).is_visible()
+        assert dialog.locator('.image-viewer-bar').count() == 0
+        assert dialog.locator('#image-viewer-title').evaluate('label => label.getBoundingClientRect().width <= 1 && label.getBoundingClientRect().height <= 1 && getComputedStyle(label).clipPath !== "none"')
         close = dialog.get_by_role('button', name=close_labels[code])
         assert close.evaluate('button => document.activeElement === button')
         bounds = close.bounding_box()
-        assert bounds['width'] >= 44 and bounds['height'] >= 44
+        assert bounds['width'] == 48 and bounds['height'] == 48
         assert img.get_attribute('alt') == alt
         assert img.get_attribute('src') == source
         img.evaluate('async image => { await image.decode(); }')
         assert img.evaluate('image => {const r=image.getBoundingClientRect();return image.naturalWidth > 0 && r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && Math.abs((r.width/r.height)/(image.naturalWidth/image.naturalHeight)-1) < 0.03;}')
         assert test_page.url == before
+        # Overlay is on top of the image, never in a separate header or gutter.
+        photo = img.bounding_box()
+        frame = dialog.bounding_box()
+        assert abs(photo['x']-frame['x']) <= 1 and abs(photo['y']-frame['y']) <= 1
+        assert abs(photo['width']-frame['width']) <= 1 and abs(photo['height']-frame['height']) <= 1
+        assert 0 <= bounds['x']-photo['x']
+        assert abs(bounds['y']-photo['y']-6) <= 1
+        assert abs(photo['x']+photo['width']-bounds['x']-bounds['width']-6) <= 1
+        if capture and os.environ.get('WEBSITE_QA_CAPTURE') == '1':
+            Path('qa-proof').mkdir(exist_ok=True)
+            test_page.screenshot(path='qa-proof/Tuxphone-Lightbox-Mobil.png', animations='disabled')
         # Clicking inside the lightbox leaves it open.
         if action == 'touch':
             img.tap()
@@ -95,7 +109,11 @@ with sync_playwright() as pw:
         if close_method == 'escape':
             test_page.keyboard.press('Escape')
         elif close_method == 'button':
-            close.tap() if action == 'touch' else close.click()
+            if action == 'touch':
+                # Touch near the right edge of the large target, not just its glyph.
+                test_page.touchscreen.tap(bounds['x']+bounds['width']-5,bounds['y']+bounds['height']/2)
+            else:
+                close.click()
         else:
             assert dialog.bounding_box()['x'] > 1 and dialog.bounding_box()['y'] > 1
             if action == 'touch':
@@ -187,6 +205,11 @@ with sync_playwright() as pw:
         check_anchor(page, code)
         exercise_viewer(page, code, '.programme-shot', 'keyboard', 'escape')
         exercise_viewer(page, code, '.installer-shot', 'mouse', 'backdrop')
+        mobile_page.set_viewport_size({'width':390,'height':844})
+        check_anchor(mobile_page, code)
+        exercise_viewer(mobile_page, code, '.programme-shot', 'touch', 'button', capture=(code=='de'))
+        exercise_viewer(mobile_page, code, '.installer-shot', 'touch', 'backdrop')
+        mobile_page.set_viewport_size({'width':320,'height':640})
         check_anchor(mobile_page, code)
         exercise_viewer(mobile_page, code, '.programme-shot', 'touch', 'button')
         exercise_viewer(mobile_page, code, '.installer-shot', 'touch', 'backdrop')
