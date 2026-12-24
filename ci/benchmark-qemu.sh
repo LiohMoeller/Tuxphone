@@ -2,11 +2,11 @@
 # Disposable diagnosis ONLY; no build, signing, promotion or release.
 set -euo pipefail
 repo=LiohMoeller/Tuxphone
-run=51466551095
-source=2d19edf0f29e10bfc25213c6d55207912377705e
-test_source=90faec49bfe1f75fb2af6b06b4f6fe6a6cdfcf6c
-artifact=17720581916
-digest=fdc9c0c27ca8a3d871db88f5d8ed2cac6433a37bc5650a174e3120118d7b5df3
+run=51473636590
+source=4a33821eec44848a5eb5036e441375fafad67bb6
+test_source=4a33821eec44848a5eb5036e441375fafad67bb6
+artifact=17724020530
+digest=8f5695f680c3448c3233e9650db87de455101fb26a3b23f620c7c1e0372b0b0d
 gh api "repos/$repo/actions/runs/$run" | jq -e --arg sha "$source" --arg repo "$repo" '
     .head_sha == $sha and .head_repository.full_name == $repo and .head_branch == "feature/next-phone-integration" and
     .status == "completed" and .conclusion == "failure"'
@@ -64,13 +64,41 @@ with tempfile.TemporaryDirectory() as d:
                 bootctl status --no-pager
                 stat /boot/loader/loader.conf /var/lib/tuxphone/boot-menu-default-v1
                 """)
-                test=(Path(__file__).resolve().parents[1]/"tests/greeter.py").read_text()
-                command="runuser -u _greetd -- python3 -I - <<'PYTEST'\n"+test+"\nPYTEST"
+                # The runtime-only drop-in is tested against the actual failed
+                # service, not an unsandboxed invocation of its script.
+                command = r"""
+                set -eu
+                systemctl start boot.mount
+                test "$(bootctl --print-esp-path)" = /boot
+                test ! -e /var/lib/tuxphone/boot-menu-default-v1
+                # Test only on the disposable VM snapshot. Introduce exact old default.
+                printf '# Wait a bit so we can select debug entries\ntimeout 1\n' > /boot/loader/loader.conf
+                mkdir -p /run/systemd/system/tuxphone-boot-menu.service.d
+                cat > /run/systemd/system/tuxphone-boot-menu.service.d/qa.conf <<'EOF'
+[Unit]
+Requires=boot.mount
+After=boot.mount
+
+[Service]
+ProtectSystem=no
+ReadOnlyPaths=/usr /etc -/efi
+ReadWritePaths=
+EOF
+                systemctl daemon-reload
+                systemctl reset-failed tuxphone-boot-menu.service
+                systemctl start tuxphone-boot-menu.service
+                grep -qx 'timeout 5' /boot/loader/loader.conf
+                grep -qx 'old shipped default migrated to five seconds' /var/lib/tuxphone/boot-menu-default-v1
+                systemctl show tuxphone-boot-menu.service -p Result -p ProtectSystem -p ReadOnlyPaths -p ProtectHome -p NoNewPrivileges
+                journalctl -b -u tuxphone-boot-menu.service --no-pager
+                """
                 output={}
-                ok=guest_check(agent,command,timeout=270,output=output)
+                ok=guest_check(agent,command,timeout=180,output=output)
                 print(output,flush=True)
-                if not ok: raise SystemExit("Native offscreen avatar test still failed")
-                print("Native offscreen greeter test passed on exact image.")
+                if not ok:
+                    report(agent,"systemctl status tuxphone-boot-menu.service --no-pager; journalctl -b -u tuxphone-boot-menu.service --no-pager; findmnt --target /boot/loader/loader.conf -o TARGET,FSTYPE,OPTIONS,MAJ:MIN")
+                    raise SystemExit("Sandboxed boot-menu migration failed")
+                print("Actual sandboxed service migrated the exact old default.")
     finally:
         vm.terminate()
         try: vm.wait(timeout=10)
