@@ -1,0 +1,29 @@
+name: QEMU qualification benchmark
+on:
+  pull_request:
+    paths: ['.github/workflows/qemu-benchmark.yml', 'ci/benchmark-qemu.sh', 'ci/benchmark-focus.patch']
+  workflow_dispatch:
+concurrency:
+  group: qemu-resource-benchmark-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnose:
+    if: github.repository == 'LiohMoeller/Tuxphone' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install the same QEMU dependencies as the release job
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-arm qemu-efi-aarch64 qemu-system-gui
+      - name: Diagnose the actual sysupdate D-Bus activation on exact test artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ci/benchmark-qemu.sh

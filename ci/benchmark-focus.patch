@@ -1,0 +1,86 @@
+diff --git a/qemu/test.py b/qemu/test.py
+--- a/qemu/test.py
++++ b/qemu/test.py
+@@ -521,6 +521,23 @@ def check_wizard(path):
+             wait_for(lambda: guest_check(agent, script),
+                      "Plasma setup did not inherit the German locale and wallpaper directory")
+ 
++    # Process creation does not imply the wizard has a composited surface.
++    # Under TCG it can take many seconds before its fullscreen window maps.
++    # Wait for the real non-flat wallpaper frame before opening the next app.
++    with qmp_connection(path) as qmp:
++        stable = 0
++        def composed():
++            nonlocal stable
++            width,height,pixels = screenshot(qmp,path)
++            colors = {tuple(pixels[(int(y*height)*width+int(x*width))*3:][:3])
++                      for x in (.1,.3,.5,.7,.9) for y in (.1,.3,.5,.7,.9)}
++            stable = stable + 1 if len(colors) >= 8 else 0
++            return stable >= 3
++        wait_for(composed, "Plasma setup did not render a composed frame", duration=120)
++        folder = Path(os.environ.get("RUNNER_TEMP", tempfile.gettempdir())) / "greeter-screens"
++        folder.mkdir(exist_ok=True)
++        call(qmp, "screendump", filename=str(folder / "plasma-wizard-visible.png"), format="png")
++
+ 
+ def check_flashlight(stream):
+     report(stream, "id messagebus; stat -c '%a %u:%g %n' /usr/lib/dbus-1.0/dbus-daemon-launch-helper")
+@@ -621,6 +638,7 @@ def check_plasma(path):
+ 
+ from PySide6.QtGui import QGuiApplication
+ from PySide6.QtQml import QQmlApplicationEngine
++from PySide6.QtCore import QTimer
+ 
+ app = QGuiApplication([])
+ engine = QQmlApplicationEngine()
+@@ -668,6 +686,13 @@ def ready():
+     window.frameSwapped.disconnect(ready)
+ 
+ window.frameSwapped.connect(ready)
++# Ask the compositor to foreground this disposable test app if the
++# native first-run wizard just claimed focus. No system UI is disabled.
++activation = QTimer(window)
++activation.setInterval(2000)
++activation.timeout.connect(lambda: window.requestActivate() if not window.isActive() else None)
++activation.start()
++window.requestActivate()
+ engine.quit.connect(app.quit)
+ raise SystemExit(app.exec())
+ '''
+@@ -719,8 +744,25 @@ def check_keyboard(path):
+             wait_for(lambda: guest_check(
+                 agent, 'test -f "/run/user/$(id -u user)/tuxphone-keyboard-probe"'),
+                 "Qt input probe did not render in Plasma Mobile")
+-            time.sleep(3)
+-            width, height, before = screenshot(qmp, path)
++            # A frame-swapped signal can be emitted even while another
++            # fullscreen window is in front. Require the actual visible probe
++            # including its input field, not merely a ready file or a delay.
++            def probe_frame():
++                width,height,pixels=screenshot(qmp,path)
++                def pixel(x,y):
++                    i=(int(height*y)*width+int(width*x))*3
++                    return tuple(pixels[i:i+3])
++                return (width,height,pixels) if (
++                    all(pixel(x,y)==(40,73,103) for x,y in
++                        ((.1,.15),(.9,.15),(.1,.45),(.9,.45),(.2,.8),(.8,.8)))
++                    and pixel(.5,.25)==(27,40,54)) else None
++            before_frame=None
++            def visible_probe():
++                nonlocal before_frame
++                before_frame=probe_frame()
++                return before_frame is not None
++            wait_for(visible_probe, "Qt input probe did not become visible above the native setup wizard", duration=90)
++            width,height,before=before_frame
+             keyboard_query = r'''
+                 address="unix:path=/run/user/$(id -u user)/bus"
+                 setpriv --reuid=user --regid=user --init-groups \
+@@ -734,6 +776,8 @@ def check_keyboard(path):
+             folder.mkdir(exist_ok=True)
+             call(qmp, "screendump", filename=str(folder / "keyboard-probe-before.png"), format="png")
+             for attempt in range(3):
++                wait_for(visible_probe, "Qt input probe lost foreground before touch", duration=30)
++                width,height,before=before_frame
+                 tap(qmp, 0.5, 0.25)
+                 try:
+                     wait_for(lambda: guest_check(agent, keyboard_query + "visible | grep -qx 'b true'"),
