@@ -1,0 +1,11 @@
+[Unit]
+Description=Check whether the optional Tuxphone donation reminder is due
+PartOf=graphical-session.target
+ConditionUser=!@system
+ConditionUser=!_greetd
+ConditionUser=!root
+
+[Timer]
+OnActiveSec=2min
+OnCalendar=daily
+AccuracySec=1min

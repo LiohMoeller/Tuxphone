@@ -1,0 +1,15 @@
+[Unit]
+Description=Tuxphone optional donation reminder
+PartOf=graphical-session.target
+ConditionUser=!@system
+ConditionUser=!_greetd
+ConditionUser=!root
+Wants=dbus.socket
+After=dbus.socket graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I /usr/lib/tuxphone/donation.py
+UMask=0077
+NoNewPrivileges=yes
+TimeoutStopSec=10s
