@@ -63,9 +63,9 @@ class Backend(unittest.TestCase):
         import re, subprocess
         node=shutil.which("node")
         if not node: self.skipTest("Node.js not installed")
-        qml=(Path(__file__).resolve().parents[1]/"mobile/backup-kcm/ui/main.qml").read_text()
+        qml=(Path(__file__).resolve().parent/"backup-kcm/ui/main.qml").read_text()
         methods=[]
-        for name in ("ancestor","ruleFor","stateFor","setSelection","visibleRows","selectedFrontier"):
+        for name in ("ancestor","ruleFor","stateFor","setSelection","visibleRows","syncRows","selectedFrontier"):
             match=re.search(r"^    function "+name+r"\(.*?^    }",qml,re.M|re.S)
             self.assertIsNotNone(match,name)
             methods.append(match.group(0))
@@ -79,9 +79,28 @@ let treeChildren={
  [backupRoot+"/Documents"]:[{path:backupRoot+"/Documents/a",name:"a",directory:false},{path:backupRoot+"/Documents/b",name:"b",directory:false}],
 }
 let expandedPaths={[backupRoot+"/Documents"]:true}
+let displayedRows=[]
+const entries=[], mutations=[]
+const fileRows={get count(){return entries.length},get(i){return entries[i]},
+ insert(i,v){entries.splice(i,0,v); mutations.push(["insert",i,v.entryName])},
+ remove(i,n){entries.splice(i,n); mutations.push(["remove",i,n])}}
 """+"\n".join(methods)+"""
 assert.equal(stateFor(backupRoot),Qt.Checked)
 assert.equal(visibleRows(backupRoot,0).length,4)
+expandedPaths={}
+displayedRows=visibleRows(backupRoot,0); syncRows()
+assert.deepEqual(entries.map(row=>row.entryName),["Documents","Pictures"])
+mutations.length=0
+expandedPaths={[backupRoot+"/Documents"]:true}
+displayedRows=visibleRows(backupRoot,0); syncRows()
+assert.deepEqual(entries.map(row=>row.entryName),["Documents","a","b","Pictures"])
+assert.deepEqual(mutations,[["insert",1,"a"],["insert",2,"b"]])
+mutations.length=0
+expandedPaths={}
+displayedRows=visibleRows(backupRoot,0); syncRows()
+assert.deepEqual(entries.map(row=>row.entryName),["Documents","Pictures"])
+assert.deepEqual(mutations,[["remove",1,2]])
+expandedPaths={[backupRoot+"/Documents"]:true}
 setSelection(backupRoot+"/Documents/a",false)
 assert.equal(stateFor(backupRoot),Qt.PartiallyChecked)
 assert.equal(stateFor(backupRoot+"/Documents"),Qt.PartiallyChecked)
