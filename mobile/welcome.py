@@ -146,14 +146,10 @@ class RoundAvatarProvider(QQuickImageProvider):
         circle = QPainterPath()
         circle.addEllipse(QRectF(0, 0, extent, extent))
         painter.setClipPath(circle)
-        # Transparent mascot images fit within the circle; opaque photos are
-        # cropped centrally to fill it instead of being distorted.
-        fit = picture.hasAlphaChannel()
-        if fit:
-            inner = extent * 0.78
-            scale = min(inner / picture.width(), inner / picture.height())
-        else:
-            scale = max(extent / picture.width(), extent / picture.height())
+        # Match Kirigami.Avatar: a centred cover crop, preserving original
+        # transparency. A PNG can have an alpha channel even when all pixels
+        # are opaque (for example an existing picture saved by KDE Users).
+        scale = max(extent / picture.width(), extent / picture.height())
         w,h = picture.width()*scale,picture.height()*scale
         painter.drawImage(QRectF((extent-w)/2, (extent-h)/2, w, h), picture)
         painter.end()
