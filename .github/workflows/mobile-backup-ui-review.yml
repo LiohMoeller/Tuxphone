@@ -1,0 +1,72 @@
+name: Plasma Mobile native portrait review
+on:
+  pull_request:
+    branches: [feature/next-phone-integration]
+    paths:
+      - 'tests/mobile-backup-review.py'
+      - '.github/workflows/mobile-backup-ui-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    if: github.repository == 'LiohMoeller/Tuxphone' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 55
+    env:
+      REVIEW_SCOPE: 'help'
+      SOURCE_RUN: '51568643348'
+      SOURCE_SHA: 'd1848f970bb2068a5e6871cd1c54b9ed09eef0e1'
+      ARTIFACT_ID: '17761264170'
+      ARTIFACT_DIGEST: '2c16fd7c72d38b98a0843767c461ac09c31c0ccb555bed8bb705e81eebbe7061'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate exact already built test image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Visual qualification can run concurrently with the full OTA VM.
+          # No publish/signing, and no change to the source image.
+          git diff --exit-code "$SOURCE_SHA" HEAD -- . ':!tests/mobile-backup-review.py' ':!.github/workflows/mobile-backup-ui-review.yml'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" |
+            jq -e --arg sha "$SOURCE_SHA" --arg repo "$GITHUB_REPOSITORY" '.head_sha == $sha and .head_repository.full_name == $repo and .head_branch == "feature/next-phone-integration"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/jobs?per_page=100" |
+            jq -e 'any(.jobs[]; .name == "ota / vm" and any(.steps[]; .name == "Build and audit QEMU image" and .conclusion == "success"))'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" |
+            jq -e --argjson id "$SOURCE_RUN" --arg digest "sha256:$ARTIFACT_DIGEST" --arg sha "$SOURCE_SHA" '.workflow_run.id == $id and .workflow_run.head_sha == $sha and .name == "Tuxphone-qemu-ota-arm64" and .expired == false and .digest == $digest'
+          mkdir -p out/qemu
+          curl --fail --silent --show-error --location --retry 3 \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header 'Accept: application/vnd.github+json' \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" -o "$RUNNER_TEMP/phone-image.zip"
+          printf '%s  %s\n' "$ARTIFACT_DIGEST" "$RUNNER_TEMP/phone-image.zip" | sha256sum --strict -c -
+          unzip -q "$RUNNER_TEMP/phone-image.zip" -d out/qemu
+          rm -f "$RUNNER_TEMP/phone-image.zip"
+          (cd out/qemu && sha256sum -c SHA256SUMS)
+      - name: Native handset profile and encrypted backup screenshots
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-arm qemu-efi-aarch64 qemu-system-gui imagemagick tesseract-ocr tesseract-ocr-deu
+          cd out/qemu
+          before=$(sha256sum SHA256SUMS)
+          set +e
+          python3 ../../tests/mobile-backup-review.py
+          result=$?
+          set -e
+          test "$(sha256sum SHA256SUMS)" = "$before"
+          sha256sum -c SHA256SUMS
+          exit "$result"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: phone-portrait-review
+          path: |
+            ${{ runner.temp }}/backup-mobile-review/*.png
+            ${{ runner.temp }}/greeter-screens/*.png
+          if-no-files-found: warn
