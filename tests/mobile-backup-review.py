@@ -69,49 +69,112 @@ def wait_frame(qmp, name, phrases, seconds=100):
     raise SystemExit(f"Missing or ambiguous visual labels in {name}: {phrases}")
 
 
+FIXTURE = 'set -eu\n# Entirely inside the disposable VM; never a real Nextcloud.\nbase=/tmp/tuxphone-qa-webdav\ninstall -d -m755 "$base" "$base/repo/remote.php/dav/files/test"\nopenssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \\\n    -addext subjectAltName=DNS:localhost,IP:127.0.0.1 \\\n    -keyout "$base/key.pem" -out "$base/cert.pem" >/dev/null 2>&1\nchmod 644 "$base/cert.pem"\nsystemd-run --unit=tuxphone-qa-webdav --service-type=exec /usr/bin/rclone serve webdav "$base/repo" \\\n    --addr 127.0.0.1:18443 --cert "$base/cert.pem" --key "$base/key.pem" \\\n    --user test --pass disposable-webdav-token\nfor i in $(seq 1 30); do\n    if test "$(curl --noproxy \'*\' --cacert "$base/cert.pem" -s -o /dev/null -w \'%{http_code}\' https://127.0.0.1:18443/ || true)" = 401; then break; fi\n    sleep 1\ndone\ntest "$(curl --noproxy \'*\' --cacert "$base/cert.pem" -s -o /dev/null -w \'%{http_code}\' https://127.0.0.1:18443/)" = 401\nsession sh -ec \'\n  mkdir -p "$HOME/Documents" "$HOME/Pictures"\n  printf "Willkommen bei Tuxphone.\\n" > "$HOME/Documents/Willkommen.txt"\n  printf "Synthetic photo list.\\n" > "$HOME/Pictures/Ferien.txt"\n\'\nprintf \'%s\\n\' \'{"action":"configure","kind":"nextcloud","server":"https://127.0.0.1:18443","username":"test","token":"disposable-webdav-token","folder":"Tuxphone-Backup","password":"disposable-test-only","mode":"new","unmeteredOnly":false}\' |\n    session /usr/bin/python3 -I /usr/lib/tuxphone/backupctl.py | tee "$base/configure.json"\npython3 -c \'import json,sys; assert json.load(open(sys.argv[1]))["ok"]\' "$base/configure.json"\nprintf \'%s\\n\' \'{"action":"backup"}\' |\n    session /usr/bin/python3 -I /usr/lib/tuxphone/backupctl.py | tee "$base/backup.json"\npython3 -c \'import json,sys; d=json.load(open(sys.argv[1])); assert d["ok"] and d["lastBackup"]\' "$base/backup.json"\nprintf \'%s\\n\' \'{"action":"options","unmeteredOnly":true}\' |\n    session /usr/bin/python3 -I /usr/lib/tuxphone/backupctl.py | tee "$base/options.json"\npython3 -c \'import json,sys; d=json.load(open(sys.argv[1])); assert d["ok"] and d["unmeteredOnly"]\' "$base/options.json"\n'
+
+SESSION = r"""
+set -eu
+runtime=/run/user/$(id -u user)
+pid=$(pgrep -u user -x plasmashell | head -1)
+display=$(tr '\000' '\n' </proc/$pid/environ | sed -n 's/^WAYLAND_DISPLAY=//p' | head -1)
+test -n "$display"
+session() {
+    runuser -u user -- env HOME=/home/user XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" PLASMA_PLATFORM=phone:handset \
+        LANG=de_CH.UTF-8 LANGUAGE=de_CH LC_MESSAGES=de_CH.UTF-8 \
+        SSL_CERT_FILE=/tmp/tuxphone-qa-webdav/cert.pem CURL_CA_BUNDLE=/tmp/tuxphone-qa-webdav/cert.pem \
+        NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost "$@"
+}
+"""
+
 def review(path):
     with socket.socket(socket.AF_UNIX) as sock, vmtest.qmp_connection(path) as qmp:
-        sock.settimeout(50)
+        sock.settimeout(65)
         sock.connect(path)
         with sock.makefile("rwb") as agent:
-            script = r"""
-                set -eu
-                runtime=/run/user/$(id -u user)
-                pid=$(pgrep -u user -x plasmashell | head -1)
-                display=$(tr '\000' '\n' </proc/$pid/environ | sed -n 's/^WAYLAND_DISPLAY=//p' | head -1)
-                test -n "$display"
-                session() {
-                    runuser -u user -- env XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
-                        DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" PLASMA_PLATFORM=phone:handset \
-                        LANG=de_CH.UTF-8 LANGUAGE=de_CH LC_MESSAGES=de_CH.UTF-8 "$@"
-                }
-                session plasma-settings --help | grep -q -- --module
-                session plasma-settings --list --formfactor handset | grep -q '^kcm_tuxphone_backup '
-                session plasma-settings --formfactor handset --module kcm_tuxphone_backup \
-                        >/home/user/backup-review.log 2>&1
-            """
-            # QGA starts a foreground process asynchronously; the VM is disposable.
-            process = vmtest.call(agent, "guest-exec", path="/bin/sh", arg=["-c", script])["pid"]
-            try:
-                vmtest.wait_for(lambda: vmtest.guest_check(agent, r"""
+            def run(shell, timeout=90):
+                out={}
+                ok=vmtest.guest_check(agent, SESSION+shell, timeout=timeout, output=out)
+                if not ok:
+                    print(out, flush=True)
+                    raise RuntimeError("Native handset setup command failed")
+                return out["out-data"]
+            def launch(module):
+                run("pkill -u user -x plasma-settings || true; sleep 2")
+                cmd=SESSION+f"session plasma-settings --formfactor handset --module {module} >/home/user/qa-settings.log 2>&1"
+                process=vmtest.call(agent,"guest-exec",path="/bin/sh",arg=["-c",cmd])["pid"]
+                vmtest.wait_for(lambda: vmtest.guest_check(agent, f"""
                     for pid in $(pgrep -u user -x plasma-settings); do
-                        grep -q '/kcm_tuxphone_backup.so' /proc/$pid/maps && exit 0
+                        grep -q '/{module}.so' /proc/$pid/maps && exit 0
                     done
                     exit 1
-                """), "Native Backup KCM was not loaded into Plasma Settings", duration=120)
-                _, points = wait_frame(qmp, "01-backup", ["Datensicherung einrichten", "Sichere deine Dateien"])
-                width, height, _ = vmtest.screenshot(qmp, path)
-                x, y = points[0]
-                vmtest.tap(qmp, x / width, y / height)
-                wait_frame(qmp, "02-nextcloud-setup", ["Nextcloud-Server"], seconds=100)
-                result = vmtest.call(agent, "guest-exec-status", pid=process)
-                assert not result["exited"], "Plasma Settings exited while displaying Backup"
-                print("Verified native handset KCM and real Nextcloud setup dialog.", flush=True)
+                """), "Native settings plugin not loaded",duration=120)
+                return process
+            def point(name, phrases, index=0, seconds=100):
+                _, points=wait_frame(qmp,name,phrases,seconds=seconds)
+                width,height,_=vmtest.screenshot(qmp,path)
+                x,y=points[index]
+                return x/width,y/height
+            try:
+                display=run(r"""
+                    session kscreen-doctor -o
+                    output=$(session kscreen-doctor -o | sed -n 's/^Output: \([0-9][0-9]*\).*/\1/p' | head -1)
+                    test -n "$output"
+                    session kscreen-doctor "output.$output.scale.2"
+                    sleep 4
+                    session kscreen-doctor -o
+                """)
+                print(display,flush=True)
+                assert re.search(r'Scale:\s*2(?:\.0+)?\b',display,re.I), "Missing handset output scale"
+                w,h,_=vmtest.screenshot(qmp,path)
+                assert (w,h)==(720,1280),(w,h)
+                run("session plasma-settings --help | grep -q -- --module; session plasma-settings --list --formfactor handset | grep -q '^kcm_tuxphone_backup '")
+                launch("kcm_tuxphone_profile")
+                _,y=point("01-profile",["Name","PIN ändern"])
+                time.sleep(4)
+                capture(qmp,"01-profile")
+                # Native avatar button is centered above the Name row.
+                vmtest.tap(qmp,.5,max(.12,y-.13))
+                point("02-profile-avatar",["Plasma-Bild auswählen","Bilddatei auswählen"])
+                time.sleep(8)
+                capture(qmp,"02-profile-avatar")
+                vmtest.swipe(qmp,.5,.59,.34)
+                time.sleep(6)
+                capture(qmp,"03-profile-avatar-scrolled")
+                launch("kcm_tuxphone_profile")
+                vmtest.tap(qmp,*point("01-profile",["PIN ändern"]))
+                point("04-profile-pin",["Aktuelle PIN","Neue PIN","PIN wiederholen"])
+                capture(qmp,"04-profile-pin")
+                launch("kcm_tuxphone_backup")
+                vmtest.tap(qmp,*point("05-backup-unconfigured",["Datensicherung einrichten"]))
+                point("06-nextcloud-setup",["Nextcloud-Server"])
+                capture(qmp,"06-nextcloud-setup")
+                run("pkill -u user -x plasma-settings || true")
+                run(FIXTURE,timeout=600)
+                launch("kcm_tuxphone_backup")
+                point("07-backup",["Sicherungen aufbewahren"])
+                capture(qmp,"07-backup")
+                x,y=point("07-backup",["Sichere deine Dateien"])
+                vmtest.tap(qmp,.94,y)
+                point("08-backup-help",["Was wird gesichert"])
+                capture(qmp,"08-backup-help")
+                vmtest.swipe(qmp,.5,.66,.35)
+                time.sleep(2)
+                capture(qmp,"09-backup-help-scrolled")
+                launch("kcm_tuxphone_backup")
+                for i in range(5):
+                    frame=capture(qmp,"10-restore-entry")
+                    if len(find_phrase(text_boxes(frame),"Dateien wiederherstellen"))==1: break
+                    vmtest.swipe(qmp,.5,.80,.38)
+                vmtest.tap(qmp,*point("10-restore-entry",["Dateien wiederherstellen"]))
+                point("11-restore",["Tuxphone","Documents"])
+                vmtest.tap(qmp,*point("11-restore",["Documents"]))
+                point("12-restore-expanded",["Documents","Willkommen.txt","Pictures"],seconds=120)
+                capture(qmp,"12-restore-expanded")
+                print("Verified real handset profile, PIN dialog, Nextcloud setup, encrypted TLS backup, and expanded restore tree.",flush=True)
             except BaseException:
-                capture(qmp, "99-failure")
-                vmtest.report(agent, "tail -80 /home/user/backup-review.log; pgrep -a -u user plasma-settings || true")
+                capture(qmp,"99-failure")
+                vmtest.report(agent,"tail -80 /home/user/qa-settings.log; pgrep -a -u user plasma-settings || true")
                 raise
-
 
 def main():
     with tempfile.TemporaryDirectory() as tmp:

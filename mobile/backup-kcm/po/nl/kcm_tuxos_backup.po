@@ -165,14 +165,8 @@ msgstr "Nextcloud-server"
 msgid "The backup server is not reachable. Check your connection."
 msgstr "De back-upserver is niet bereikbaar. Controleer je verbinding."
 
-msgid "Waiting for an unmetered connection."
-msgstr "Wachten op een verbinding zonder datalimiet."
-
 msgid "Do not back up Downloads"
 msgstr "Downloads niet back-uppen"
-
-msgid "Only back up over unmetered connections"
-msgstr "Alleen back-uppen via verbindingen zonder datalimiet"
 
 msgid "The automatic backup will resume when the connection is available."
 msgstr "De automatische back-up wordt hervat zodra de verbinding beschikbaar is."
@@ -210,8 +204,8 @@ msgstr "90 dagen"
 msgid "Change retention"
 msgstr "Bewaartermijn wijzigen"
 
-msgid "Older backups from this device will be removed only after a successful new backup. The latest backup is always kept."
-msgstr "Oudere back-ups van dit apparaat worden pas na een nieuwe geslaagde back-up verwijderd. De nieuwste back-up blijft altijd bewaard."
+msgid "Only older backup copies from this device will be deleted at your backup destination after a new backup succeeds. Your original files and other devices' backups are not affected. The latest backup is always kept."
+msgstr "Alleen oudere back-upkopieën van dit apparaat worden op de back-uplocatie verwijderd nadat een nieuwe back-up is gelukt. Je originele bestanden en back-ups van andere apparaten blijven onaangetast. De nieuwste back-up blijft altijd behouden."
 
 msgid "The backup was saved, but old versions could not be cleaned up."
 msgstr "De back-up is opgeslagen, maar oude versies konden niet worden opgeruimd."
@@ -225,26 +219,62 @@ msgstr "Help"
 msgid "Backup help"
 msgstr "Hulp bij back-ups"
 
-msgid "Your personal files, settings and app data are backed up. Installed Flatpak programs, caches and the trash are excluded. Downloads can be excluded."
-msgstr "Je persoonlijke bestanden, instellingen en appgegevens worden geback-upt. Geïnstalleerde Flatpak-programma’s, caches en de prullenbak zijn uitgesloten. Downloads kunnen worden uitgesloten."
-
-msgid "In Nextcloud, create an app password under Personal settings → Security. Choose a separate backup password and keep it safe."
-msgstr "Maak in Nextcloud een appwachtwoord via Persoonlijke instellingen → Beveiliging. Kies een apart back-upwachtwoord en bewaar het veilig."
-
-msgid "Automatic backups run only when you enable a schedule. Cloud backups can wait for an unmetered connection."
-msgstr "Automatische back-ups worden alleen gemaakt als je een schema activeert. Cloudback-ups kunnen wachten op een verbinding zonder datalimiet."
-
-msgid "Choose how long to keep backups. Older versions from this device are removed after a successful new backup. The latest is always kept."
-msgstr "Kies hoelang je back-ups wilt bewaren. Oudere versies van dit apparaat worden na een nieuwe geslaagde back-up verwijderd. De nieuwste blijft altijd behouden."
-
-msgid "Restore individual files or a full backup into a new folder. You can also reinstall saved apps from known sources. Current files are not overwritten."
-msgstr "Herstel losse bestanden of een volledige back-up naar een nieuwe map. Je kunt ook opgeslagen apps van bekende bronnen opnieuw installeren. Huidige bestanden worden niet overschreven."
-
-msgid "An external drive also protects you if the computer's internal drive fails."
-msgstr "Een externe schijf beschermt je ook als de interne schijf van je computer uitvalt."
-
 msgid "Keep encrypted versions of your personal files on Nextcloud. You can recover individual files or a whole backup."
 msgstr "Bewaar versleutelde versies van je persoonlijke bestanden op Nextcloud. Je kunt afzonderlijke bestanden of een volledige back-up herstellen."
 
 msgid "Keep your backup password somewhere safe, separately from your phone."
 msgstr "Bewaar je back-upwachtwoord op een veilige plek, apart van je telefoon."
+
+msgid "What is backed up?"
+msgstr "Wat wordt er bewaard?"
+
+msgid "Your photos, documents, personal settings and app data are saved. Installed Flatpak apps can be downloaded again, so they are not copied. Temporary files and items in the Trash are not backed up. You can also exclude Downloads."
+msgstr "Je foto's, documenten, persoonlijke instellingen en appgegevens worden opgeslagen. Geïnstalleerde Flatpak-apps worden niet gekopieerd, omdat je ze opnieuw kunt downloaden. Tijdelijke bestanden en de inhoud van de prullenbak worden niet opgeslagen. Je kunt ook Downloads uitsluiten."
+
+msgid "Set up Nextcloud"
+msgstr "Nextcloud instellen"
+
+msgid "Your encrypted backup is stored in Nextcloud. Create an app password there under Personal settings → Security to connect your account. Choose a separate password to encrypt your backup and keep it somewhere safe: you will need it to recover your files."
+msgstr "Je versleutelde back-up wordt opgeslagen in Nextcloud. Maak daar onder Persoonlijke instellingen → Beveiliging een app-wachtwoord aan om je account te verbinden. Kies een apart wachtwoord om je back-up te versleutelen en bewaar het veilig: je hebt het nodig om je bestanden terug te halen."
+
+msgid "Back up automatically"
+msgstr "Automatisch back-ups maken"
+
+msgid "Choose daily or weekly backups, or start one yourself. With Nextcloud, you can avoid mobile data and metered connections. Scheduled backups wait until a suitable connection is available."
+msgstr "Kies dagelijkse of wekelijkse back-ups, of start er zelf een. Met Nextcloud kun je mobiele data en verbindingen met een datalimiet vermijden. Geplande back-ups wachten op een geschikte verbinding."
+
+msgid "How long to keep your backups"
+msgstr "Hoelang je je back-ups bewaart"
+
+msgid "If you set a time limit, only older backup copies from this device are deleted at your backup destination, and only after a new backup succeeds. Your original files and backups from other devices are never deleted. Your latest backup is always kept."
+msgstr "Als je een bewaartermijn instelt, worden alleen oudere back-upkopieën van dit apparaat op de back-uplocatie verwijderd, en pas nadat een nieuwe back-up is gelukt. Je originele bestanden en back-ups van andere apparaten worden nooit verwijderd. De nieuwste back-up blijft altijd behouden."
+
+msgid "Get your files back"
+msgstr "Haal je bestanden terug"
+
+msgid "Choose a date to recover a file, a folder or a whole backup. Your recovered files go into a new folder, so nothing is overwritten. If you wish, you can also reinstall saved Flatpak apps from your existing trusted sources."
+msgstr "Kies een datum om een bestand, map of volledige back-up terug te halen. Herstelde bestanden komen in een nieuwe map, zodat niets wordt overschreven. Als je wilt, kun je ook opgeslagen Flatpak-apps opnieuw installeren vanuit je bestaande vertrouwde bronnen."
+
+msgid "Avoid mobile data and metered connections"
+msgstr "Mobiele data en verbindingen met datalimiet vermijden"
+
+msgid "Only runs Nextcloud backups when your device reports a connection without a data limit."
+msgstr "Maakt alleen een Nextcloud-back-up als je apparaat een verbinding zonder datalimiet herkent."
+
+msgid "Waiting for a connection without a data limit."
+msgstr "Wachten op een verbinding zonder datalimiet."
+
+
+
+
+
+
+
+msgid "Show hidden files"
+msgstr "Verborgen bestanden tonen"
+
+msgid "Backup password"
+msgstr "Back-upwachtwoord"
+
+msgid "Enter the password you used to encrypt this backup."
+msgstr "Voer het wachtwoord in waarmee je de back-up hebt versleuteld."

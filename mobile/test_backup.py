@@ -59,6 +59,93 @@ class Backend(unittest.TestCase):
         self.assertEqual(env["RCLONE_CONFIG_TUXOS_VENDOR"],"other")
         self.assertNotIn("disposable-token",str(env))
 
+    def test_restore_tree_selection(self):
+        import re, subprocess
+        node=shutil.which("node")
+        if not node: self.skipTest("Node.js not installed")
+        qml=(Path(__file__).resolve().parent/"backup-kcm/ui/main.qml").read_text()
+        methods=[]
+        for name in ("ancestor","ruleFor","stateFor","setSelection","cacheListing","visibleRows","syncRows","selectedFrontier"):
+            match=re.search(r"^    function "+name+r"\(.*?^    }",qml,re.M|re.S)
+            self.assertIsNotNone(match,name)
+            methods.append(match.group(0))
+        script="""
+const assert=require("node:assert/strict")
+const Qt={Unchecked:0,PartiallyChecked:1,Checked:2}
+const backupRoot="/home/user", reinstall={checked:false}
+let selectionRules={[backupRoot]:true}, showHidden=false
+let treeChildren={
+ [backupRoot]:[{path:backupRoot+"/Documents",name:"Documents",directory:true},{path:backupRoot+"/Pictures",name:"Pictures",directory:true},{path:backupRoot+"/.config",name:".config",directory:true}],
+ [backupRoot+"/Documents"]:[{path:backupRoot+"/Documents/a",name:"a",directory:false},{path:backupRoot+"/Documents/b",name:"b",directory:false}],
+}
+let expandedPaths={[backupRoot+"/Documents"]:true}
+let displayedRows=[]
+const entries=[], mutations=[]
+const fileRows={get count(){return entries.length},get(i){return entries[i]},
+ insert(i,v){entries.splice(i,0,v); mutations.push(["insert",i,v.entryName])},
+ remove(i,n){entries.splice(i,n); mutations.push(["remove",i,n])}}
+"""+"\n".join(methods)+"""
+// A native QVariant sequence can refer to the changing backend response.
+const savedChildren=treeChildren
+const savedExpanded=expandedPaths
+treeChildren={}; expandedPaths={}
+let live=[{path:backupRoot+"/Documents",name:"Documents",directory:true},{path:backupRoot+"/Pictures",name:"Pictures",directory:true}]
+cacheListing(backupRoot,live)
+live[0].path=backupRoot+"/Documents/a"; live[0].name="a"; live[0].directory=false
+live.splice(1)
+cacheListing(backupRoot+"/Documents",live)
+assert.deepEqual(visibleRows(backupRoot,0).map(row=>[row.name,row.depth]),[["Documents",0],["a",1],["Pictures",0]])
+treeChildren=savedChildren; expandedPaths=savedExpanded
+assert.equal(stateFor(backupRoot),Qt.Checked)
+assert.equal(visibleRows(backupRoot,0).length,4)
+expandedPaths={}
+displayedRows=visibleRows(backupRoot,0); syncRows()
+assert.deepEqual(entries.map(row=>row.entryName),["Documents","Pictures"])
+mutations.length=0
+expandedPaths={[backupRoot+"/Documents"]:true}
+displayedRows=visibleRows(backupRoot,0); syncRows()
+assert.deepEqual(entries.map(row=>row.entryName),["Documents","a","b","Pictures"])
+assert.deepEqual(mutations,[["insert",1,"a"],["insert",2,"b"]])
+mutations.length=0
+expandedPaths={}
+displayedRows=visibleRows(backupRoot,0); syncRows()
+assert.deepEqual(entries.map(row=>row.entryName),["Documents","Pictures"])
+assert.deepEqual(mutations,[["remove",1,2]])
+expandedPaths={[backupRoot+"/Documents"]:true}
+setSelection(backupRoot+"/Documents/a",false)
+assert.equal(stateFor(backupRoot),Qt.PartiallyChecked)
+assert.equal(stateFor(backupRoot+"/Documents"),Qt.PartiallyChecked)
+assert.deepEqual(selectedFrontier(backupRoot),[backupRoot+"/Documents/b",backupRoot+"/Pictures",backupRoot+"/.config"])
+setSelection(backupRoot,false)
+assert.equal(stateFor(backupRoot),Qt.Unchecked)
+assert.deepEqual(selectedFrontier(backupRoot),[])
+setSelection(backupRoot+"/Documents",true)
+assert.equal(stateFor(backupRoot),Qt.PartiallyChecked)
+assert.deepEqual(selectedFrontier(backupRoot),[backupRoot+"/Documents"])
+setSelection(backupRoot,true)
+assert.equal(stateFor(backupRoot),Qt.Checked)
+assert.deepEqual(selectedFrontier(backupRoot),[backupRoot])
+setSelection(backupRoot+"/Documents",false)
+setSelection(backupRoot+"/Documents/a",true)
+assert.deepEqual(selectedFrontier(backupRoot),[backupRoot+"/Documents/a",backupRoot+"/Pictures",backupRoot+"/.config"])
+"""
+        subprocess.run([node,"-e",script],check=True)
+
+    def test_selected_restore_arguments(self):
+        fake_id="a"*64
+        with patch.object(b,"require_config",return_value={}),patch.object(b,"restic") as restic:
+            result=b.restore({"id":fake_id,"paths":["/home/user/Documents/a [*?].txt","/home/user/Pictures","/home/user/Pictures"]})
+            args=restic.call_args.args[1:]
+            self.assertIn("--verify",args)
+            self.assertIn("--overwrite",args)
+            self.assertIn("never",args)
+            self.assertIn("--include="+b.pattern("/home/user/Documents/a [*?].txt"),args)
+            self.assertEqual(args.count("--include=/home/user/Pictures"),1)
+            self.assertTrue(Path(result["target"]).is_dir())
+            for data in ({"paths":[]},{"paths":["/"]},{"paths":["/home/../etc"]},{"paths":["/home/user"],"path":"/"},{"paths":["/home/user"],"installApps":True},{"paths":"bad"}):
+                with self.assertRaisesRegex(b.Error,"invalid"):
+                    b.restore(dict(data,id=fake_id))
+
     def test_real_roundtrip(self):
         restic=os.environ.get("TEST_RESTIC") or shutil.which(b.RESTIC)
         if not restic: self.skipTest("restic not installed")
@@ -95,6 +182,10 @@ class Backend(unittest.TestCase):
             restored=Path(result["target"])/str(f).lstrip("/")
             self.assertEqual(restored.read_text(),"first version")
             self.assertEqual(f.read_text(),"second version")
+            selected=Path(b.restore({"id":original,"paths":[str(f),str(appdata)]})["target"])
+            self.assertEqual((selected/str(f).lstrip("/")).read_text(),"first version")
+            self.assertEqual((selected/str(appdata).lstrip("/")).read_text(),"personal app data")
+            self.assertFalse((selected/str(downloaded).lstrip("/")).exists())
             whole=Path(b.restore({"id":original,"path":"/"})["target"])
             self.assertEqual((whole/str(f).lstrip("/")).read_text(),"first version")
             self.assertFalse((whole/str(b.ROOT).lstrip("/")).exists())
@@ -120,6 +211,13 @@ class Backend(unittest.TestCase):
     def test_webdav_roundtrip(self):
         restic=os.environ.get("TEST_RESTIC") or shutil.which(b.RESTIC)
         self.assertTrue(restic and shutil.which(b.RCLONE))
+        # Exercise the phone's actual Nextcloud-only runtime policy, not just
+        # the desktop-compatible helper defaults used by the local tests.
+        for obj, value in {"PHONE":True,"PRODUCT":"Tuxphone","PREFIX":"tuxphone-backup",
+                           "TAG":"tuxphone-home","ROOT":self.home/".config/tuxphone-backup",
+                           "RECOVERY":self.home/"Tuxphone-Recovered"}.items():
+            override=patch.object(b,obj,value)
+            override.start();self.addCleanup(override.stop)
         server_root=self.repo/"remote.php/dav/files/test"
         server_root.mkdir(parents=True)
         key=self.repo.parent/"localhost.key"
@@ -154,7 +252,7 @@ class Backend(unittest.TestCase):
         else: self.fail("Disposable TLS WebDAV server did not start")
         with patch.object(b,"RESTIC",restic),patch.object(b,"unmetered",return_value=True),patch.dict(os.environ,{"SSL_CERT_FILE":str(cert),"CURL_CA_BUNDLE":str(cert),"NO_PROXY":"127.0.0.1,localhost","no_proxy":"127.0.0.1,localhost","PATH":str(Path(b.RCLONE).parent)+":"+os.environ["PATH"]}):
             data={"kind":"nextcloud","server":url,"username":"test","token":"disposable-webdav-token",
-                  "folder":"TuxOS-Backup","password":"disposable-test-only","mode":"new"}
+                  "folder":"Tuxphone-Backup","password":"disposable-test-only","mode":"new"}
             try:
                 b.configure(data)
             except b.Error:
@@ -164,10 +262,21 @@ class Backend(unittest.TestCase):
                 raise
             file=self.home/"document.txt"
             file.write_text("encrypted remote backup")
+            photos=self.home/"Pictures"
+            photos.mkdir()
+            photo=photos/"example [*?].txt"
+            photo.write_text("encrypted photo")
+            excluded=self.home/"not-selected.txt"
+            excluded.write_text("not selected")
             b.save_backup()
             snapshot=b.snapshots()["snapshots"][0]["id"]
-            restored=Path(b.restore({"id":snapshot,"path":str(file)})["target"])/str(file).lstrip("/")
-            self.assertEqual(restored.read_text(),"encrypted remote backup")
+            file.write_text("current original remains intact")
+            restored=Path(b.restore({"id":snapshot,"paths":[str(file),str(photos)]})["target"])
+            self.assertEqual((restored/str(file).lstrip("/")).read_text(),"encrypted remote backup")
+            self.assertEqual((restored/str(photo).lstrip("/")).read_text(),"encrypted photo")
+            self.assertFalse((restored/str(excluded).lstrip("/")).exists())
+            self.assertEqual(file.read_text(),"current original remains intact")
+            self.assertEqual(restored.parent.name,"Tuxphone-Recovered")
 
     def test_unmetered_pending_and_app_sources(self):
         b.write("config.json",{"kind":"nextcloud","unmeteredOnly":True})
@@ -231,7 +340,7 @@ class MobilePackaging(unittest.TestCase):
         import re
         root=Path(__file__).resolve().parent
         helper=root/"backupctl.py"
-        self.assertEqual(hashlib.sha256(helper.read_bytes()).hexdigest(),"660df27d060246337d3d1937eb01fcf5ff12d058c8404cbc8e7c4a5f0dddabe7")
+        self.assertEqual(hashlib.sha256(helper.read_bytes()).hexdigest(),"31c9a18564947c761e9ecce74b33b8a2e1818b6f22217c3588ab9df84d979c74")
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/"tuxphone"/"backupctl.py"
             path.parent.mkdir()

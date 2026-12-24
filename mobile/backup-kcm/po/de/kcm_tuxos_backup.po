@@ -165,14 +165,8 @@ msgstr "Nextcloud-Server"
 msgid "The backup server is not reachable. Check your connection."
 msgstr "Der Sicherungsserver ist nicht erreichbar. Prüfe deine Verbindung."
 
-msgid "Waiting for an unmetered connection."
-msgstr "Warte auf eine ungetaktete Verbindung."
-
 msgid "Do not back up Downloads"
 msgstr "Downloads nicht sichern"
-
-msgid "Only back up over unmetered connections"
-msgstr "Nur über ungetaktete Verbindungen sichern"
 
 msgid "The automatic backup will resume when the connection is available."
 msgstr "Die automatische Datensicherung wird fortgesetzt, sobald die Verbindung verfügbar ist."
@@ -210,8 +204,8 @@ msgstr "90 Tage"
 msgid "Change retention"
 msgstr "Aufbewahrung ändern"
 
-msgid "Older backups from this device will be removed only after a successful new backup. The latest backup is always kept."
-msgstr "Ältere Sicherungen dieses Geräts werden erst nach einer erfolgreichen neuen Sicherung entfernt. Die letzte Sicherung bleibt immer erhalten."
+msgid "Only older backup copies from this device will be deleted at your backup destination after a new backup succeeds. Your original files and other devices' backups are not affected. The latest backup is always kept."
+msgstr "Nur ältere Sicherungskopien dieses Geräts werden am Sicherungsziel nach einer erfolgreichen neuen Sicherung gelöscht. Deine Originaldateien und Sicherungen anderer Geräte bleiben unberührt. Die neueste Sicherung bleibt immer erhalten."
 
 msgid "The backup was saved, but old versions could not be cleaned up."
 msgstr "Die Datensicherung wurde erstellt, aber alte Versionen konnten nicht bereinigt werden."
@@ -225,26 +219,62 @@ msgstr "Hilfe"
 msgid "Backup help"
 msgstr "Hilfe zur Datensicherung"
 
-msgid "Your personal files, settings and app data are backed up. Installed Flatpak programs, caches and the trash are excluded. Downloads can be excluded."
-msgstr "Deine persönlichen Dateien, Einstellungen und App-Daten werden gesichert. Installierte Flatpak-Programme, Caches und der Papierkorb sind ausgeschlossen. Downloads kannst du ausnehmen."
-
-msgid "In Nextcloud, create an app password under Personal settings → Security. Choose a separate backup password and keep it safe."
-msgstr "Erstelle in Nextcloud unter Persönliche Einstellungen → Sicherheit ein App-Passwort. Wähle ein separates Sicherungspasswort und bewahre es gut auf."
-
-msgid "Automatic backups run only when you enable a schedule. Cloud backups can wait for an unmetered connection."
-msgstr "Automatische Sicherungen laufen nur, wenn du einen Zeitplan aktivierst. Cloud-Sicherungen können auf eine ungetaktete Verbindung warten."
-
-msgid "Choose how long to keep backups. Older versions from this device are removed after a successful new backup. The latest is always kept."
-msgstr "Wähle, wie lange Sicherungen aufbewahrt werden. Ältere Versionen dieses Geräts werden erst nach einer erfolgreichen neuen Sicherung entfernt. Die letzte Sicherung bleibt erhalten."
-
-msgid "Restore individual files or a full backup into a new folder. You can also reinstall saved apps from known sources. Current files are not overwritten."
-msgstr "Stelle einzelne Dateien oder eine vollständige Sicherung in einem neuen Ordner wieder her. Du kannst auch gesicherte Apps aus bekannten Quellen erneut installieren. Aktuelle Dateien werden nicht überschrieben."
-
-msgid "An external drive also protects you if the computer's internal drive fails."
-msgstr "Ein externes Laufwerk schützt dich auch, falls das interne Laufwerk des Computers ausfällt."
-
 msgid "Keep encrypted versions of your personal files on Nextcloud. You can recover individual files or a whole backup."
 msgstr "Bewahre verschlüsselte Versionen deiner persönlichen Dateien auf Nextcloud auf. Du kannst einzelne Dateien oder eine vollständige Sicherung wiederherstellen."
 
 msgid "Keep your backup password somewhere safe, separately from your phone."
 msgstr "Bewahre dein Sicherungspasswort sicher und getrennt von deinem Telefon auf."
+
+msgid "What is backed up?"
+msgstr "Was wird gesichert?"
+
+msgid "Your photos, documents, personal settings and app data are saved. Installed Flatpak apps can be downloaded again, so they are not copied. Temporary files and items in the Trash are not backed up. You can also exclude Downloads."
+msgstr "Deine Fotos, Dokumente, persönlichen Einstellungen und App-Daten werden gesichert. Installierte Flatpak-Apps werden nicht kopiert, da du sie erneut herunterladen kannst. Temporäre Dateien und Inhalte im Papierkorb werden nicht gesichert. Den Downloads-Ordner kannst du ebenfalls ausnehmen."
+
+msgid "Set up Nextcloud"
+msgstr "Nextcloud einrichten"
+
+msgid "Your encrypted backup is stored in Nextcloud. Create an app password there under Personal settings → Security to connect your account. Choose a separate password to encrypt your backup and keep it somewhere safe: you will need it to recover your files."
+msgstr "Deine verschlüsselte Sicherung wird in Nextcloud gespeichert. Erstelle dort unter Persönliche Einstellungen → Sicherheit ein App-Passwort, um dein Konto zu verbinden. Wähle ein separates Passwort für die Verschlüsselung deiner Sicherung und bewahre es sicher auf. Du brauchst es, um deine Dateien zurückzuholen."
+
+msgid "Back up automatically"
+msgstr "Automatisch sichern"
+
+msgid "Choose daily or weekly backups, or start one yourself. With Nextcloud, you can avoid mobile data and metered connections. Scheduled backups wait until a suitable connection is available."
+msgstr "Sichere deine Dateien täglich oder wöchentlich oder starte eine Sicherung selbst. Bei Nextcloud kannst du mobile Daten und getaktete Verbindungen vermeiden. Eine geplante Sicherung wartet, bis eine geeignete Verbindung verfügbar ist."
+
+msgid "How long to keep your backups"
+msgstr "Wie lange deine Sicherungen bleiben"
+
+msgid "If you set a time limit, only older backup copies from this device are deleted at your backup destination, and only after a new backup succeeds. Your original files and backups from other devices are never deleted. Your latest backup is always kept."
+msgstr "Wenn du eine Aufbewahrungsdauer festlegst, werden nur ältere Sicherungskopien dieses Geräts am Sicherungsziel gelöscht, und erst nach einer erfolgreichen neuen Sicherung. Deine Originaldateien und Sicherungen anderer Geräte werden dabei niemals gelöscht. Die neueste Sicherung bleibt immer erhalten."
+
+msgid "Get your files back"
+msgstr "Deine Dateien zurückholen"
+
+msgid "Choose a date to recover a file, a folder or a whole backup. Your recovered files go into a new folder, so nothing is overwritten. If you wish, you can also reinstall saved Flatpak apps from your existing trusted sources."
+msgstr "Wähle ein Datum, um eine Datei, einen Ordner oder die ganze Sicherung wiederherzustellen. Deine wiederhergestellten Dateien landen in einem neuen Ordner, sodass nichts überschrieben wird. Wenn du möchtest, kannst du auch die gesicherten Flatpak-Apps aus deinen vorhandenen vertrauenswürdigen Quellen erneut installieren."
+
+msgid "Avoid mobile data and metered connections"
+msgstr "Mobile Daten und getaktete Verbindungen vermeiden"
+
+msgid "Only runs Nextcloud backups when your device reports a connection without a data limit."
+msgstr "Nextcloud-Sicherungen laufen nur, wenn dein Gerät eine Verbindung ohne Datenlimit erkennt."
+
+msgid "Waiting for a connection without a data limit."
+msgstr "Warte auf eine Verbindung ohne Datenlimit."
+
+
+
+
+
+
+
+msgid "Show hidden files"
+msgstr "Versteckte Dateien anzeigen"
+
+msgid "Backup password"
+msgstr "Sicherungspasswort"
+
+msgid "Enter the password you used to encrypt this backup."
+msgstr "Gib das Passwort ein, mit dem du die Sicherung verschlüsselt hast."

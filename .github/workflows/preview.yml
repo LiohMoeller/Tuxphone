@@ -69,6 +69,7 @@ jobs:
           MODE: ${{ inputs.mode || 'full' }}
           RETEST: ${{ inputs.retest_run_id }}
           VALIDATION: ${{ inputs.validation_run_id }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           [[ -z "$VALIDATION" ]] || { echo "::error::validation_run_id requires run_id"; exit 1; }
@@ -86,7 +87,32 @@ jobs:
           if [[ "$DAILY" == true ]]; then
             pin=$(git ls-remote --exit-code https://github.com/LiohMoeller/bengalos-recipes.git refs/heads/upstream/main | cut -f1)
             [[ "$pin" =~ ^[0-9a-f]{40}$ ]]
-            if [[ "$pin" == "$current" ]]; then build=false; fi
+            if [[ "$pin" == "$current" ]]; then
+              # Nightly hardware packages can change independently of recipes.
+              # Only skip on exact comparison with actual installed versions
+              # from the most recent successful public Preview. On absent or
+              # invalid/unreachable evidence, run the normal full validation.
+              recipe_dir="$RUNNER_TEMP/hardware-recipe"
+              candidate="$RUNNER_TEMP/hardware-candidate.json"
+              published="$RUNNER_TEMP/hardware-published.json"
+              if git clone --depth 1 --branch upstream/main https://github.com/LiohMoeller/bengalos-recipes.git "$recipe_dir" &&
+                 [[ "$(git -C "$recipe_dir" rev-parse HEAD)" == "$pin" ]] &&
+                 python3 ci/hardware_versions.py candidate "$recipe_dir/mkosi.conf.d/mkosi.profiles/phosh/mkosi.pkgmngr/etc/apt/sources.list.d/phosh-nightly.sources" >"$candidate"; then
+                latest=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate \
+                  --jq '[.[] | select(.draft == false) | .tag_name | select(test("^oneplus6-preview-[0-9]+-[0-9]+$"))] | .[]' |
+                  sort -t- -k3,3n -k4,4n | tail -n1) || latest=""
+                if [[ -n "$latest" ]] &&
+                   gh release download "$latest" --repo "$GITHUB_REPOSITORY" --pattern hardware-versions.json --output "$published" &&
+                   cmp -s "$candidate" "$published"; then
+                  echo "Bengal recipe and signed archive hardware versions unchanged"
+                  build=false
+                else
+                  echo "New or unverified hardware package versions: run full Preview validation"
+                fi
+              else
+                echo "::notice::Cannot establish exact hardware candidate; run full Preview validation."
+              fi
+            fi
           fi
           echo "pin=$pin" >> "$GITHUB_OUTPUT"
           echo "build=$build" >> "$GITHUB_OUTPUT"
@@ -270,6 +296,7 @@ jobs:
         env:
           SOURCE: ${{ inputs.run_id || github.run_id }}
           VALIDATION: ${{ inputs.validation_run_id }}
+          GH_TOKEN: ${{ github.token }}
           RETEST: ${{ inputs.retest_run_id }}
           WEEKLY: ${{ github.event_name == 'schedule' && github.event.schedule == '27 3 * * 1' }}
           GH_TOKEN: ${{ github.token }}
@@ -424,6 +451,15 @@ jobs:
             split -b 1900M -d -a 2 "$image" "$image.part-"
             printf '%s\n' "$image".part-* > SC7280-parts.txt
           )
+          # These manifests have already been covered by the verified flash
+          # artifact checksums. Publish only complete actual installed package
+          # evidence; a future watch cannot skip on an absent baseline.
+          hardware_assets=()
+          if python3 ci/hardware_versions.py installed phone-test/upstream.txt pixel-test/upstream.txt sc7280-test/upstream.txt >hardware-versions.json; then
+            hardware_assets=(../hardware-versions.json)
+          else
+            echo "::warning::Hardware version manifest incomplete; next daily run will build again."
+          fi
           # Keep the historical tag and OP6 asset names for existing clients.
           cd phone-test
           sha256sum -c SHA256SUMS
@@ -445,7 +481,7 @@ jobs:
             ../pixel-test/Tuxphone-Pixel3a.img.xz.part-* ../pixel-test/Pixel3a-parts.txt ../pixel-test/Pixel3a-SHA256SUMS \
             ../sc7280-test/Tuxphone-SC7280.img.xz.part-* ../sc7280-test/SC7280-parts.txt ../sc7280-test/SC7280-SHA256SUMS \
             ../start-qemu.sh ../Tuxphone-qemu-arm64.tar.part-* \
-            ../qemu-parts.txt ../qemu-archive.sha256
+            ../qemu-parts.txt ../qemu-archive.sha256 "${hardware_assets[@]}"
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
 
   adopt-upstream:
@@ -474,6 +510,7 @@ jobs:
           git config user.name github-actions[bot]
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add prepare.sh
+          git diff --cached --quiet && exit 0
           git commit -m "Adopt tested BengalOS revision $PIN"
           git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push origin HEAD:refs/heads/main
 

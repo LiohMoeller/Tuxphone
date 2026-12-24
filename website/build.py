@@ -3,6 +3,8 @@ from pathlib import Path
 from html import escape as esc, unescape
 import json, re, shutil, subprocess, hashlib, urllib.parse
 
+AUTHOR_CREDIT = {'de': 'Von Lioh Möller', 'en': 'By Lioh Möller', 'fr': 'Par Lioh Möller', 'it': 'Di Lioh Möller', 'es': 'De Lioh Möller', 'nl': 'Door Lioh Möller', 'pt': 'Por Lioh Möller', 'ja': '制作：Lioh Möller'}
+
 src, out = Path('website'), Path('_site')
 if out.exists():
     shutil.rmtree(out)
@@ -84,11 +86,9 @@ for language in names:
             docs[language].append(f'<div class="manual"><h3>{esc(title)}</h3>{html}</div>')
         else:
             docs[language].append(f'<details lang="{language}"><summary>{esc(title)}</summary>{html}</details>')
-for row in Path('devices.tsv').read_text().splitlines():
-    if not row or row.startswith('#'): continue
-    profile,identifier,model = row.split('\t')
-    key = f"{model} ({identifier.split(',')[-1]})"
-    devices.setdefault(key,'In Entwicklung')
+# The localized public tables are authoritative; devices.tsv can contain
+# experimental hardware used for image construction and defensive recognition.
+assert all(len(items) == len(devices) for items in localized_devices.values())
 digest = hashlib.sha256(b''.join(sources)).hexdigest()
 if digest != (src/'reviewed.sha256').read_text().strip():
     print('::warning::README changed. Review landing page summaries in website/text.tsv, then update website/reviewed.sha256 to '+digest)
@@ -239,7 +239,7 @@ for code,label in names.items():
 <script type="application/ld+json">{schema}</script>
 <script defer src="../site.js?v={script_version}"></script></head>
 <body><main>
-<header><a class="brand" href="#top"><img src="../icon.png" alt="">TUXPHONE</a>
+<header><a class="brand" href="#top"><img src="../icon.png" alt=""><span class="brand-label"><span>TUXPHONE</span><span class="brand-credit">{esc(AUTHOR_CREDIT[code])}</span></span></a>
 <nav><a href="#devices">{models}</a><a href="#install">{install}</a><a href="#explore">{explore}</a><a href="#support">{support}</a><a href="{community}">Spacefun Community ↗</a></nav>
 <div class="language-picker"><button id="language" aria-expanded="false" aria-haspopup="menu" aria-controls="language-menu">{esc(label)}</button>
 <div id="language-menu" role="menu" aria-labelledby="language" hidden>{options}</div></div></header>

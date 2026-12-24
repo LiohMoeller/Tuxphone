@@ -146,8 +146,8 @@ QString changePassword(const QString &name,const QString &old,const QString &nex
         delay=std::min<unsigned long>(delay*2,2000);
     }
 }
-QString updateProfile(const QString &name,const QUrl &url,const QString &real,const QString &password) {
-    if (!validName(name)||!validPin(password)) return QStringLiteral("invalid");
+QString updateProfile(const QString &name,const QUrl &url,const QString &real) {
+    if (!validName(name)) return QStringLiteral("invalid");
     const bool changeAvatar=!url.isEmpty();
     if (changeAvatar && !url.isLocalFile()) return QStringLiteral("invalid");
     if (!changeAvatar && (real.trimmed().size()<2 || real.trimmed().size()>80 ||
@@ -168,42 +168,34 @@ QString updateProfile(const QString &name,const QUrl &url,const QString &real,co
         if (image.isNull() || !png.open() || !image.save(&png,"PNG") || !png.flush())
             return QStringLiteral("image");
     }
-    // homectl owns merging the blob directory, signing and synchronizing the
-    // underlying home. Supply the password only on a private stdin pipe.
-    auto b=bus(); auto m=request(b.get(),"GetUserRecordByName",false);
-    if (!m || sd_bus_message_append(m.get(),"s",name.toUtf8().constData())<0) return QStringLiteral("connection");
-    sd_bus_message *raw=nullptr; auto error=call(b.get(),m.get(),&raw);
-    Message reply(raw,sd_bus_message_unref);
-    if (!error.isEmpty()) return error;
-    const char *data,*object; int incomplete;
-    if (sd_bus_message_read(raw,"sbo",&data,&incomplete,&object)<0 || incomplete) return QStringLiteral("denied");
-    auto doc=QJsonDocument::fromJson(QByteArray(data));
-    if (!doc.isObject()) return QStringLiteral("operation");
-    auto record=doc.object();
-    if (record.value(QStringLiteral("userName")).toString()!=name) return QStringLiteral("denied");
-    for (auto key:{"binding","status","signature","blobManifest","lastChangeUSec","secret"})
-        record.remove(QString::fromLatin1(key));
-    record.insert(QStringLiteral("secret"),passwordSecret(password));
-    if (!changeAvatar) record.insert(QStringLiteral("realName"),real.trimmed());
+    // Only display metadata may change without the current PIN. homectl's
+    // documented offline update uses the ordinary owner authorization check
+    // and updates the signed host record and public blob, reconciling the
+    // embedded record on the next authenticated login. It never unlocks or
+    // changes the LUKS key. Do not bypass Polkit or pass a secret for this.
     QProcess proc;
-    // No password on the command line, environment, or in a temporary file.
     proc.setStandardOutputFile(QProcess::nullDevice());
-    proc.setStandardErrorFile(QProcess::nullDevice());
-    QStringList args{QStringLiteral("--identity=-")};
+    QStringList args{QStringLiteral("--offline"), QStringLiteral("--no-ask-password")};
     if (changeAvatar) args << QStringLiteral("--avatar=")+png.fileName();
+    else args << QStringLiteral("--real-name=")+real.trimmed();
     args << QStringLiteral("update") << name;
     proc.start(QStringLiteral("/usr/bin/homectl"),args);
     if (!proc.waitForStarted(5000)) return QStringLiteral("operation");
-    QByteArray input=json(record).toUtf8();
-    proc.write(input); proc.closeWriteChannel();
-    explicit_bzero(input.data(),input.size());
+    proc.closeWriteChannel();
     if (!proc.waitForFinished(180000)) {proc.kill();proc.waitForFinished();return QStringLiteral("operation");}
-    if (proc.exitStatus()!=QProcess::NormalExit || proc.exitCode()!=0) return QStringLiteral("operation");
+    if (proc.exitStatus()!=QProcess::NormalExit || proc.exitCode()!=0) {
+        // No PIN or record was sent to homectl in this metadata-only call.
+        qWarning() << "Tuxphone profile metadata update failed:"
+                   << proc.exitCode() << proc.readAllStandardError().left(1024);
+        return QStringLiteral("operation");
+    }
     if (!changeAvatar) return {};
     // The greeter reads the portable homed blob. Synchronize the public
     // AccountsService cache for the native Plasma lock screen as well.
     const auto avatarPath=QStringLiteral("/var/cache/systemd/home/")+name+QStringLiteral("/avatar");
     if (!QFileInfo::exists(avatarPath)) return QStringLiteral("avatarSync");
+    auto b=bus();
+    if (!b) return QStringLiteral("avatarSync");
     sd_bus_message *findRaw=nullptr;
     if (sd_bus_message_new_method_call(b.get(),&findRaw,"org.freedesktop.Accounts","/org/freedesktop/Accounts",
                                        "org.freedesktop.Accounts","FindUserByName")<0)
@@ -256,8 +248,8 @@ public:
     }
     Q_INVOKABLE void refresh() { start([] {return list();}); }
     Q_INVOKABLE void password(const QString &n,const QString &old,const QString &p) { change([=]{return changePassword(n,old,p);}); }
-    Q_INVOKABLE void name(const QString &n,const QString &real,const QString &pin) {change([=]{return updateProfile(n,QUrl(),real,pin);});}
-    Q_INVOKABLE void avatar(const QString &n,const QUrl &url,const QString &password) {change([=]{return updateProfile(n,url,QString(),password);});}
+    Q_INVOKABLE void name(const QString &n,const QString &real) {change([=]{return updateProfile(n,QUrl(),real);});}
+    Q_INVOKABLE void avatar(const QString &n,const QUrl &url) {change([=]{return updateProfile(n,url,QString());});}
 Q_SIGNALS:
     void changed();
 private:

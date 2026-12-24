@@ -19,6 +19,7 @@ Window {
     property string realName: ""
     property string selectedAvatar: ""
     readonly property string selectedAvatarUrl: avatarUrl(selectedAvatar)
+    readonly property real setupAvatarExtent: Math.min(Qt.inputMethod.visible ? 4.3 * unit : 5.5 * unit, height * (Qt.inputMethod.visible ? 0.125 : 0.15), width * 0.28)
     property int step: accountName.length ? 4 : -1
     property string value: ""
     property string previous: ""
@@ -115,7 +116,14 @@ Window {
         step, language, keyboardLayout, busy, valid, error,
         avatarChooser: center(setupAvatar), avatarOpen: pictureDialog.opened,
         avatarChoices: avatarChoices(), avatarSelected: selectedAvatar !== "",
-        defaultAvatar: center(defaultAvatarButton),
+        defaultAvatar: center(defaultAvatarButton), closeAvatar: center(closeAvatarButton),
+        avatarPickerFits: pictureDialog.opened && withinScreen(avatarGrid) &&
+                         withinScreen(defaultAvatarButton) && withinScreen(closeAvatarButton),
+        avatarPickerScrollable: avatarGrid.contentHeight > avatarGrid.height,
+        avatarGridCenter: center(avatarGrid),
+        avatarGridTop: center(avatarGrid)[1] - avatarGrid.height / (2 * height),
+        avatarGridBottom: center(avatarGrid)[1] + avatarGrid.height / (2 * height),
+        avatarScrollY: avatarGrid.contentY,
         languageOpen: languagePicker.popup.visible, keyboardOpen: keyboardPicker.popup.visible,
         action: proceed.text, light, failed: error.length > 0,
         focus: pinStep ? pad.activeFocus : entry.activeFocus, input: center(entry), next: center(proceed),
@@ -316,24 +324,41 @@ Window {
                 id: setupAvatar
                 visible: fullNameStep && supportedAvatars.length > 0
                 Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: Math.max(9 * unit, implicitWidth)
-                Layout.preferredHeight: 4 * unit + pictureLabel.implicitHeight + Kirigami.Units.smallSpacing * 2
+                Layout.preferredWidth: Math.max(10 * unit, implicitWidth)
+                Layout.preferredHeight: win.setupAvatarExtent + pictureLabel.implicitHeight + Kirigami.Units.largeSpacing
+                Layout.bottomMargin: Kirigami.Units.largeSpacing
+                padding: Kirigami.Units.smallSpacing
                 Accessible.name: trText("picture")
                 onClicked: win.openPictureChooser()
+                background: Rectangle {
+                    radius: unit / 2
+                    color: setupAvatar.down || setupAvatar.activeFocus ? Kirigami.Theme.highlightColor : "transparent"
+                    opacity: 0.15
+                }
                 contentItem: Column {
                     spacing: Kirigami.Units.smallSpacing
                     Item {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: 3.5 * unit
+                        width: win.setupAvatarExtent
                         height: width
-                        Kirigami.Icon {
+                        Rectangle {
                             anchors.fill: parent
+                            radius: width / 2
+                            color: Kirigami.Theme.backgroundColor
+                            border.color: Kirigami.Theme.highlightColor
+                            border.width: 1
+                        }
+                        Kirigami.Icon {
+                            anchors.centerIn: parent
+                            width: parent.width * 0.58
+                            height: width
                             source: "user-identity"
                             visible: setupAvatarImage.status !== Image.Ready
                         }
                         Image {
                             id: setupAvatarImage
                             anchors.fill: parent
+                            anchors.margins: 2
                             source: win.selectedAvatarUrl
                             fillMode: Image.PreserveAspectFit
                             sourceSize.width: 256
@@ -384,43 +409,90 @@ Window {
     Dialog {
         id: pictureDialog
         parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(win.width - 2 * unit, 24 * unit)
+        width: Math.min(win.width - 2 * unit, 32 * unit)
+        height: Math.min(win.height - win.setupTopInset - 2 * unit, 40 * unit)
+        x: (win.width - width) / 2
+        y: win.setupTopInset + (win.height - win.setupTopInset - height) / 2
         modal: true
         title: trText("picture")
+        padding: Kirigami.Units.largeSpacing
+        onOpened: avatarGrid.positionViewAtBeginning()
         onClosed: Qt.callLater(win.activateField)
         contentItem: ColumnLayout {
+            spacing: Kirigami.Units.smallSpacing
             GridView {
                 id: avatarGrid
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(win.height * 0.45, 13 * unit)
+                Layout.fillHeight: true
+                Layout.minimumHeight: Math.min(2 * unit, pictureDialog.availableHeight / 4)
                 clip: true
                 model: supportedAvatars
-                cellWidth: Math.floor(width / Math.max(2, Math.floor(width / (4 * unit))))
+                boundsBehavior: Flickable.StopAtBounds
+                flickableDirection: Flickable.VerticalFlick
+                interactive: true
+                cellWidth: Math.floor(width / Math.max(2, Math.min(4, Math.floor(width / (6 * unit)))))
                 cellHeight: cellWidth
-                delegate: ItemDelegate {
+                delegate: FocusScope {
+                    id: cell
                     required property var modelData
+                    required property int index
                     width: avatarGrid.cellWidth
                     height: avatarGrid.cellHeight
-                    highlighted: win.selectedAvatar === modelData.id
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Button
                     Accessible.name: trText("picture") + " " + (index + 1)
-                    required property int index
-                    contentItem: Image {
-                        source: modelData.url
-                        sourceSize.width: 256
-                        sourceSize.height: 256
-                        fillMode: Image.PreserveAspectFit
+                    Accessible.onPressAction: win.selectAvatar(modelData.id)
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: Math.min(parent.width, parent.height) - 2 * Kirigami.Units.smallSpacing
+                        height: width
+                        radius: width / 2
+                        color: Kirigami.Theme.backgroundColor
+                        border.color: win.selectedAvatar === cell.modelData.id || cell.activeFocus || tap.pressed ?
+                                      Kirigami.Theme.highlightColor : Kirigami.Theme.disabledTextColor
+                        border.width: win.selectedAvatar === cell.modelData.id || cell.activeFocus ? 3 : 1
+                        Image {
+                            anchors.fill: parent
+                            anchors.margins: 3
+                            source: cell.modelData.url
+                            sourceSize.width: 160
+                            sourceSize.height: 160
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: true
+                        }
                     }
-                    onClicked: win.selectAvatar(modelData.id)
+                    // The passive tap gesture yields to GridView when a
+                    // finger drags so scrolling never selects a picture.
+                    TapHandler {
+                        id: tap
+                        gesturePolicy: TapHandler.DragThreshold
+                        onTapped: win.selectAvatar(cell.modelData.id)
+                    }
+                    Keys.onReturnPressed: win.selectAvatar(modelData.id)
+                    Keys.onSpacePressed: win.selectAvatar(modelData.id)
                 }
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: ScrollBar {
+                    policy: avatarGrid.contentHeight > avatarGrid.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                    interactive: true
+                }
             }
-            Button {
-                id: defaultAvatarButton
-                text: trText("defaultPicture")
+            GridLayout {
+                columns: pictureDialog.availableWidth >= 20 * unit ? 2 : 1
                 Layout.fillWidth: true
-                Layout.minimumHeight: touch
-                onClicked: win.selectAvatar("")
+                Button {
+                    id: defaultAvatarButton
+                    text: trText("defaultPicture")
+                    Layout.fillWidth: true
+                    Layout.minimumHeight: touch
+                    onClicked: win.selectAvatar("")
+                }
+                Button {
+                    id: closeAvatarButton
+                    text: trText("back")
+                    Layout.fillWidth: true
+                    Layout.minimumHeight: touch
+                    onClicked: pictureDialog.close()
+                }
             }
         }
     }
@@ -448,21 +520,31 @@ Window {
         }
         Column {
             id: profileColumn
-            readonly property real avatarExtent: Math.min(6 * unit, win.height * 0.15, win.width * 0.28)
+            // Visual reference: KDE Plasma Workspace UserDelegate (Plasma Login Manager).
+            // Keep its circular profile and breathing room, adapted to a phone keypad.
+            readonly property real avatarExtent: Math.min(7 * unit, win.height * 0.16, win.width * 0.30)
             readonly property real gap: unit / 2
             y: Math.max(status.height, pad.y - height - gap)
             anchors.horizontalCenter: parent.horizontalCenter
             width: Math.min(parent.width - 2 * unit, 24 * unit)
             height: visible ? implicitHeight : 0
             visible: step === 4
-            spacing: unit / 3
+            spacing: unit / 2
             Item {
                 id: avatarFrame
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: profileColumn.avatarExtent
                 height: width
-                Kirigami.Icon {
+                Rectangle {
                     anchors.fill: parent
+                    radius: width / 2
+                    color: Kirigami.Theme.backgroundColor
+                    opacity: 0.6
+                }
+                Kirigami.Icon {
+                    anchors.centerIn: parent
+                    width: parent.width * 0.7
+                    height: width
                     source: "user-identity"
                     visible: avatarImage.status !== Image.Ready
                 }
@@ -480,7 +562,8 @@ Window {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 text: typeof accountRealName !== "undefined" && accountRealName ? accountRealName : ""
-                font.bold: true
+                font.pointSize: Kirigami.Theme.defaultFont.pointSize + 2
+                font.weight: Font.Medium
                 elide: Text.ElideRight
                 Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
                 Kirigami.Theme.inherit: false

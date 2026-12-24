@@ -92,6 +92,12 @@ test -s /usr/lib/tuxphone/wizard-data/wallpapers/Next/contents/images/1440x2960.
 test -x /usr/bin/plasma-discover
 # Keep the mobile settings app, but hide the desktop System Settings launcher.
 test "$(dpkg-query -W -f='${Status}' plasma-settings)" = 'install ok installed'
+# The desktop multi-user plugin itself must not be discoverable.
+desktop_users=/usr/lib/aarch64-linux-gnu/qt6/plugins/plasma/kcms/systemsettings/kcm_users.so
+disabled_users=/usr/lib/tuxphone/disabled-kcms/kcm_users.so
+test ! -e "$desktop_users"
+test -s "$disabled_users"
+test "$(dpkg-divert --truename "$desktop_users")" = "$disabled_users"
 mobile_settings_desktop=$(dpkg-query -L plasma-settings | grep -E '/applications/[^/]+[.]desktop$' | head -1)
 test -n "$mobile_settings_desktop"
 test -f "$mobile_settings_desktop"
@@ -99,7 +105,8 @@ test -f "$mobile_settings_desktop"
 launchers=$(grep -El '^(Exec|TryExec)=([^[:space:]]*/)?systemsettings(6)?([[:space:]]|$)' /usr/share/applications/*.desktop)
 test -n "$launchers"
 printf '%s\\n' "$launchers" | while IFS= read -r desktop; do
-    grep -qx 'Hidden=true' "/usr/local/share/applications/${desktop##*/}" || exit 1
+    grep -qx 'Hidden=true' "/usr/lib/tuxphone/desktop-data/applications/${desktop##*/}" || exit 1
+    grep -qx 'NoDisplay=true' "/usr/lib/tuxphone/desktop-data/applications/${desktop##*/}" || exit 1
 done
 # Plasma Mobile games must not be preinstalled; users may add games later.
 if dpkg-query -W -f='${Status}' plasma-mobile-games 2>/dev/null | grep -qx 'install ok installed'; then
@@ -252,6 +259,22 @@ def tap(stream, x, y):
     time.sleep(0.4)
 
 
+def swipe(stream, x, start_y, end_y):
+    # Actual touchscreen motion, not a wheel or a programmatic contentY update.
+    def event(kind, axis="x", value=0, tracking_id=1):
+        return {"type":"mtt","data":{"type":kind,"slot":0,"axis":axis,
+                                    "value":value,"tracking-id":tracking_id}}
+    call(stream,"input-send-event",events=[event("begin"),event("data","x",round(x*32767)),
+                                          event("data","y",round(start_y*32767))])
+    time.sleep(.1)
+    for index in range(1,9):
+        y=start_y+(end_y-start_y)*index/8
+        call(stream,"input-send-event",events=[event("data","y",round(y*32767))])
+        time.sleep(.065)
+    call(stream,"input-send-event",events=[event("end",tracking_id=-1)])
+    time.sleep(.65)
+
+
 def enter_setup(path, pin=None, old_pin=None):
     # Send real guest touch events. The PIN is generated for this snapshot only.
     with qmp_connection(path) as stream:
@@ -345,13 +368,25 @@ def enter_setup(path, pin=None, old_pin=None):
             tap(stream, *ui["next"])
             ui = state(step=0)
             tap(stream, *ui["avatarChooser"])
-            ui = state(avatarOpen=True)
+            ui = state(avatarOpen=True, avatarPickerFits=True)
             if not ui["avatarChoices"]:
                 time.sleep(1)
                 ui = state(avatarOpen=True)
             if not ui["avatarChoices"]:
                 raise SystemExit("No packaged avatars in the setup picture chooser")
             capture("avatars")
+            if ui["avatarPickerScrollable"]:
+                y0, y1 = ui["avatarGridTop"], ui["avatarGridBottom"]
+                swipe(stream, ui["avatarGridCenter"][0], y0+.8*(y1-y0), y0+.2*(y1-y0))
+                scrolled = state(avatarOpen=True, avatarSelected=False)
+                if scrolled["avatarScrollY"] <= ui["avatarScrollY"]:
+                    raise SystemExit("Dragging the avatar grid did not scroll")
+                capture("avatars-scrolled")
+                # Return to the first row by reopening, using the actual back control.
+                tap(stream, *scrolled["closeAvatar"])
+                state(avatarOpen=False, avatarSelected=False)
+                tap(stream, *ui["avatarChooser"])
+                ui=state(avatarOpen=True, avatarPickerFits=True)
             chosen = next(iter(ui["avatarChoices"]))
             if not re.fullmatch(r"[a-f0-9]{20}", chosen):
                 raise SystemExit("Invalid packaged avatar ID")
@@ -521,6 +556,23 @@ def check_wizard(path):
             wait_for(lambda: guest_check(agent, script),
                      "Plasma setup did not inherit the German locale and wallpaper directory")
 
+    # Process creation does not imply the wizard has a composited surface.
+    # Under TCG it can take many seconds before its fullscreen window maps.
+    # Wait for the real non-flat wallpaper frame before opening the next app.
+    with qmp_connection(path) as qmp:
+        stable = 0
+        def composed():
+            nonlocal stable
+            width,height,pixels = screenshot(qmp,path)
+            colors = {tuple(pixels[(int(y*height)*width+int(x*width))*3:][:3])
+                      for x in (.1,.3,.5,.7,.9) for y in (.1,.3,.5,.7,.9)}
+            stable = stable + 1 if len(colors) >= 8 else 0
+            return stable >= 3
+        wait_for(composed, "Plasma setup did not render a composed frame", duration=120)
+        folder = Path(os.environ.get("RUNNER_TEMP", tempfile.gettempdir())) / "greeter-screens"
+        folder.mkdir(exist_ok=True)
+        call(qmp, "screendump", filename=str(folder / "plasma-wizard-visible.png"), format="png")
+
 
 def check_flashlight(stream):
     report(stream, "id messagebus; stat -c '%a %u:%g %n' /usr/lib/dbus-1.0/dbus-daemon-launch-helper")
@@ -569,6 +621,30 @@ def check_plasma(path):
     tr '\\000' '\\n' <"/proc/$pid/environ" | grep -qx 'PLASMA_DEFAULT_SHELL=org.kde.plasma.mobileshell' || exit 24
     tr '\\000' '\\n' <"/proc/$pid/environ" | grep -Eq '^LANG=de_CH[.](UTF-8|utf8)$' || exit 30
     pgrep -u user -fx '(/usr/bin/)?plasma-keyboard( .*)?' >/dev/null || exit 25
+    datadirs=$(tr '\\000' '\\n' <"/proc/$pid/environ" | sed -n 's/^XDG_DATA_DIRS=//p' | head -1)
+    case ":$datadirs:" in *:/usr/lib/tuxphone/desktop-data:*) ;; *) exit 35 ;; esac
+    runuser -u user -- env XDG_DATA_DIRS="$datadirs" HOME=/home/user python3 -I - <<'PYAPP'
+import os,re,subprocess
+from pathlib import Path
+dirs=[Path(os.environ.get("XDG_DATA_HOME",Path.home()/".local/share"))]+[Path(p) for p in os.environ["XDG_DATA_DIRS"].split(":")]
+def effective(name):
+    for folder in dirs:
+        f=folder/"applications"/name
+        if f.is_file():
+            return f.read_text(errors="replace").splitlines()
+    return []
+mobile=[Path(p).name for p in subprocess.check_output(["dpkg-query","-L","plasma-settings"],text=True).splitlines() if "/applications/" in p and p.endswith(".desktop")]
+assert any(effective(name) and "Hidden=true" not in effective(name) and "NoDisplay=true" not in effective(name) for name in mobile)
+desktop=[]
+for f in Path("/usr/share/applications").glob("*.desktop"):
+    text=f.read_text(errors="replace")
+    if f.name in {"org.kde.systemsettings.desktop","systemsettings.desktop","systemsettings6.desktop"} or re.search(r"^(?:Exec|TryExec)=(?:[^\\s]*/)?systemsettings6?(?:\\s|$)",text,re.M):
+        desktop.append(f.name)
+assert desktop
+for name in desktop:
+    assert "Hidden=true" in effective(name) and "NoDisplay=true" in effective(name),name
+PYAPP
+    test "$?" = 0 || exit 35
     """
     last = None
     deadline = time.monotonic() + 840
@@ -621,6 +697,7 @@ from pathlib import Path
 
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtCore import QTimer
 
 app = QGuiApplication([])
 engine = QQmlApplicationEngine()
@@ -668,6 +745,13 @@ def ready():
     window.frameSwapped.disconnect(ready)
 
 window.frameSwapped.connect(ready)
+# Ask the compositor to foreground this disposable test app if the
+# native first-run wizard just claimed focus. No system UI is disabled.
+activation = QTimer(window)
+activation.setInterval(2000)
+activation.timeout.connect(lambda: window.requestActivate() if not window.isActive() else None)
+activation.start()
+window.requestActivate()
 engine.quit.connect(app.quit)
 raise SystemExit(app.exec())
 '''
@@ -719,8 +803,25 @@ def check_keyboard(path):
             wait_for(lambda: guest_check(
                 agent, 'test -f "/run/user/$(id -u user)/tuxphone-keyboard-probe"'),
                 "Qt input probe did not render in Plasma Mobile")
-            time.sleep(3)
-            width, height, before = screenshot(qmp, path)
+            # A frame-swapped signal can be emitted even while another
+            # fullscreen window is in front. Require the actual visible probe
+            # including its input field, not merely a ready file or a delay.
+            def probe_frame():
+                width,height,pixels=screenshot(qmp,path)
+                def pixel(x,y):
+                    i=(int(height*y)*width+int(width*x))*3
+                    return tuple(pixels[i:i+3])
+                return (width,height,pixels) if (
+                    all(pixel(x,y)==(40,73,103) for x,y in
+                        ((.1,.15),(.9,.15),(.1,.45),(.9,.45),(.2,.8),(.8,.8)))
+                    and pixel(.5,.25)==(27,40,54)) else None
+            before_frame=None
+            def visible_probe():
+                nonlocal before_frame
+                before_frame=probe_frame()
+                return before_frame is not None
+            wait_for(visible_probe, "Qt input probe did not become visible above the native setup wizard", duration=90)
+            width,height,before=before_frame
             keyboard_query = r'''
                 address="unix:path=/run/user/$(id -u user)/bus"
                 setpriv --reuid=user --regid=user --init-groups \
@@ -734,6 +835,8 @@ def check_keyboard(path):
             folder.mkdir(exist_ok=True)
             call(qmp, "screendump", filename=str(folder / "keyboard-probe-before.png"), format="png")
             for attempt in range(3):
+                wait_for(visible_probe, "Qt input probe lost foreground before touch", duration=30)
+                width,height,before=before_frame
                 tap(qmp, 0.5, 0.25)
                 try:
                     wait_for(lambda: guest_check(agent, keyboard_query + "visible | grep -qx 'b true'"),
@@ -1234,10 +1337,27 @@ def check_profile(path, pin):
                 test -n "$display"
                 session() {
                     runuser -u user -- env XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
-                        DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" PLASMA_PLATFORM=phone:handset "$@"
+                        DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" PLASMA_PLATFORM=phone:handset XDG_CONFIG_DIRS="$XDG_CONFIG_DIRS" "$@"
                 }
-                session plasma-settings --list --formfactor handset | grep -q '^kcm_tuxphone_profile '
-                session plasma-settings --list --formfactor handset | grep -q '^kcm_tuxphone_backup '
+                # The actual logged-in session must use KDE's native
+                # system-wide policy, including after updating an old home.
+                configdirs=$(tr '\000' '\n' </proc/$pid/environ | sed -n 's/^XDG_CONFIG_DIRS=//p' | head -1)
+                case ":$configdirs:" in *:/usr/lib/tuxphone/settings-policy:*) ;; *) exit 1 ;; esac
+                export XDG_CONFIG_DIRS="$configdirs"
+                modules=$(session plasma-settings --list --formfactor handset)
+                printf '%s\n' "$modules" | grep -q '^kcm_tuxphone_profile '
+                printf '%s\n' "$modules" | grep -q '^kcm_tuxphone_backup '
+                if printf '%s\n' "$modules" | grep -q '^kcm_users '; then
+                    printf '%s\n' "$modules" >&2
+                    echo 'Desktop account-management KCM is still offered on Tuxphone' >&2
+                    exit 1
+                fi
+                # Mimic the upstream KDE KCM modifying AccountsService
+                # before the phone's KCM updates the homed avatar.
+                account=$(busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts org.freedesktop.Accounts FindUserByName s user | cut -d'"' -f2)
+                other=$(find /usr/share/plasma/avatars -type f -name '*.png' | sort | head -1)
+                test -n "$other"
+                session busctl --system --allow-interactive-authorization=no call org.freedesktop.Accounts "$account" org.freedesktop.Accounts.User SetIconFile s "$other"
                 session systemd-run --user --wait --pipe --collect --unit=qa-profile \
                     /usr/lib/tuxphone/qa/tuxphone-profile-lifecycle
             """
@@ -1265,7 +1385,7 @@ def check_profile(path, pin):
             """
             if not guest_check(agent, checks):
                 raise SystemExit("Updated profile or encrypted-home marker missing")
-    print("Verified native mobile KCM: changed name, avatar, PIN; wrong current PIN rejected.")
+    print("Verified native mobile KCM: changed name and avatar without PIN; changed PIN separately and rejected wrong current PIN.")
     return new
 
 
@@ -1298,7 +1418,7 @@ def change_language(path, pin, old_pin=None):
         sock.settimeout(45)
         sock.connect(path)
         with sock.makefile("rwb") as agent:
-            if not guest_check(agent, "test -f /home/user/.qa-profile && sha256sum -c /var/lib/tuxphone/qa-avatar.sha256"):
+            if not guest_check(agent, "test -f /home/user/.qa-profile && sha256sum -c /var/lib/tuxphone/qa-avatar.sha256 && cmp /var/cache/systemd/home/user/avatar /home/user/.identity-blob/avatar && getent passwd user | cut -d: -f5 | grep -Fq 'Tuxphone QA'"):
                 raise SystemExit("Changed PIN did not preserve the encrypted home and avatar")
 
 
@@ -1330,6 +1450,13 @@ def ota_update(path, pin, vm):
                 set -eux
                 . /usr/lib/os-release
                 test "$VERSION_ID" = "$1"
+                # Simulate an old installation that received only OTA updates,
+                # retaining the exact original one-second ESP template.
+                systemctl show -p Wants --value multi-user.target | tr ' ' '\n' | grep -Fxq tuxphone-boot-menu.service
+                test -f /var/lib/tuxphone/boot-menu-default-v1
+                printf '# Wait a bit so we can select debug entries\ntimeout 1\n' >/boot/loader/loader.conf
+                rm /var/lib/tuxphone/boot-menu-default-v1
+                grep -qx 'timeout 1' /boot/loader/loader.conf
                 setpriv --reuid=user --regid=user --init-groups sh -ec '
                     printf "%s\n" "$1" >/home/user/ota-test-marker
                 ' marker "$1"
@@ -1378,9 +1505,17 @@ else:
                 owner() {
                     systemd-run --quiet --wait --pipe --user --machine=user@.host "$@"
                 }
+                canonical=systemd-sysupdated.service
+                activation=$(sed -n 's/^SystemdService=//p' /usr/share/dbus-1/system-services/org.freedesktop.sysupdate1.service)
+                test "$(systemctl show -p Id --value "$activation")" = "$canonical"
+                test "$(systemctl show -p LoadState --value "$activation")" = loaded
+                systemctl show -p Requires --value "$activation" | tr ' ' '\n' | grep -Fx tuxphone-ota-sleep-guard.service
                 candidate=$(owner /usr/bin/updatectl check)
                 printf '%s\n' "$candidate"
                 printf '%s\n' "$candidate" | grep -F -- "$2"
+                systemctl is-active "$canonical"
+                systemctl is-active tuxphone-ota-sleep-guard.service
+                echo "Confirmed canonical D-Bus unit and native OTA sleep guard."
                 owner /usr/bin/updatectl update
                 systemctl is-active tuxupdate-provider.socket
                 test -z "$(find /home/user/.cache/tuxupdate -name 'ota-*.part' -print -quit 2>/dev/null)"
@@ -1402,7 +1537,7 @@ else:
                 wait_for(installed, "Timed out installing the signed OTA update", duration=3600)
             except SystemExit:
                 report(agent, """
-                    journalctl -u tuxphone-test-feed -u systemd-sysupdated --no-pager -n 60
+                    journalctl -u tuxphone-test-feed -u systemd-sysupdated -u tuxphone-ota-sleep-guard -u dbus-org.freedesktop.sysupdate1 --no-pager -n 80
                     lsblk -o NAME,PARTLABEL,TYPE,SIZE,MOUNTPOINTS
                     ps -eo pid,ppid,state,wchan:24,etime,args | grep -E 'sysupdate|systemd-pull|http.server'
                 """)
@@ -1448,6 +1583,7 @@ else:
                 ("persisted terminal color scheme", "grep -qx colorScheme=BreezeModified /home/user/.config/qmlkonsolerc"),
                 ("sudoers syntax", "visudo -c"),
                 ("previous boot entry", f"bootctl list --no-pager | grep -Fq Tuxphone_{old_version}"),
+                ("boot menu legacy ESP migrated", "grep -qx \'timeout 5\' /boot/loader/loader.conf && test -f /var/lib/tuxphone/boot-menu-default-v1"),
                 ("updated /usr mount", "findmnt --nofsroot -n -M /usr -o SOURCE"),
             )
             failed = []
@@ -1509,6 +1645,13 @@ def main():
                 sock.settimeout(60)
                 sock.connect(path)
                 with sock.makefile("rwb") as agent:
+                    if not guest_check(agent, "test -f /var/lib/tuxphone/boot-menu-default-v1 && "
+                                       "systemctl show -p Wants --value multi-user.target | tr ' ' '\\n' | grep -Fxq tuxphone-boot-menu.service"):
+                        report(agent, "systemctl status tuxphone-boot-menu.service --no-pager; "
+                                      "journalctl -b -u tuxphone-boot-menu.service --no-pager; "
+                                      "findmnt --target /boot/loader/loader.conf -o TARGET,FSTYPE,OPTIONS,MAJ:MIN; "
+                                      "bootctl --print-esp-path")
+                        raise SystemExit("Boot menu migration service did not complete on the fresh image")
                     command = "runuser -u _greetd -- python3 -I - <<'PY'\n" + test + "\nPY"
                     output = {}
                     # The five real PySide windows run on emulated ARM with

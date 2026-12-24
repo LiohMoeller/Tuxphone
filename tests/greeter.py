@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import secrets
 import sys
+import time
 
 os.environ.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software",
                   QT_QUICK_CONTROLS_STYLE="org.kde.breeze")
@@ -11,7 +12,8 @@ root = Path('/usr/lib/tuxphone')
 sys.path.insert(0, str(root))
 import regional
 import avatars
-from PySide6.QtCore import QObject, Signal, Slot, QUrl, QEventLoop, QTimer
+from welcome import RoundAvatarProvider
+from PySide6.QtCore import QObject, Signal, Slot, QUrl, QEventLoop, QTimer, QSize
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtQml import QQmlApplicationEngine
@@ -31,16 +33,38 @@ class Login(QObject):
                           and language == 'de_CH' and layout == 'ch' and avatar == expected_avatar)
 
 
+def wait_snapshot(window, predicate, message, timeout=12):
+    deadline = time.monotonic() + timeout
+    while True:
+        app.processEvents()
+        state = json.loads(window.snapshot())
+        if predicate(state):
+            return state
+        if time.monotonic() >= deadline:
+            raise AssertionError((message, window.width(), window.height(), state))
+        loop = QEventLoop()
+        QTimer.singleShot(100, loop.quit)
+        loop.exec()
+
+
 app = QGuiApplication([])
 for user, light, w, h in [('', False, 360, 640), ('', True, 412, 915), ('test', False, 360, 640), ('test', True, 412, 915),
                           ('test', False, 800, 400)]:
     login = Login()
-    pictures = [dict(id=key, url=QUrl.fromLocalFile(str(path)).toString())
-                for key, path in avatars.catalogue().items()] if not user else []
+    catalogue = avatars.catalogue() if not user else {}
+    pictures = [dict(id=key, url="image://round-avatar/" + key) for key in catalogue]
     assert user or pictures
     expected_avatar = pictures[0]["id"] if not user and light else ""
     secret = ''.join(secrets.choice('0123456789') for _ in range(6))
     engine = QQmlApplicationEngine()
+    provider = RoundAvatarProvider(catalogue)
+    engine.addImageProvider("round-avatar", provider)
+    if pictures:
+        rendered = provider.requestImage(pictures[0]["id"], QSize(), QSize(128,128))
+        assert not rendered.isNull() and rendered.size() == QSize(128,128)
+        assert rendered.pixelColor(0,0).alpha() == 0
+        assert rendered.pixelColor(127,127).alpha() == 0
+        assert provider.requestImage("../not-an-avatar", QSize(), QSize(128,128)).isNull()
     for key, value in dict(accountName=user, accountRealName="Astrunaut Example Long Profile Name" if user else "",
                            accountAvatar="", supportedAvatars=pictures, login=login, lightMode=light, testing=True,
                            initialLanguage='de_CH', initialKeyboard='ch',
@@ -60,13 +84,16 @@ for user, light, w, h in [('', False, 360, 640), ('', True, 412, 915), ('test', 
         window.advance()
         app.processEvents()
         window.openPictureChooser()
-        app.processEvents()
+        state = wait_snapshot(window, lambda s: s['avatarOpen'] and s['avatarPickerFits'] and s['avatarChoices'],
+                              "Picture dialog did not open fully")
         assert window.findChild(QObject, 'setupInput').property('visible')
         window.selectAvatar(pictures[0]["id"])
         app.processEvents()
         assert window.property('selectedAvatar') == pictures[0]["id"]
+        wait_snapshot(window, lambda s: not s['avatarOpen'], "Picture dialog did not close")
         window.openPictureChooser()
-        app.processEvents()
+        wait_snapshot(window, lambda s: s['avatarOpen'] and s['avatarPickerFits'] and s['avatarChoices'],
+                      "Picture dialog did not reopen fully")
         window.selectAvatar(expected_avatar)
         app.processEvents()
         assert window.property('selectedAvatar') == expected_avatar

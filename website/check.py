@@ -38,6 +38,8 @@ with sync_playwright() as pw:
     for code in json.loads(Path('website/locales.json').read_text()):
         page.goto(url+code+'/')
         assert page.locator('html').get_attribute('lang')==code
+        assert page.locator('.brand-credit').is_visible()
+        assert page.locator('.brand-credit').inner_text() == {'de': 'Von Lioh Möller', 'en': 'By Lioh Möller', 'fr': 'Par Lioh Möller', 'it': 'Di Lioh Möller', 'es': 'De Lioh Möller', 'nl': 'Door Lioh Möller', 'pt': 'Por Lioh Möller', 'ja': '制作：Lioh Möller'}[code]
         support = page.locator('#support')
         assert support.locator('a.cta[href="https://liberapay.com/Lioh/"]').count() == 1
         assert support.locator('a.cta[href="https://liberapay.com/Lioh/"]').inner_text() == {'de': 'Mit Liberapay spenden', 'en': 'Donate with Liberapay', 'fr': 'Faire un don via Liberapay', 'it': 'Dona con Liberapay', 'es': 'Dona con Liberapay', 'nl': 'Doneer met Liberapay', 'pt': 'Doe via Liberapay', 'ja': 'Liberapay で寄付'}[code]
