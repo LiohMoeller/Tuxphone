@@ -380,12 +380,20 @@ mkdir -p "$share" "$units/graphical-session.target.wants" "$lib/tuxphone" "$lib/
 curl -fsSL --retry 3 https://dl.flathub.org/repo/flathub.flatpakrepo -o "$share/flathub.flatpakrepo"
 echo "3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a  $share/flathub.flatpakrepo" | sha256sum -c -
 install -m644 "$mobile/flathub.py" "$lib/tuxphone/"
+install -m644 "$mobile/settings_launchers.py" "$lib/tuxphone/"
 install -m644 "$mobile/backupctl.py" "$lib/tuxphone/"
 install -Dm644 "$project/website/icon.png" mkosi.extra/usr/share/icons/hicolor/128x128/apps/tuxphone.png
 install -m644 "$mobile"/tuxphone-backup*.service "$mobile"/tuxphone-backup-*.timer "$units/"
 install -Dm644 "$mobile/profile-kcm/homed-profile.rules" "mkosi.extra/usr/share/polkit-1/rules.d/30-tuxphone-profile.rules"
 install -Dm644 "$mobile/profile-kcm/settings-policy.conf" "$lib/tuxphone/settings-policy/kdeglobals"
 install -m644 "$mobile/tuxphone-flathub.service" "$units/"
+# Donation policy and service are immutable /usr assets, not a writable /etc
+# default that would only take effect on a fresh install.
+install -Dm755 "$mobile/donation.py" "$lib/tuxphone/donation.py"
+install -Dm644 "$mobile/donation-kded5rc" "$lib/tuxphone/settings-policy/kded5rc"
+install -Dm644 "$mobile/ch.spacefun.tuxphone-donation.desktop" mkosi.extra/usr/share/applications/ch.spacefun.tuxphone-donation.desktop
+install -m644 "$mobile"/tuxphone-donation.{service,timer} "$units/"
+install -Dm644 "$mobile/tuxphone-donation-session.conf" "$units/graphical-session.target.d/90-tuxphone-donation.conf"
 install -m644 "$mobile"/{test_regional.py,regional.py,keyboards.json,messages.json,account.py,avatars.py,palette.py,welcome.py,Welcome.qml,languages.json,greeter-powerdevilrc,patch_lockscreen.py,solar-system.jpg,greeter_components.py,CREDITS} "$lib/tuxphone/"
 install -m755 "$mobile/greeter" "$mobile/run-welcome" "$mobile/wizard" "$mobile/session" "$lib/tuxphone/"
 # KDE 6.8 ships an empty Japanese initial-start catalogue. Keep our

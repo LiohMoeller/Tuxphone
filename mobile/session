@@ -64,6 +64,9 @@ if [ -r "$locale_config" ]; then
     dbus-update-activation-environment --systemd LANG LANGUAGE LC_MESSAGES || true
 fi
 
-dbus-update-activation-environment --systemd XDG_CONFIG_DIRS || true
+dbus-update-activation-environment --systemd XDG_CONFIG_DIRS XDG_DATA_DIRS || true
+# The encrypted home may still contain a launcher or KSycoca cache from
+# an older image. Repair only desktop Settings visibility before Plasma.
+python3 -I /usr/lib/tuxphone/settings_launchers.py session || echo "Cannot refresh KDE application menu"
 # startplasmamobile runs the mobile envmanager before KWin starts.
 exec /usr/lib/aarch64-linux-gnu/libexec/plasma-dbus-run-session-if-needed /usr/bin/startplasmamobile

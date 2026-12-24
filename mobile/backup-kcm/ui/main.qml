@@ -7,6 +7,7 @@ import org.kde.kcmutils as KCM
 
 KCM.SimpleKCM {
     id: root
+    objectName: "backupKcm"
     implicitWidth: 360
     implicitHeight: 640
     leftPadding: Kirigami.Units.largeSpacing
@@ -207,7 +208,12 @@ KCM.SimpleKCM {
                 }
                 Kirigami.Heading { text: root.tr("Back up your files"); level: 2; Layout.fillWidth: true; wrapMode: Text.Wrap }
                 QQC.ToolButton {
+                    objectName: "backupHelpButton"
                     icon.name: "help-contextual"
+                    icon.width: Kirigami.Units.iconSizes.medium
+                    icon.height: Kirigami.Units.iconSizes.medium
+                    Layout.minimumWidth: Math.max(48, Kirigami.Units.gridUnit * 2.6)
+                    Layout.minimumHeight: Math.max(48, Kirigami.Units.gridUnit * 2.6)
                     Accessible.name: root.tr("Help")
                     onClicked: helpDialog.open()
                 }
@@ -390,8 +396,13 @@ KCM.SimpleKCM {
                 Layout.fillWidth: true
                 Kirigami.Heading { text: root.tr("Restore files"); level: 3; Layout.fillWidth: true; wrapMode: Text.Wrap }
                 QQC.ToolButton {
+                    objectName: "restoreHelpButton"
                     Accessible.name: root.tr("Help")
                     icon.name: "help-contextual"
+                    icon.width: Kirigami.Units.iconSizes.medium
+                    icon.height: Kirigami.Units.iconSizes.medium
+                    Layout.minimumWidth: Math.max(48, Kirigami.Units.gridUnit * 2.6)
+                    Layout.minimumHeight: Math.max(48, Kirigami.Units.gridUnit * 2.6)
                     onClicked: helpDialog.open()
                 }
                 QQC.ToolButton {
@@ -515,40 +526,75 @@ KCM.SimpleKCM {
 
     Kirigami.Dialog {
         id: helpDialog
+        objectName: "backupHelpDialog"
         title: root.tr("Backup help")
         standardButtons: QQC.Dialog.Close
         padding: Kirigami.Units.largeSpacing
-        preferredWidth: Math.min(root.width - Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 36)
-        // Kirigami owns the single, height-limited touch scroll viewport.
-        // Direct layout content provides the native dialog's implicit height.
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: Kirigami.Units.largeSpacing * 2
-            Repeater {
-                model: [
-                    { heading: root.tr("What is backed up?"), body: root.tr("Your photos, documents, personal settings and app data are saved. Installed Flatpak apps can be downloaded again, so they are not copied. Temporary files and items in the Trash are not backed up. You can also exclude Downloads.") },
-                    { heading: root.tr("Set up Nextcloud"), body: root.tr("Your encrypted backup is stored in Nextcloud. Create an app password there under Personal settings → Security to connect your account. Choose a separate password to encrypt your backup and keep it somewhere safe: you will need it to recover your files.") },
-                    { heading: root.tr("Back up automatically"), body: root.tr("Choose daily or weekly backups, or start one yourself. With Nextcloud, you can avoid mobile data and metered connections. Scheduled backups wait until a suitable connection is available.") },
-                    { heading: root.tr("How long to keep your backups"), body: root.tr("If you set a time limit, only older backup copies from this device are deleted at your backup destination, and only after a new backup succeeds. Your original files and backups from other devices are never deleted. Your latest backup is always kept.") },
-                    { heading: root.tr("Get your files back"), body: root.tr("Choose a date to recover a file, a folder or a whole backup. Your recovered files go into a new folder, so nothing is overwritten. If you wish, you can also reinstall saved Flatpak apps from your existing trusted sources.") }
-                ]
-                delegate: ColumnLayout {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    spacing: Kirigami.Units.smallSpacing
-                    Kirigami.Heading {
-                        Layout.fillWidth: true
-                        level: 3
-                        wrapMode: Text.Wrap
-                        text: modelData.heading
-                    }
-                    QQC.Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        text: modelData.body
+        width: Math.min(root.width - Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 36)
+        y: parent ? Math.round((parent.height - height) / 2) : 0
+        // The native Kirigami dialog owns the fixed header and footer.
+        // Its default ScrollView can still flick horizontally even when
+        // the horizontal bar is hidden. Size our one viewport explicitly.
+        contentItem: QQC.ScrollView {
+            id: helpScroll
+            Kirigami.Theme.colorSet: Kirigami.Theme.View
+            Kirigami.Theme.inherit: false
+            implicitHeight: Math.min(helpSections.implicitHeight,
+                Math.max(0, helpDialog.absoluteMaximumHeight - helpDialog.topPadding - helpDialog.bottomPadding
+                    - helpDialog.implicitHeaderHeight - helpDialog.implicitFooterHeight - 2 * helpDialog.spacing))
+            contentWidth: availableWidth
+            contentHeight: helpSections.implicitHeight
+            QQC.ScrollBar.horizontal.policy: QQC.ScrollBar.AlwaysOff
+            QQC.ScrollBar.vertical: QQC.ScrollBar { id: helpBar; policy: QQC.ScrollBar.AsNeeded }
+            clip: true
+            Flickable {
+                id: helpFlick
+                objectName: "backupHelpFlickable"
+                contentWidth: width
+                contentHeight: helpSections.implicitHeight
+                flickableDirection: Flickable.VerticalFlick
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+                ColumnLayout {
+                    id: helpSections
+                    objectName: "backupHelpSections"
+                    width: Math.max(0, helpFlick.width - helpBar.width - Kirigami.Units.smallSpacing)
+                    spacing: Kirigami.Units.largeSpacing * 2
+                    Repeater {
+                        model: [
+                            { heading: root.tr("What is backed up?"), body: root.tr("Your photos, documents, personal settings and app data are saved. Installed Flatpak apps can be downloaded again, so they are not copied. Temporary files and items in the Trash are not backed up. You can also exclude Downloads.") },
+                            { heading: root.tr("Set up Nextcloud"), body: root.tr("Your encrypted backup is stored in Nextcloud. Create an app password there under Personal settings → Security to connect your account. Choose a separate password to encrypt your backup and keep it somewhere safe: you will need it to recover your files.") },
+                            { heading: root.tr("Back up automatically"), body: root.tr("Choose daily or weekly backups, or start one yourself. With Nextcloud, you can avoid mobile data and metered connections. Scheduled backups wait until a suitable connection is available.") },
+                            { heading: root.tr("How long to keep your backups"), body: root.tr("If you set a time limit, only older backup copies from this device are deleted at your backup destination, and only after a new backup succeeds. Your original files and backups from other devices are never deleted. Your latest backup is always kept.") },
+                            { heading: root.tr("Get your files back"), body: root.tr("Choose a date to recover a file, a folder or a whole backup. Your recovered files go into a new folder, so nothing is overwritten. If you wish, you can also reinstall saved Flatpak apps from your existing trusted sources.") }
+                        ]
+                        delegate: ColumnLayout {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            spacing: Kirigami.Units.smallSpacing
+                            Kirigami.Heading {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                level: 3
+                                wrapMode: Text.Wrap
+                                text: modelData.heading
+                            }
+                            QQC.Label {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                wrapMode: Text.Wrap
+                                text: modelData.body
+                            }
+                        }
                     }
                 }
             }
+        }
+        onOpened: {
+            helpFlick.contentY = 0
+            const closeButton = standardButton(QQC.Dialog.Close)
+            if (closeButton) closeButton.implicitHeight = Math.max(closeButton.implicitHeight, 48, Kirigami.Units.gridUnit * 2.6)
         }
     }
     Kirigami.Dialog {
