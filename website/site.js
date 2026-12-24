@@ -69,6 +69,8 @@ if (typeof document !== 'undefined') {
     link.addEventListener('click', showImage);
   });
   imageViewer.addEventListener('close', () => {
+    // Close events are asynchronous. Do not clear a newly reopened viewer.
+    if (imageViewer.open) return;
     imageStage.replaceChildren();
     const previous = imageTrigger;
     imageTrigger = null;

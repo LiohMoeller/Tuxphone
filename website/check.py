@@ -104,7 +104,7 @@ with sync_playwright() as pw:
                 test_page.mouse.click(1,1)
         dialog.wait_for(state='hidden')
         test_page.wait_for_function('(selector) => document.activeElement === document.querySelector(selector)', arg=selector)
-        assert dialog.locator('.image-viewer-stage img').count() == 0
+        dialog.locator('.image-viewer-stage img').wait_for(state='detached')
         assert test_page.url == before
     for code in json.loads(Path('website/locales.json').read_text()):
         page.goto(url+code+'/')
