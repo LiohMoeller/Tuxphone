@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import secrets
 import sys
+import time
 
 os.environ.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software",
                   QT_QUICK_CONTROLS_STYLE="org.kde.breeze")
@@ -30,6 +31,20 @@ class Login(QObject):
     def submit(self, name, pin, first, language, real, layout, avatar):
         self.submitted = (name == ('test' if user else 'user') and pin == secret and first == (not user)
                           and language == 'de_CH' and layout == 'ch' and avatar == expected_avatar)
+
+
+def wait_snapshot(window, predicate, message, timeout=12):
+    deadline = time.monotonic() + timeout
+    while True:
+        app.processEvents()
+        state = json.loads(window.snapshot())
+        if predicate(state):
+            return state
+        if time.monotonic() >= deadline:
+            raise AssertionError((message, window.width(), window.height(), state))
+        loop = QEventLoop()
+        QTimer.singleShot(100, loop.quit)
+        loop.exec()
 
 
 app = QGuiApplication([])
@@ -69,18 +84,16 @@ for user, light, w, h in [('', False, 360, 640), ('', True, 412, 915), ('test', 
         window.advance()
         app.processEvents()
         window.openPictureChooser()
-        loop = QEventLoop()
-        QTimer.singleShot(500, loop.quit)
-        loop.exec()
-        state = json.loads(window.snapshot())
-        assert state['avatarOpen'] and state['avatarPickerFits'], (w,h,state)
-        assert state['avatarChoices'], (w,h,state)
+        state = wait_snapshot(window, lambda s: s['avatarOpen'] and s['avatarPickerFits'] and s['avatarChoices'],
+                              "Picture dialog did not open fully")
         assert window.findChild(QObject, 'setupInput').property('visible')
         window.selectAvatar(pictures[0]["id"])
         app.processEvents()
         assert window.property('selectedAvatar') == pictures[0]["id"]
+        wait_snapshot(window, lambda s: not s['avatarOpen'], "Picture dialog did not close")
         window.openPictureChooser()
-        app.processEvents()
+        wait_snapshot(window, lambda s: s['avatarOpen'] and s['avatarPickerFits'] and s['avatarChoices'],
+                      "Picture dialog did not reopen fully")
         window.selectAvatar(expected_avatar)
         app.processEvents()
         assert window.property('selectedAvatar') == expected_avatar
