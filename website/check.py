@@ -23,9 +23,13 @@ with sync_playwright() as pw:
     executable = os.environ.get('CHROMIUM_EXECUTABLE')
     browser = pw.chromium.launch(executable_path=executable) if executable else pw.chromium.launch(channel='chrome')
     page = browser.new_page(locale='de-CH')
+    mobile_page = browser.new_page(locale='de-CH', has_touch=True, is_mobile=True,
+                                   viewport={'width':375, 'height':780})
     errors = []
     page.on('pageerror',lambda e: errors.append(str(e)))
     page.on('response',lambda r: errors.append(r.url) if r.status>=400 else None)
+    mobile_page.on('pageerror',lambda e: errors.append(str(e)))
+    mobile_page.on('response',lambda r: errors.append(r.url) if r.status>=400 else None)
     page.goto(url)
     page.wait_for_url(url+'de/')
     page.click('#language')
@@ -37,6 +41,71 @@ with sync_playwright() as pw:
     page.wait_for_url(url+'de/?test=1#devices')
     assert page.locator('#language-menu button').count()==8
     programmes = json.loads(Path('website/programmes.json').read_text())
+    viewer_titles = {'de':'Screenshot ansehen', 'en':'View screenshot', 'fr':'Voir la capture d’écran',
+                     'it':'Visualizza screenshot', 'es':'Ver captura de pantalla', 'nl':'Schermafbeelding bekijken',
+                     'pt':'Ver captura de tela', 'ja':'スクリーンショットを見る'}
+    close_labels = {row.split('|')[0]:row.split('|')[-1] for row in Path('website/text.tsv').read_text().splitlines()}
+
+    def check_anchor(test_page, code):
+        test_page.goto(url + code + '/#programmes')
+        assert test_page.locator('#programmes').count() == 1
+        assert test_page.locator('#programmes').evaluate('old => old.parentElement.id === "apps"')
+        test_page.wait_for_function('Math.abs(document.querySelector("#apps").getBoundingClientRect().top - 24) <= 2')
+        legacy_top = test_page.locator('#apps').evaluate('section => section.getBoundingClientRect().top')
+        test_page.goto(url + code + '/#apps')
+        test_page.wait_for_function('Math.abs(document.querySelector("#apps").getBoundingClientRect().top - 24) <= 2')
+        assert abs(test_page.locator('#apps').evaluate('section => section.getBoundingClientRect().top') - legacy_top) <= 2
+
+    def exercise_viewer(test_page, code, selector, action, close_method):
+        trigger = test_page.locator(selector).first
+        assert trigger.get_attribute('aria-controls') == 'image-viewer'
+        assert trigger.get_attribute('aria-haspopup') == 'dialog'
+        thumbnail = trigger.locator('img')
+        alt = thumbnail.get_attribute('alt')
+        source = trigger.evaluate('a => a.href')
+        assert thumbnail.evaluate('img => img.src') == source
+        before = test_page.url
+        if action == 'keyboard':
+            trigger.focus()
+            test_page.keyboard.press('Enter')
+        elif action == 'touch':
+            trigger.tap()
+        else:
+            trigger.click()
+        dialog = test_page.locator('#image-viewer')
+        img = dialog.locator('.image-viewer-stage img')
+        assert dialog.is_visible()
+        assert dialog.get_attribute('aria-labelledby') == 'image-viewer-title'
+        assert dialog.locator('#image-viewer-title').inner_text() == viewer_titles[code]
+        close = dialog.get_by_role('button', name=close_labels[code])
+        assert close.evaluate('button => document.activeElement === button')
+        bounds = close.bounding_box()
+        assert bounds['width'] >= 44 and bounds['height'] >= 44
+        assert img.get_attribute('alt') == alt
+        assert img.get_attribute('src') == source
+        img.evaluate('async image => { await image.decode(); }')
+        assert img.evaluate('image => {const r=image.getBoundingClientRect();return image.naturalWidth > 0 && r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && Math.abs((r.width/r.height)/(image.naturalWidth/image.naturalHeight)-1) < 0.03;}')
+        assert test_page.url == before
+        # Clicking inside the lightbox leaves it open.
+        if action == 'touch':
+            img.tap()
+        else:
+            img.click()
+        assert dialog.is_visible()
+        if close_method == 'escape':
+            test_page.keyboard.press('Escape')
+        elif close_method == 'button':
+            close.tap() if action == 'touch' else close.click()
+        else:
+            assert dialog.bounding_box()['x'] > 1 and dialog.bounding_box()['y'] > 1
+            if action == 'touch':
+                test_page.touchscreen.tap(1,1)
+            else:
+                test_page.mouse.click(1,1)
+        dialog.wait_for(state='hidden')
+        test_page.wait_for_function('(selector) => document.activeElement === document.querySelector(selector)', arg=selector)
+        assert dialog.locator('.image-viewer-stage img').count() == 0
+        assert test_page.url == before
     for code in json.loads(Path('website/locales.json').read_text()):
         page.goto(url+code+'/')
         assert page.locator('html').get_attribute('lang')==code
@@ -55,10 +124,10 @@ with sync_playwright() as pw:
         assert len(expected) >= 5 and images.count() == len(expected), code
         assert page.locator('#install .warning').inner_text().strip()
         assert page.locator('link[rel="canonical"]').get_attribute('href') == 'https://tuxphone.spacefun.ch/' + code + '/'
-        section = page.locator('#programmes')
+        section = page.locator('#apps')
         copy = programmes[code]
         assert section.locator('h2').inner_text() == copy['heading']
-        assert page.locator('nav a[href="#programmes"]').inner_text() == copy['nav']
+        assert page.locator('nav a[href="#apps"]').inner_text() == copy['nav']
         assert section.locator('.programme-caption').inner_text() == copy['caption']
         assert section.locator('.programme-card').count() == 4
         for key, app in copy['apps'].items():
@@ -81,6 +150,10 @@ with sync_playwright() as pw:
         icon = section.locator('.programme-icon')
         icon.evaluate('async img => {img.loading="eager"; await img.decode()}')
         assert icon.evaluate('img => img.naturalWidth > 0')
+        assert icon.evaluate('img => !img.closest("a[data-lightbox]")')
+        assert page.locator('a[data-lightbox]').count() == len(expected) + 4
+        assert page.locator('.programme-shot[data-lightbox]').count() == 4
+        assert page.locator('.installer-shot[data-lightbox]').count() == len(expected)
         assert page.locator('#explore details').count() > 0
         assert not page.locator(f'#explore details:not([lang="{code}"])').count()
         assert page.locator('#tour-title').inner_text().strip()
@@ -94,6 +167,7 @@ with sync_playwright() as pw:
             assert path.startswith(f'docs/installer/{code}/')
             assert image.get_attribute('src') == '../' + path + '?v=' + hashlib.sha256(Path(path).read_bytes()).hexdigest()[:16]
             assert image.is_visible() and image.get_attribute('alt')
+            assert image.evaluate('img => img.parentElement.getAttribute("href")') == image.get_attribute('src')
             image.evaluate('async img => { img.loading="eager"; await img.decode() }')
             assert image.evaluate('img => img.naturalWidth > 0')
         for width in [320,375,1280]:
@@ -107,6 +181,15 @@ with sync_playwright() as pw:
                 "els => els.every(e => e.getBoundingClientRect().left >= 0 && e.getBoundingClientRect().right <= innerWidth)")
             assert section.locator('.programmes-grid').evaluate(
                 "grid => getComputedStyle(grid).gridTemplateColumns.split(' ').length") == (1 if width < 820 else 2)
+        # The canonical anchor and the legacy URL align with the section in
+        # desktop and touch viewports; opening screenshots never changes the URL.
+        page.set_viewport_size(dict(width=1280,height=850))
+        check_anchor(page, code)
+        exercise_viewer(page, code, '.programme-shot', 'keyboard', 'escape')
+        exercise_viewer(page, code, '.installer-shot', 'mouse', 'backdrop')
+        check_anchor(mobile_page, code)
+        exercise_viewer(mobile_page, code, '.programme-shot', 'touch', 'button')
+        exercise_viewer(mobile_page, code, '.installer-shot', 'touch', 'backdrop')
         page.locator('#explore summary').first.click()
         assert page.locator('#explore details').first.evaluate('e=>e.open')
 
@@ -125,6 +208,13 @@ with sync_playwright() as pw:
                 page.click('#tour button')
             page.wait_for_function("document.querySelector('#tour video').paused")
             assert not page.locator('#tour').is_visible()
+    # Links still open the original screenshot when scripts are unavailable.
+    fallback_page = browser.new_page(java_script_enabled=False)
+    fallback_page.goto(url+'de/#apps')
+    fallback_src = fallback_page.locator('.programme-shot').first.evaluate('a => a.href')
+    fallback_page.locator('.programme-shot').first.click()
+    fallback_page.wait_for_url(fallback_src)
+    fallback_page.close()
     assert not errors,errors
     browser.close()
 server.shutdown()
