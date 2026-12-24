@@ -515,22 +515,32 @@ KCM.SimpleKCM {
 
     Kirigami.Dialog {
         id: helpDialog
+        onOpened: helpScroll.contentY = 0
         title: root.tr("Backup help")
         standardButtons: QQC.Dialog.Close
         padding: Kirigami.Units.largeSpacing
         width: Math.min(root.width - Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 36)
-        QQC.ScrollView {
+        // Give the help text its own explicit vertical touch viewport.
+        // Kirigami.Dialog already scrolls its content; an implicit ScrollView
+        // nested inside it can leave touch scrolling with the outer dialog.
+        Flickable {
             id: helpScroll
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(root.height * 0.66, Kirigami.Units.gridUnit * 25)
-            contentWidth: availableWidth
+            contentWidth: width
             contentHeight: helpContent.implicitHeight
-            rightPadding: Kirigami.Units.largeSpacing
             clip: true
-            QQC.ScrollBar.vertical.policy: QQC.ScrollBar.AlwaysOn
+            interactive: contentHeight > height
+            flickableDirection: Flickable.VerticalFlick
+            boundsBehavior: Flickable.StopAtBounds
+            QQC.ScrollBar.vertical: QQC.ScrollBar {
+                policy: QQC.ScrollBar.AlwaysOn
+                interactive: true
+            }
             ColumnLayout {
                 id: helpContent
-                width: helpScroll.availableWidth
+                width: Math.max(0, helpScroll.width - Kirigami.Units.largeSpacing)
+                height: implicitHeight
                 spacing: Kirigami.Units.largeSpacing * 2
                 Repeater {
                     model: [

@@ -230,7 +230,7 @@ def review(path):
                 assert_unlocked()
                 run("session plasma-settings --help | grep -q -- --module; session plasma-settings --list --formfactor handset | grep -q '^kcm_tuxphone_backup '")
                 errors=[]
-                if os.environ.get("REVIEW_SCOPE") != "backup":
+                if os.environ.get("REVIEW_SCOPE") in ("profile","both",None):
                     try:
                         launch("kcm_tuxphone_profile")
                         point("01-profile",["Name","PIN ändern","tuxcheck"])
@@ -259,7 +259,7 @@ def review(path):
                         vmtest.report(agent,SESSION+"session systemctl --user status tuxphone-qa-idle-inhibit.service --no-pager || true; tail -40 /home/user/qa-settings.log || true")
                         errors.append(f"Profile: {error}")
                         print(errors[-1],flush=True)
-                if os.environ.get("REVIEW_SCOPE") != "profile":
+                if os.environ.get("REVIEW_SCOPE") in ("backup","both",None):
                     try:
                         launch("kcm_tuxphone_backup")
                         vmtest.tap(qmp,*point("05-backup-unconfigured",["Datensicherung einrichten"]))
@@ -288,20 +288,36 @@ def review(path):
                         vmtest.report(agent,SESSION+"session systemctl --user status tuxphone-qa-idle-inhibit.service --no-pager || true; tail -40 /home/user/qa-settings.log || true")
                         errors.append(f"Backup: {error}")
                         print(errors[-1],flush=True)
+                if os.environ.get("REVIEW_SCOPE") in ("help","backup","both",None):
                     try:
                         launch("kcm_tuxphone_backup")
                         x,y=point("07-backup",["Sichere deine Dateien"])
-                        vmtest.tap(qmp,.872,y)
+                        # The unconfigured screen has no surrounding scrollbar.
+                        vmtest.tap(qmp,.93 if os.environ.get("REVIEW_SCOPE")=="help" else .872,y)
                         point("08-backup-help",["Was wird gesichert"])
                         capture(qmp,"08-backup-help")
-                        vmtest.swipe(qmp,.5,.76,.35)
-                        time.sleep(4)
-                        frame=capture(qmp,"09-backup-help-scrolled")
-                        if not find_phrase(text_boxes(frame),"Wie lange deine Sicherungen bleiben"):
-                            vmtest.swipe(qmp,.95,.40,.70)
-                            time.sleep(4)
+                        # Scroll through real touch motion from within the body.
+                        # Under TCG more than one motion can be necessary, so
+                        # stop when the retention section is actually visible.
+                        for i in range(6):
+                            vmtest.swipe(qmp,.5,.78,.32)
+                            time.sleep(3)
+                            frame=capture(qmp,"09-backup-help-scrolled")
+                            if find_phrase(text_boxes(frame),"Wie lange deine Sicherungen bleiben"):
+                                break
+                        else:
+                            raise RuntimeError("Retention section did not scroll into view from a touch gesture")
                         point("09-backup-help-scrolled",["Wie lange deine Sicherungen bleiben"],seconds=45)
                         capture(qmp,"09-backup-help-scrolled")
+                        for i in range(6):
+                            frame=capture(qmp,"09b-backup-help-bottom")
+                            if find_phrase(text_boxes(frame),"Deine Dateien zurückholen"):
+                                break
+                            vmtest.swipe(qmp,.5,.78,.32)
+                            time.sleep(3)
+                        point("09b-backup-help-bottom",["Deine Dateien zurückholen"],seconds=45)
+                        capture(qmp,"09b-backup-help-bottom")
+                        print("Verified native touch-scrolled help and both retention/recovery sections.",flush=True)
                     except (Exception, SystemExit) as error:
                         capture(qmp,"98-help-failure")
                         errors.append(f"Help: {error}")
