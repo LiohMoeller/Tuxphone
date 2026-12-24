@@ -2,9 +2,10 @@
 Description=Migrate the original Tuxphone boot menu default
 ConditionPathExists=/sys/firmware/efi
 ConditionPathExists=!/var/lib/tuxphone/boot-menu-default-v1
+# Pull in the runtime-generated ESP mount without requiring a named
+# unit that does not exist in the offline image build root.
 RequiresMountsFor=/boot
-Requires=boot.mount
-After=local-fs.target systemd-tmpfiles-setup.service boot.mount
+After=local-fs.target systemd-tmpfiles-setup.service
 Before=systemd-sysupdated.service
 
 [Service]
