@@ -32,6 +32,19 @@ class BootMenuMigration(unittest.TestCase):
             boot_menu.migrate(self.esp, self.stamp)
             self.assertEqual(self.path.read_bytes(), value)
 
+    def test_automount_and_real_vfat_are_both_listed(self):
+        autofs = "/boot autofs rw,relatime,timeout=120 0:42"
+        fat = "/boot vfat rw,nosuid,nodev,noexec,nosymfollow 254:1"
+        self.assertTrue(boot_menu.writable_esp_mount(autofs+"\n"+fat, "254:1"))
+        self.assertTrue(boot_menu.writable_esp_mount(fat+"\n"+autofs, "254:1"))
+        self.assertTrue(boot_menu.writable_esp_mount(fat, "254:1"))
+        self.assertFalse(boot_menu.writable_esp_mount(autofs, "0:42"))
+        self.assertFalse(boot_menu.writable_esp_mount(autofs+"\n"+fat, "0:42"))
+        self.assertFalse(boot_menu.writable_esp_mount(fat.replace("rw,", "ro,"), "254:1"))
+        self.assertFalse(boot_menu.writable_esp_mount(fat.replace("vfat", "ext4"), "254:1"))
+        self.assertFalse(boot_menu.writable_esp_mount(fat.replace("/boot", "/other"), "254:1"))
+        self.assertFalse(boot_menu.writable_esp_mount(fat+"\n"+fat, "254:1"))
+
     def test_missing_configuration_retries(self):
         with self.assertRaises(FileNotFoundError):
             boot_menu.migrate(self.esp, self.stamp)

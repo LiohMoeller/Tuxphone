@@ -54,6 +54,17 @@ def migrate(esp, stamp):
     return result
 
 
+def writable_esp_mount(output, device):
+    # systemd's automount can be stacked under the active VFAT mount.
+    # Match the actual loader file's device ID, not the number of rows
+    # returned by findmnt. Reject a different or read-only filesystem.
+    rows = [line.split() for line in output.splitlines() if line.strip()]
+    matches = [row for row in rows if len(row) == 4 and row[3] == device]
+    return len(matches) == 1 and matches[0][:2] == [str(ESP), "vfat"] and (
+        "rw" in matches[0][2].split(",") and "ro" not in matches[0][2].split(",")
+    )
+
+
 def main():
     if STAMP.exists():
         return
@@ -62,14 +73,18 @@ def main():
         raise RuntimeError(f"Unexpected ESP path: {detected}")
     # bootctl resolves the ESP, and findmnt confirms this is a writable
     # FAT filesystem, never the root filesystem or an unmounted directory.
+    path = ESP / "loader/loader.conf"
+    if path.parent.is_symlink() or not stat.S_ISREG(path.lstat().st_mode):
+        raise RuntimeError("Not a regular loader configuration on the ESP")
+    dev = path.stat().st_dev
+    device = f"{os.major(dev)}:{os.minor(dev)}"
     filesystem = subprocess.check_output(
-        ["findmnt", "--raw", "--noheadings", "--target", str(ESP / "loader/loader.conf"),
-         "-o", "TARGET,FSTYPE,OPTIONS"],
+        ["findmnt", "--raw", "--noheadings", "--target", str(path),
+         "-o", "TARGET,FSTYPE,OPTIONS,MAJ:MIN"],
         text=True,
-    ).strip().split()
-    if (len(filesystem) != 3 or filesystem[:2] != [str(ESP), "vfat"]
-            or "rw" not in filesystem[2].split(",")):
-        raise RuntimeError("ESP is not a writable FAT mount")
+    )
+    if not writable_esp_mount(filesystem, device) or os.statvfs(path).f_flag & os.ST_RDONLY:
+        raise RuntimeError(f"ESP is not a writable FAT mount (device {device}): {filesystem.strip()}")
     print(migrate(ESP, STAMP), flush=True)
 
 

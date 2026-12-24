@@ -1630,6 +1630,13 @@ def main():
                 sock.settimeout(60)
                 sock.connect(path)
                 with sock.makefile("rwb") as agent:
+                    if not guest_check(agent, "test -f /var/lib/tuxphone/boot-menu-default-v1 && "
+                                       "systemctl show -p Wants --value multi-user.target | tr ' ' '\\n' | grep -Fxq tuxphone-boot-menu.service"):
+                        report(agent, "systemctl status tuxphone-boot-menu.service --no-pager; "
+                                      "journalctl -b -u tuxphone-boot-menu.service --no-pager; "
+                                      "findmnt --target /boot/loader/loader.conf -o TARGET,FSTYPE,OPTIONS,MAJ:MIN; "
+                                      "bootctl --print-esp-path")
+                        raise SystemExit("Boot menu migration service did not complete on the fresh image")
                     command = "runuser -u _greetd -- python3 -I - <<'PY'\n" + test + "\nPY"
                     output = {}
                     # The five real PySide windows run on emulated ARM with
