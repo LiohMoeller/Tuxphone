@@ -1505,9 +1505,17 @@ else:
                 owner() {
                     systemd-run --quiet --wait --pipe --user --machine=user@.host "$@"
                 }
+                canonical=systemd-sysupdated.service
+                activation=$(sed -n 's/^SystemdService=//p' /usr/share/dbus-1/system-services/org.freedesktop.sysupdate1.service)
+                test "$(systemctl show -p Id --value "$activation")" = "$canonical"
+                test "$(systemctl show -p LoadState --value "$activation")" = loaded
+                systemctl show -p Requires --value "$activation" | tr ' ' '\n' | grep -Fx tuxphone-ota-sleep-guard.service
                 candidate=$(owner /usr/bin/updatectl check)
                 printf '%s\n' "$candidate"
                 printf '%s\n' "$candidate" | grep -F -- "$2"
+                systemctl is-active "$canonical"
+                systemctl is-active tuxphone-ota-sleep-guard.service
+                echo "Confirmed canonical D-Bus unit and native OTA sleep guard."
                 owner /usr/bin/updatectl update
                 systemctl is-active tuxupdate-provider.socket
                 test -z "$(find /home/user/.cache/tuxupdate -name 'ota-*.part' -print -quit 2>/dev/null)"
@@ -1529,7 +1537,7 @@ else:
                 wait_for(installed, "Timed out installing the signed OTA update", duration=3600)
             except SystemExit:
                 report(agent, """
-                    journalctl -u tuxphone-test-feed -u systemd-sysupdated --no-pager -n 60
+                    journalctl -u tuxphone-test-feed -u systemd-sysupdated -u tuxphone-ota-sleep-guard -u dbus-org.freedesktop.sysupdate1 --no-pager -n 80
                     lsblk -o NAME,PARTLABEL,TYPE,SIZE,MOUNTPOINTS
                     ps -eo pid,ppid,state,wchan:24,etime,args | grep -E 'sysupdate|systemd-pull|http.server'
                 """)
