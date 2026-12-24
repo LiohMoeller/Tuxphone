@@ -1674,6 +1674,27 @@ def main():
                     if not guest_check(agent, command, timeout=240, output=output):
                         print(output, flush=True)
                         raise SystemExit("Offscreen greeter test failed")
+                    # Load the actual backup KCM QML with native Kirigami
+                    # controls and a disposable no-storage status provider.
+                    src = Path(__file__).resolve().parents[1]
+                    help_test = (src / "tests/backup_help.py").read_text()
+                    help_qml = (src / "mobile/backup-kcm/ui/main.qml").read_text()
+                    command = (
+                        "set -eu\n"
+                        "dir=$(mktemp -d)\n"
+                        "trap 'rm -rf \"$dir\"' EXIT\n"
+                        "chmod 755 \"$dir\"\n"
+                        "cat >\"$dir/help.py\" <<'PY'\n" + help_test + "\nPY\n"
+                        "cat >\"$dir/main.qml\" <<'QML'\n" + help_qml + "\nQML\n"
+                        "chmod 644 \"$dir/help.py\" \"$dir/main.qml\"\n"
+                        "runuser -u _greetd -- env LC_ALL=C.UTF-8 LANG=C.UTF-8 "
+                        "python3 -I \"$dir/help.py\" \"$dir/main.qml\""
+                    )
+                    output = {}
+                    if not guest_check(agent, command, timeout=180, output=output):
+                        print(output, flush=True)
+                        raise SystemExit("Native backup help dialog test failed")
+                    print("Verified touch-friendly backup help: vertical scroll, no horizontal drift, fixed close and larger help target.", flush=True)
             login_time = time.monotonic()
             pin, chosen_avatar = enter_setup(path)
             check_plasma(path)
