@@ -3,8 +3,11 @@ import json
 import os
 from pathlib import Path
 import secrets
+import struct
 import sys
+import tempfile
 import time
+import zlib
 
 os.environ.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software",
                   QT_QUICK_CONTROLS_STYLE="org.kde.breeze")
@@ -14,7 +17,7 @@ import regional
 import avatars
 from welcome import RoundAvatarProvider
 from PySide6.QtCore import QObject, Signal, Slot, QUrl, QEventLoop, QTimer, QSize
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QImage
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtQml import QQmlApplicationEngine
 
@@ -47,7 +50,59 @@ def wait_snapshot(window, predicate, message, timeout=12):
         loop.exec()
 
 
+def rgba_png(path, width, height, pixel):
+    # Write PNG colour type 6 explicitly. An opaque alpha-channel PNG is
+    # precisely what the older KDE user manager can leave in the owner cache.
+    def chunk(name, data):
+        return (struct.pack(">I", len(data)) + name + data +
+                struct.pack(">I", zlib.crc32(name + data) & 0xffffffff))
+    rows = b"".join(b"\x00" + b"".join(bytes(pixel(x, y)) for x in range(width))
+                    for y in range(height))
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" +
+                     chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)) +
+                     chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def opaque_pixel(width, height):
+    # Only the central square matches the expected photo colour; any
+    # letterboxing, distortion or off-centre crop reveals an outside band.
+    side = min(width, height)
+    left, top = (width-side)//2, (height-side)//2
+    return lambda x, y: ((220,50,120,255) if left <= x < left+side and top <= y < top+side
+                         else (20,30,100,255))
+
+
+def assert_cover(image):
+    assert image.size() == QSize(128,128)
+    # All four cardinal directions lie inside the circle but outside the
+    # former 78% inset. Testing only the bounding box missed this regression.
+    for x, y in ((64,6),(121,64),(64,121),(6,64),(64,64)):
+        assert image.pixelColor(x,y).getRgb() == (220,50,120,255), (x,y,image.pixelColor(x,y).getRgb())
+    for x, y in ((0,0),(127,0),(0,127),(127,127)):
+        assert image.pixelColor(x,y).alpha() == 0, (x,y)
+
+
 app = QGuiApplication([])
+# Synthetic pictures are only in the disposable guest, never a real account.
+fixture_dir = tempfile.TemporaryDirectory()
+fixture = Path(fixture_dir.name)
+for width, height in ((160,160),(320,160),(160,320)):
+    path = fixture / f"photo-{width}-{height}.png"
+    rgba_png(path,width,height,opaque_pixel(width,height))
+    assert QImage(str(path)).hasAlphaChannel()
+    # Exercise the exact returning-account path, also used for old KDE PNGs.
+    provider = RoundAvatarProvider({},QUrl.fromLocalFile(str(path)))
+    assert_cover(provider.requestImage("account",QSize(),QSize(128,128)))
+    assert provider.requestImage("../not-an-avatar",QSize(),QSize(128,128)).isNull()
+mascot = fixture / "transparent.png"
+rgba_png(mascot,128,128,lambda x,y: (30,200,70,255) if 36 <= x < 92 and 36 <= y < 92 else (0,0,0,0))
+provider = RoundAvatarProvider({"mascot":mascot})
+rendered = provider.requestImage("mascot",QSize(),QSize(128,128))
+assert rendered.pixelColor(64,64).getRgb() == (30,200,70,255)
+assert rendered.pixelColor(20,64).alpha() == 0
+assert rendered.pixelColor(0,0).alpha() == 0
+print("Opaque alpha PNGs fill all four circular edges; centred landscape/portrait crop and transparent artwork verified.",flush=True)
+
 for user, light, w, h in [('', False, 360, 640), ('', True, 412, 915), ('test', False, 360, 640), ('test', True, 412, 915),
                           ('test', False, 800, 400)]:
     login = Login()
@@ -57,7 +112,9 @@ for user, light, w, h in [('', False, 360, 640), ('', True, 412, 915), ('test', 
     expected_avatar = pictures[0]["id"] if not user and light else ""
     secret = ''.join(secrets.choice('0123456789') for _ in range(6))
     engine = QQmlApplicationEngine()
-    provider = RoundAvatarProvider(catalogue)
+    # Use real packaged first-run avatars; returning-user tests load the
+    # old alpha-channel owner image at every supported handset viewport.
+    provider = RoundAvatarProvider(catalogue,QUrl.fromLocalFile(str(fixture / "photo-320-160.png")) if user else QUrl())
     engine.addImageProvider("round-avatar", provider)
     if pictures:
         rendered = provider.requestImage(pictures[0]["id"], QSize(), QSize(128,128))
@@ -66,7 +123,7 @@ for user, light, w, h in [('', False, 360, 640), ('', True, 412, 915), ('test', 
         assert rendered.pixelColor(127,127).alpha() == 0
         assert provider.requestImage("../not-an-avatar", QSize(), QSize(128,128)).isNull()
     for key, value in dict(accountName=user, accountRealName="Astrunaut Example Long Profile Name" if user else "",
-                           accountAvatar="", supportedAvatars=pictures, login=login, lightMode=light, testing=True,
+                           accountAvatar="image://round-avatar/account" if user else "", supportedAvatars=pictures, login=login, lightMode=light, testing=True,
                            initialLanguage='de_CH', initialKeyboard='ch',
                            supportedLanguages=regional.LANGUAGES,
                            supportedKeyboards=regional.KEYBOARDS,
@@ -108,6 +165,7 @@ for user, light, w, h in [('', False, 360, 640), ('', True, 412, 915), ('test', 
     app.processEvents()
     snapshot = json.loads(window.snapshot())
     if user:
+        snapshot = wait_snapshot(window,lambda s:s["avatarLoaded"],"Returning owner avatar did not appear")
         assert snapshot['profileStacked']
         assert snapshot['avatarSize'] >= (3 if h > w else 2)
     keys = snapshot['buttons']
