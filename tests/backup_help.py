@@ -9,44 +9,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_BACKEND", "software")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "org.kde.breeze")
 print("Loading native Qt/PySide6 for backup help", flush=True)
-from PySide6.QtCore import QObject, Property, Signal, Slot, QPoint, QPointF, QUrl, Qt, QCoreApplication, QEvent
+from PySide6.QtCore import QObject, QPoint, QPointF, QUrl, Qt, QCoreApplication, QEvent
 from PySide6.QtGui import QGuiApplication, QFont
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
-
-class BackupContext(QObject):
-    completed = Signal()
-    changed = Signal()
-
-    @Property(str, constant=True)
-    def name(self):
-        return "Backup"
-
-    @Property(bool, constant=True)
-    def busy(self):
-        return False
-
-    @Property(bool, constant=True)
-    def interactiveBusy(self):
-        return False
-
-    @Property(str, notify=changed)
-    def action(self):
-        return "status"
-
-    @Property("QVariantMap", notify=changed)
-    def result(self):
-        return {"ok": True, "configured": False, "running": False, "schedule": "off"}
-
-    @Slot(str, "QVariantMap")
-    def request(self, action, data):
-        pass
-
-    @Slot(str, str, result=str)
-    def i18nd(self, domain, message):
-        return message
 
 
 def wait_for(predicate, message):
@@ -80,22 +48,34 @@ print("Native QGuiApplication initialized", flush=True)
 app.setFont(QFont("Sans Serif", 13))
 device = QTest.createTouchDevice()
 print("Native Qt touch device initialized", flush=True)
-backend = BackupContext()
-print('Creating QQmlApplicationEngine', flush=True)
+print('Creating asynchronous native QML test host', flush=True)
 engine = QQmlApplicationEngine()
-print('QQmlApplicationEngine created', flush=True)
-engine.rootContext().setContextObject(backend)
-print('Context object ready', flush=True)
-engine.rootContext().setContextProperty("kcm", backend)
 engine.rootContext().setContextProperty("backupQmlUrl", QUrl.fromLocalFile(str(Path(sys.argv[1]).resolve())))
-print('About to load native QML', flush=True)
+print('About to load native QML host', flush=True)
 engine.loadData(b"""import QtQuick
-import org.kde.kirigami as Kirigami
-Kirigami.ApplicationWindow {
+import QtQuick.Controls as QQC
+QQC.ApplicationWindow {
+    id: host
     visible: true
     width: 360
     height: 640
-    pageStack.initialPage: backupQmlUrl
+    readonly property var overlay: QQC.Overlay.overlay
+    function applicationWindow() { return host }
+    Loader {
+        anchors.fill: parent
+        asynchronous: true
+        property QtObject kcm: QtObject {
+            signal completed()
+            property string name: "Backup"
+            property bool busy:false
+            property bool interactiveBusy:false
+            property string action:"status"
+            property var result:({ok:true, configured:false, running:false, schedule:"off"})
+            function request(action,data) {}
+        }
+        function i18nd(domain, message) { return message }
+        source: backupQmlUrl
+    }
 }
 """)
 print("Native Kirigami QML engine loaded", flush=True)
@@ -173,3 +153,4 @@ QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
 QTest.qWait(50)
 faulthandler.cancel_dump_traceback_later()
 print("Native Backup KCM help passed initial/configured/restore, portrait and wide viewports.")
+
