@@ -3,6 +3,7 @@ import csv
 import importlib.util
 import os
 import re
+import shlex
 import socket
 import subprocess
 import tempfile
@@ -98,6 +99,30 @@ session() {
 }
 """
 
+# Hold an ordinary session idle inhibitor for the duration of this disposable
+# screenshot session. Changing KConfig after KWin starts does not reliably
+# reload the live screen-lock timer. This is not a product configuration.
+INHIBITOR = r"""
+import dbus
+import time
+from pathlib import Path
+import os
+
+bus = dbus.SessionBus()
+screensaver = dbus.Interface(bus.get_object("org.freedesktop.ScreenSaver", "/ScreenSaver"),
+                             "org.freedesktop.ScreenSaver")
+cookie = screensaver.Inhibit("Tuxphone QA", "Capturing native settings on the test phone")
+assert int(cookie) > 0
+assert not screensaver.GetActive(), "Screen already locked"
+(Path(os.environ["XDG_RUNTIME_DIR"]) / "qa-idle-inhibited").write_text(str(int(cookie)))
+try:
+    while True:
+        time.sleep(2)
+        assert not screensaver.GetActive(), "Screen unexpectedly locked while inhibited"
+finally:
+    screensaver.UnInhibit(cookie)
+"""
+
 def review(path):
     with socket.socket(socket.AF_UNIX) as sock, vmtest.qmp_connection(path) as qmp:
         sock.settimeout(65)
@@ -110,7 +135,14 @@ def review(path):
                     print(out, flush=True)
                     raise RuntimeError("Native handset setup command failed")
                 return out["out-data"]
+            def assert_unlocked():
+                run(r"""
+                    test -s "$runtime/qa-idle-inhibited"
+                    session systemctl --user is-active --quiet tuxphone-qa-idle-inhibit.service
+                    session busctl --user call org.freedesktop.ScreenSaver /ScreenSaver org.freedesktop.ScreenSaver GetActive | grep -qx 'b false'
+                """)
             def launch(module):
+                assert_unlocked()
                 run("pkill -u user -x plasma-settings || true; sleep 2")
                 cmd=SESSION+f"session plasma-settings --formfactor handset --module {module} >/home/user/qa-settings.log 2>&1"
                 process=vmtest.call(agent,"guest-exec",path="/bin/sh",arg=["-c",cmd])["pid"]
@@ -125,7 +157,7 @@ def review(path):
                 # if the page content is not already in view.
                 title, ready_label = {
                     "kcm_tuxphone_profile": ("Benutzerprofil", "PIN ändern"),
-                    "kcm_tuxphone_backup": ("Datensicherung", "Datensicherung einrichten"),
+                    "kcm_tuxphone_backup": ("Datensicherung", "Sichere deine Dateien"),
                 }[module]
                 for attempt in range(16):
                     path_frame = capture(qmp, "00-native-navigation")
@@ -142,11 +174,23 @@ def review(path):
                     time.sleep(3)
                 return process
             def point(name, phrases, index=0, seconds=100):
+                assert_unlocked()
                 _, points=wait_frame(qmp,name,phrases,seconds=seconds)
                 width,height,_=vmtest.screenshot(qmp,path)
                 x,y=points[index]
                 return x/width,y/height
             try:
+                # Hold the current authenticated session awake through the
+                # native screen saver API; it disappears with the snapshot.
+                run('rm -f "$runtime/qa-idle-inhibited"; ' +
+                    "session systemd-run --user --unit=tuxphone-qa-idle-inhibit --service-type=exec " +
+                    "--setenv=DBUS_SESSION_BUS_ADDRESS=unix:path=$runtime/bus " +
+                    "--setenv=XDG_RUNTIME_DIR=$runtime /usr/bin/python3 -c " +
+                    shlex.quote(INHIBITOR), timeout=90)
+                vmtest.wait_for(lambda: vmtest.guest_check(agent, SESSION +
+                    'test -s "$runtime/qa-idle-inhibited" && session systemctl --user is-active --quiet tuxphone-qa-idle-inhibit.service'),
+                    "Native screen saver inhibitor not active", duration=45)
+                assert_unlocked()
                 # The product intentionally blanks the display after 60 s.
                 # In this disposable review session, the user opts out of
                 # display blanking as when taking a long screenshot series.
@@ -183,30 +227,9 @@ def review(path):
                 assert "dpms mode: on" in run(dpms_probe), "Display did not wake"
                 w,h,_=vmtest.screenshot(qmp,path)
                 assert (w,h)==(720,1280),(w,h)
+                assert_unlocked()
                 run("session plasma-settings --help | grep -q -- --module; session plasma-settings --list --formfactor handset | grep -q '^kcm_tuxphone_backup '")
                 errors=[]
-                try:
-                    launch("kcm_tuxphone_profile")
-                    _,y=point("01-profile",["Name","PIN ändern"])
-                    time.sleep(4)
-                    capture(qmp,"01-profile")
-                    # Native avatar button is centered above the Name row.
-                    vmtest.tap(qmp,.5,max(.12,y-.13))
-                    point("02-profile-avatar",["Plasma-Bild auswählen","Bilddatei auswählen"])
-                    time.sleep(8)
-                    capture(qmp,"02-profile-avatar")
-                    vmtest.swipe(qmp,.5,.59,.34)
-                    time.sleep(6)
-                    capture(qmp,"03-profile-avatar-scrolled")
-                    launch("kcm_tuxphone_profile")
-                    vmtest.tap(qmp,*point("01-profile",["PIN ändern"]))
-                    point("04-profile-pin",["Aktuelle PIN","Neue PIN","PIN wiederholen"])
-                    capture(qmp,"04-profile-pin")
-                except (Exception, SystemExit) as error:
-                    capture(qmp,"98-profile-failure")
-                    vmtest.report(agent,"tail -40 /home/user/qa-settings.log || true")
-                    errors.append(f"Profile: {error}")
-                    print(errors[-1],flush=True)
                 try:
                     launch("kcm_tuxphone_backup")
                     vmtest.tap(qmp,*point("05-backup-unconfigured",["Datensicherung einrichten"]))
@@ -237,8 +260,30 @@ def review(path):
                     print("Verified Nextcloud setup, encrypted TLS backup and expanded restore tree.",flush=True)
                 except (Exception, SystemExit) as error:
                     capture(qmp,"98-backup-failure")
-                    vmtest.report(agent,"tail -40 /home/user/qa-settings.log || true")
+                    vmtest.report(agent,SESSION+"session systemctl --user status tuxphone-qa-idle-inhibit.service --no-pager || true; tail -40 /home/user/qa-settings.log || true")
                     errors.append(f"Backup: {error}")
+                    print(errors[-1],flush=True)
+                try:
+                    launch("kcm_tuxphone_profile")
+                    _,y=point("01-profile",["Name","PIN ändern"])
+                    time.sleep(4)
+                    capture(qmp,"01-profile")
+                    # Native avatar button is centered above the Name row.
+                    vmtest.tap(qmp,.5,max(.12,y-.13))
+                    point("02-profile-avatar",["Plasma-Bild auswählen","Bilddatei auswählen"])
+                    time.sleep(8)
+                    capture(qmp,"02-profile-avatar")
+                    vmtest.swipe(qmp,.5,.59,.34)
+                    time.sleep(6)
+                    capture(qmp,"03-profile-avatar-scrolled")
+                    launch("kcm_tuxphone_profile")
+                    vmtest.tap(qmp,*point("01-profile",["PIN ändern"]))
+                    point("04-profile-pin",["Aktuelle PIN","Neue PIN","PIN wiederholen"])
+                    capture(qmp,"04-profile-pin")
+                except (Exception, SystemExit) as error:
+                    capture(qmp,"98-profile-failure")
+                    vmtest.report(agent,SESSION+"session systemctl --user status tuxphone-qa-idle-inhibit.service --no-pager || true; tail -40 /home/user/qa-settings.log || true")
+                    errors.append(f"Profile: {error}")
                     print(errors[-1],flush=True)
                 if errors:
                     raise SystemExit("; ".join(errors))
