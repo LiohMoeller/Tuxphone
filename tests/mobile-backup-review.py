@@ -140,6 +140,19 @@ def review(path):
                 x,y=points[index]
                 return x/width,y/height
             try:
+                # The product intentionally blanks the display after 60 s.
+                # In this disposable review session, the user opts out of
+                # display blanking as when taking a long screenshot series.
+                run(r"""
+                    for profile in AC Battery LowBattery; do
+                        session kwriteconfig6 --file powerdevilrc --group "$profile" --group Display --key TurnOffDisplayWhenIdle --type bool false
+                        test "$(session kreadconfig6 --file powerdevilrc --group "$profile" --group Display --key TurnOffDisplayWhenIdle)" = false
+                    done
+                    session kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock --type bool false
+                    session systemctl --user restart plasma-powerdevil.service
+                    session systemctl --user is-active plasma-powerdevil.service
+                    session kscreen-doctor --dpms on
+                """,timeout=120)
                 display=run(r"""
                     # kscreen-doctor emits ANSI colors even with stdout piped.
                     # Strip only SGR codes, then identify the single actual output.
@@ -150,6 +163,7 @@ def review(path):
                     case "$output" in ''|*[!0-9]*) exit 1 ;; esac
                     session kscreen-doctor "output.$output.scale.2"
                     sleep 4
+                    session kscreen-doctor --dpms on
                     plain
                 """)
                 print(display,flush=True)
@@ -158,6 +172,8 @@ def review(path):
                 # Activity in the already authenticated test session wakes the screen.
                 vmtest.tap(qmp,.5,.08)
                 time.sleep(3)
+                dpms_probe = "session /usr/bin/python3 -I - <<'PY'\n" + vmtest.DPMS_PROBE + "\nPY\n"
+                assert "dpms mode: on" in run(dpms_probe), "Display did not wake"
                 w,h,_=vmtest.screenshot(qmp,path)
                 assert (w,h)==(720,1280),(w,h)
                 run("session plasma-settings --help | grep -q -- --module; session plasma-settings --list --formfactor handset | grep -q '^kcm_tuxphone_backup '")
