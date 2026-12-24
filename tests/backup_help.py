@@ -6,6 +6,7 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_BACKEND", "software")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "org.kde.breeze")
+print("Loading native Qt/PySide6 for backup help", flush=True)
 from PySide6.QtCore import QObject, Property, Signal, Slot, QPoint, QPointF, QUrl, Qt, QCoreApplication, QEvent
 from PySide6.QtGui import QGuiApplication, QFont
 from PySide6.QtQml import QQmlApplicationEngine
@@ -73,8 +74,10 @@ def swipe(item, start, end):
 
 
 app = QGuiApplication([])
+print("Native QGuiApplication initialized", flush=True)
 app.setFont(QFont("Sans Serif", 13))
 device = QTest.createTouchDevice()
+print("Native Qt touch device initialized", flush=True)
 backend = BackupContext()
 engine = QQmlApplicationEngine()
 engine.rootContext().setContextObject(backend)
@@ -89,6 +92,7 @@ Kirigami.ApplicationWindow {
     pageStack.initialPage: backupQmlUrl
 }
 """)
+print("Native Kirigami QML engine loaded", flush=True)
 assert engine.rootObjects(), "Could not load native test window"
 window = engine.rootObjects()[0]
 window.showNormal()

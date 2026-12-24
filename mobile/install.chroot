@@ -56,7 +56,6 @@ for command in restic rclone curl flatpak xdg-user-dir; do command -v "$command"
 if [[ $BOS_DEVICE = qemu ]]; then
     test -x /usr/lib/tuxphone/qa/tuxphone-profile-lifecycle
     test -x /usr/lib/tuxphone/qa/tuxphone-settings-menu
-    python3 -I -c 'from PySide6.QtTest import QTest'
 fi
 test -s /usr/lib/tuxphone/patch_lockscreen.py
 python3 -I /usr/lib/tuxphone/patch_lockscreen.py --self-test
