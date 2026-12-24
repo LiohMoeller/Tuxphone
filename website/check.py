@@ -3,7 +3,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from threading import Thread
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-import json, re, hashlib
+import json, re, hashlib, os
 
 class Quiet(SimpleHTTPRequestHandler):
     def copyfile(self, source, outputfile):
@@ -20,7 +20,8 @@ server = ThreadingHTTPServer(('127.0.0.1', 0),Quiet)
 Thread(target=server.serve_forever,daemon=True).start()
 url = f'http://127.0.0.1:{server.server_port}/_site/'
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(channel='chrome')
+    executable = os.environ.get('CHROMIUM_EXECUTABLE')
+    browser = pw.chromium.launch(executable_path=executable) if executable else pw.chromium.launch(channel='chrome')
     page = browser.new_page(locale='de-CH')
     errors = []
     page.on('pageerror',lambda e: errors.append(str(e)))
@@ -35,6 +36,7 @@ with sync_playwright() as pw:
     page.goto(url+'de-AT/?test=1#devices')
     page.wait_for_url(url+'de/?test=1#devices')
     assert page.locator('#language-menu button').count()==8
+    programmes = json.loads(Path('website/programmes.json').read_text())
     for code in json.loads(Path('website/locales.json').read_text()):
         page.goto(url+code+'/')
         assert page.locator('html').get_attribute('lang')==code
@@ -53,6 +55,32 @@ with sync_playwright() as pw:
         assert len(expected) >= 5 and images.count() == len(expected), code
         assert page.locator('#install .warning').inner_text().strip()
         assert page.locator('link[rel="canonical"]').get_attribute('href') == 'https://tuxphone.spacefun.ch/' + code + '/'
+        section = page.locator('#programmes')
+        copy = programmes[code]
+        assert section.locator('h2').inner_text() == copy['heading']
+        assert page.locator('nav a[href="#programmes"]').inner_text() == copy['nav']
+        assert section.locator('.programme-caption').inner_text() == copy['caption']
+        assert section.locator('.programme-card').count() == 4
+        for key, app in copy['apps'].items():
+            card = section.locator(f'[data-programme="{key}"]')
+            assert card.locator('h3').inner_text() == app['title']
+            assert card.locator('p').inner_text() == app['text']
+            captures = card.locator('.programme-shot img')
+            assert captures.count() == len(app['alt']), (code,key)
+            for i, alt in enumerate(app['alt']):
+                img = captures.nth(i)
+                assert img.get_attribute('alt') == alt
+                src = img.get_attribute('src')
+                path = src.split('?',1)[0].removeprefix('../')
+                assert src.endswith('?v=' + hashlib.sha256(Path('website',path).read_bytes()).hexdigest()[:16])
+                assert img.evaluate('img => img.parentElement.getAttribute("href")') == src
+                img.evaluate('async img => {img.loading="eager"; await img.decode()}')
+                assert img.evaluate('img => img.naturalWidth === 720 && img.naturalHeight === 1280')
+        assert section.locator('[data-programme="setup"] a.programme-link').get_attribute('href') == '#install'
+        assert section.locator('[data-programme="tuxupdate"] a.programme-link').get_attribute('href') == 'https://github.com/LiohMoeller/Tuxupdate'
+        icon = section.locator('.programme-icon')
+        icon.evaluate('async img => {img.loading="eager"; await img.decode()}')
+        assert icon.evaluate('img => img.naturalWidth > 0')
         assert page.locator('#explore details').count() > 0
         assert not page.locator(f'#explore details:not([lang="{code}"])').count()
         assert page.locator('#tour-title').inner_text().strip()
@@ -68,13 +96,17 @@ with sync_playwright() as pw:
             assert image.is_visible() and image.get_attribute('alt')
             image.evaluate('async img => { img.loading="eager"; await img.decode() }')
             assert image.evaluate('img => img.naturalWidth > 0')
-        for width in [375,1280]:
+        for width in [320,375,1280]:
             page.set_viewport_size(dict(width=width,height=850))
             page.click('#language')
             assert page.locator('#language-menu').is_visible()
             page.keyboard.press('Escape')
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (code,width)
             assert images.evaluate_all("imgs => imgs.every(i => i.getBoundingClientRect().right <= innerWidth)")
+            assert section.locator('.programme-card, .programme-shot').evaluate_all(
+                "els => els.every(e => e.getBoundingClientRect().left >= 0 && e.getBoundingClientRect().right <= innerWidth)")
+            assert section.locator('.programmes-grid').evaluate(
+                "grid => getComputedStyle(grid).gridTemplateColumns.split(' ').length") == (1 if width < 820 else 2)
         page.locator('#explore summary').first.click()
         assert page.locator('#explore details').first.evaluate('e=>e.open')
 
