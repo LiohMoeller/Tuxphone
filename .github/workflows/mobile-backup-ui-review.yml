@@ -15,6 +15,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 55
     env:
+      REVIEW_SCOPE: 'backup'
       SOURCE_RUN: '51505490330'
       SOURCE_SHA: '6ccdd6bfd6b7d33457b3d903405b9b2038fab97e'
       ARTIFACT_ID: '17736930489'
@@ -22,6 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Validate exact already built test image
