@@ -1449,6 +1449,24 @@ def verify_language(path):
                 raise SystemExit("Changed translation language lost after login")
 
 
+def check_donation(path, phase):
+    import shlex
+    script = (Path(__file__).resolve().parents[1] / "tests/donation-session.sh").read_text()
+    script = "phase=" + shlex.quote(phase) + "\n" + script
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(45)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            command = ("systemd-run --quiet --wait --pipe --user --expand-environment=no "
+                       "--machine=user@.host /bin/sh -ec " + shlex.quote(script))
+            output = {}
+            if not guest_check(agent, command, timeout=150, output=output):
+                print(output, flush=True)
+                report(agent, "journalctl -b --user-unit=tuxphone-donation.service --no-pager -n 40")
+                raise SystemExit("Donation notification or native KDE policy failed: " + phase)
+            print(output["out-data"], flush=True)
+
+
 def ota_update(path, pin, vm):
     old_version = Path("version.txt").read_text().strip()
     new_version = Path("ota-version.txt").read_text().strip()
@@ -1532,6 +1550,16 @@ else:
                 systemctl is-active tuxphone-ota-sleep-guard.service
                 echo "Confirmed canonical D-Bus unit and native OTA sleep guard."
                 owner /usr/bin/updatectl update
+                # Model an existing KDE user's config and reminder dismissal on
+                # the old slot; the signed OTA must mask only the stock module.
+                owner systemctl --user stop tuxphone-donation.timer tuxphone-donation.service
+                owner --expand-environment=no /bin/sh -ec '
+                    mkdir -p "$HOME/.config" "$HOME/.local/state"
+                    printf "\n[Module-donationmessage]\nautoload=true\n[TuxphoneDonationQA]\nKeep=yes\n" >>"$HOME/.config/kded5rc"
+                    kwriteconfig6 --file "$HOME/.local/state/plasmashellstaterc" --group General --key SystemInstallDate "$(date -d "-60 days" +%F)"
+                    kwriteconfig6 --file "$HOME/.local/state/plasmashellstaterc" --group ShowDonationMessage --key yearLastSuppressedOrDonated "$(date +%Y)"
+                    rm -f "$HOME/.local/state/tuxphone/donation.json"
+                '
                 systemctl is-active tuxupdate-provider.socket
                 test -z "$(find /home/user/.cache/tuxupdate -name 'ota-*.part' -print -quit 2>/dev/null)"
                 bootctl list --no-pager
@@ -1586,6 +1614,7 @@ else:
     check_plasma(path)
     verify_language(path)
     check_flathub(path, "removed")
+    check_donation(path, "ota")
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(40)
         sock.connect(path)
@@ -1683,6 +1712,7 @@ def main():
             check_keyboard(path)
             check_owner(path, pin)
             check_flathub(path, "login")
+            check_donation(path, "login")
             old_pin = pin
             pin = check_profile(path, pin)
             change_language(path, pin, old_pin)

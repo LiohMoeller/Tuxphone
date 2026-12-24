@@ -40,6 +40,13 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 nodejs restic rclone openssl curl flatpak xdg-user-dirs systemd ca-certificates
             TUXOS_TEST_WEBDAV=1 python3 -B -m unittest discover -s mobile -p test_backup.py -v
           '
+      - name: Native KDE donation policy and session notification actions
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src debian:sid bash -euc '
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-dbus python3-gi dbus-bin dbus-daemon libkf6config-bin
+            dbus-run-session -- /usr/bin/python3 -B tests/donation-dbus.py
+          '
       - name: Existing offline release, installer and OTA security regressions
         run: |
           python3 tools/test-release-notes.py
@@ -47,5 +54,5 @@ jobs:
           bash tests/ota-emergency.sh
       - name: Validate installed systemd unit definitions
         run: |
-          systemd-analyze verify --user --man=no mobile/tuxphone-flathub.service mobile/tuxphone-sync.{path,service} mobile/tuxphone-logout.service
+          systemd-analyze verify --user --man=no mobile/tuxphone-flathub.service mobile/tuxphone-sync.{path,service} mobile/tuxphone-logout.service mobile/tuxphone-donation.{service,timer}
           systemd-analyze verify --man=no mobile/tuxphone-{account,locale}{.socket,@.service}

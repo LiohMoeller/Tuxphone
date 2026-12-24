@@ -386,6 +386,13 @@ install -m644 "$mobile"/tuxphone-backup*.service "$mobile"/tuxphone-backup-*.tim
 install -Dm644 "$mobile/profile-kcm/homed-profile.rules" "mkosi.extra/usr/share/polkit-1/rules.d/30-tuxphone-profile.rules"
 install -Dm644 "$mobile/profile-kcm/settings-policy.conf" "$lib/tuxphone/settings-policy/kdeglobals"
 install -m644 "$mobile/tuxphone-flathub.service" "$units/"
+# Donation policy and service are immutable /usr assets, not a writable /etc
+# default that would only take effect on a fresh install.
+install -Dm755 "$mobile/donation.py" "$lib/tuxphone/donation.py"
+install -Dm644 "$mobile/donation-kded5rc" "$lib/tuxphone/settings-policy/kded5rc"
+install -Dm644 "$mobile/ch.spacefun.tuxphone-donation.desktop" mkosi.extra/usr/share/applications/ch.spacefun.tuxphone-donation.desktop
+install -m644 "$mobile"/tuxphone-donation.{service,timer} "$units/"
+install -Dm644 "$mobile/tuxphone-donation-session.conf" "$units/graphical-session.target.d/90-tuxphone-donation.conf"
 install -m644 "$mobile"/{test_regional.py,regional.py,keyboards.json,messages.json,account.py,avatars.py,palette.py,welcome.py,Welcome.qml,languages.json,greeter-powerdevilrc,patch_lockscreen.py,solar-system.jpg,greeter_components.py,CREDITS} "$lib/tuxphone/"
 install -m755 "$mobile/greeter" "$mobile/run-welcome" "$mobile/wizard" "$mobile/session" "$lib/tuxphone/"
 # KDE 6.8 ships an empty Japanese initial-start catalogue. Keep our

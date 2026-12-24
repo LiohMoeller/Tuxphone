@@ -1,0 +1,5 @@
+# Tuxphone supplies its own optional donation reminder instead of KDE's
+# automatic reminder. This single immutable default also applies to an older
+# user's conflicting kded5rc after OTA via the existing XDG_CONFIG_DIRS policy.
+[Module-donationmessage]
+autoload[$i]=false
