@@ -1522,7 +1522,10 @@ else:
                 test "$(systemctl show -p Id --value "$activation")" = "$canonical"
                 test "$(systemctl show -p LoadState --value "$activation")" = loaded
                 systemctl show -p Requires --value "$activation" | tr ' ' '\n' | grep -Fx tuxphone-ota-sleep-guard.service
-                candidate=$(owner /usr/bin/updatectl check)
+                # TCG resource discovery can cross libsystemd's 25-second
+                # D-Bus method deadline even after a valid manifest is verified.
+                # Extend only this test client; keep all native update checks.
+                candidate=$(owner /usr/bin/env SYSTEMD_BUS_TIMEOUT=2min /usr/bin/updatectl check)
                 printf '%s\n' "$candidate"
                 printf '%s\n' "$candidate" | grep -F -- "$2"
                 systemctl is-active "$canonical"
