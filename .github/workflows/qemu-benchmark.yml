@@ -13,7 +13,7 @@ jobs:
   diagnose:
     if: github.repository == 'LiohMoeller/Tuxphone' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
         with:
@@ -23,7 +23,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y qemu-system-arm qemu-efi-aarch64 qemu-system-gui
-      - name: Diagnose the boot-menu unit and native avatar checks on exact test artifact
+      - name: Diagnose the actual sysupdate D-Bus activation on exact test artifact
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash ci/benchmark-qemu.sh

@@ -2,11 +2,11 @@
 # Disposable diagnosis ONLY; no build, signing, promotion or release.
 set -euo pipefail
 repo=LiohMoeller/Tuxphone
-run=51473636590
-source=4a33821eec44848a5eb5036e441375fafad67bb6
-test_source=4a33821eec44848a5eb5036e441375fafad67bb6
-artifact=17724020530
-digest=8f5695f680c3448c3233e9650db87de455101fb26a3b23f620c7c1e0372b0b0d
+run=51489908412
+source=413ec7fbb9dd346b742b64664364a95e80b9638a
+test_source=413ec7fbb9dd346b742b64664364a95e80b9638a
+artifact=17730077456
+digest=bbd6d4ce02332ed1217252fd88ffcb7c4321e94e96799ccb128b7334bc949876
 gh api "repos/$repo/actions/runs/$run" | jq -e --arg sha "$source" --arg repo "$repo" '
     .head_sha == $sha and .head_repository.full_name == $repo and .head_branch == "feature/next-phone-integration" and
     .status == "completed" and .conclusion == "failure"'
@@ -31,80 +31,124 @@ git show "$test_source:tests/greeter.py" > "$root/tests/greeter.py"
 cat > "$root/qemu/diagnose.py" <<'PY'
 from pathlib import Path
 import os, socket, subprocess, tempfile, time
-from test import ready, report, guest_check
+from test import ready, report, guest_check, call
+
+def wait_ready(path, vm, old_boot=None):
+    deadline = time.monotonic() + 700
+    while time.monotonic() < deadline:
+        if vm.poll() is not None:
+            raise SystemExit("VM exited")
+        try:
+            if ready(path):
+                if old_boot is None:
+                    return
+                with socket.socket(socket.AF_UNIX) as sock:
+                    sock.settimeout(35)
+                    sock.connect(path)
+                    with sock.makefile("rwb") as agent:
+                        if guest_check(agent, 'test "$(cat /proc/sys/kernel/random/boot_id)" != ' + old_boot):
+                            return
+        except (OSError, ValueError):
+            pass
+        time.sleep(5)
+    raise SystemExit("No guest readiness")
+
+feed = r"""
+set -eu
+mkdir -p /run/tuxphone-feed
+mountpoint -q /run/tuxphone-feed || mount -o ro /dev/vdb /run/tuxphone-feed
+systemctl is-active tuxupdate-provider.socket
+systemctl is-active --quiet tuxphone-test-feed.service || systemd-run --unit=tuxphone-test-feed --service-type=exec \
+  /usr/bin/python3 -m http.server --bind 127.0.0.1 --directory /run/tuxphone-feed 8080
+/usr/bin/python3 -c 'import time,urllib.request
+for i in range(40):
+    try:
+        urllib.request.urlopen("http://127.0.0.1:8080/SHA256SUMS",timeout=1).close()
+        break
+    except OSError: time.sleep(1)
+else: raise SystemExit("Feed unavailable")'
+"""
+inspect = r"""
+set +e
+systemctl list-units --all '*sysupdat*' --no-pager
+systemctl show systemd-sysupdated.service dbus-org.freedesktop.sysupdate1.service -p Id -p Names -p LoadState -p LoadError -p FragmentPath -p DropInPaths -p Before -p After
+systemctl cat systemd-sysupdated.service dbus-org.freedesktop.sysupdate1.service tuxphone-boot-menu.service
+ls -l /usr/lib/systemd/system/*sysupdat* /etc/systemd/system/*sysupdat* /run/systemd/system/*sysupdat*
+cat /usr/share/dbus-1/system-services/org.freedesktop.sysupdate1.service
+journalctl -b --no-pager | grep -Ei 'sysupdate|duplicat|File exists|EEXIST' | tail -100
+true
+"""
+check = r"""
+set -eu
+candidate=$(/usr/bin/updatectl check)
+printf '%s\n' "$candidate"
+printf '%s\n' "$candidate" | grep -F '20261224023006'
+"""
+def run(agent, command, timeout=180):
+    out={}
+    ok=guest_check(agent,command,timeout=timeout,output=out)
+    print(out,flush=True)
+    return ok
 
 with tempfile.TemporaryDirectory() as d:
     path = str(Path(d) / "guest.sock")
     vm = subprocess.Popen(["bash","start.sh","--test"], env=dict(os.environ,QGA_SOCKET=path))
     try:
-        deadline = time.monotonic() + 600
-        while time.monotonic() < deadline:
-            if vm.poll() is not None:
-                raise SystemExit("VM exited")
-            try:
-                if ready(path):
-                    break
-            except (OSError, ValueError):
-                pass
-            time.sleep(5)
-        else:
-            raise SystemExit("No guest readiness")
+        wait_ready(path,vm)
         with socket.socket(socket.AF_UNIX) as sock:
-            sock.settimeout(60)
-            sock.connect(path)
+            sock.settimeout(60); sock.connect(path)
             with sock.makefile("rwb") as agent:
-                report(agent, """
-                systemctl status tuxphone-boot-menu.service --no-pager
-                journalctl -b -u tuxphone-boot-menu.service --no-pager
-                systemctl cat tuxphone-boot-menu.service
-                systemctl show multi-user.target -p Wants
-                findmnt -M /boot -o SOURCE,TARGET,FSTYPE,OPTIONS
-                findmnt --target /boot/loader/loader.conf -o SOURCE,TARGET,FSTYPE,OPTIONS
-                bootctl --print-esp-path
-                bootctl status --no-pager
-                stat /boot/loader/loader.conf /var/lib/tuxphone/boot-menu-default-v1
-                """)
-                # The runtime-only drop-in is tested against the actual failed
-                # service, not an unsandboxed invocation of its script.
-                command = r"""
+                assert run(agent,feed)
+                report(agent,"systemctl list-units --all '*sysupdat*' --no-pager; cat /proc/sys/kernel/random/boot_id")
+                original_ok=run(agent,check,timeout=200)
+                report(agent,inspect)
+                if original_ok:
+                    raise SystemExit("Original image activation succeeded before login; collect further exact-session evidence, not a proven fix")
+                command=r"""
                 set -eu
-                systemctl start boot.mount
+                test -f /usr/lib/systemd/system/tuxphone-boot-menu.service
+                grep -qx 'Before=systemd-sysupdated.service' /usr/lib/systemd/system/tuxphone-boot-menu.service
+                test -f /usr/lib/systemd/system/systemd-sysupdated.service
+                # Disposable snapshot only. Move the same ordering to the
+                # on-demand daemon, so boot never preloads its canonical name.
+                mkdir -p /etc/systemd/system/systemd-sysupdated.service.d
+                sed '/^Before=systemd-sysupdated.service$/d' /usr/lib/systemd/system/tuxphone-boot-menu.service > /etc/systemd/system/tuxphone-boot-menu.service
+                printf '[Unit]\nAfter=tuxphone-boot-menu.service\n' > /etc/systemd/system/systemd-sysupdated.service.d/90-qa-order.conf
                 test "$(bootctl --print-esp-path)" = /boot
-                test ! -e /var/lib/tuxphone/boot-menu-default-v1
-                # Test only on the disposable VM snapshot. Introduce exact old default.
                 printf '# Wait a bit so we can select debug entries\ntimeout 1\n' > /boot/loader/loader.conf
-                mkdir -p /run/systemd/system/tuxphone-boot-menu.service.d
-                cat > /run/systemd/system/tuxphone-boot-menu.service.d/qa.conf <<'EOF'
-[Unit]
-Requires=boot.mount
-After=boot.mount
-
-[Service]
-ProtectSystem=no
-ReadOnlyPaths=/usr /etc -/efi
-ReadWritePaths=
-EOF
-                systemctl daemon-reload
-                systemctl reset-failed tuxphone-boot-menu.service
-                systemctl start tuxphone-boot-menu.service
-                grep -qx 'timeout 5' /boot/loader/loader.conf
-                grep -qx 'old shipped default migrated to five seconds' /var/lib/tuxphone/boot-menu-default-v1
-                systemctl show tuxphone-boot-menu.service -p Result -p ProtectSystem -p ReadOnlyPaths -p ProtectHome -p NoNewPrivileges
-                journalctl -b -u tuxphone-boot-menu.service --no-pager
+                rm -f /var/lib/tuxphone/boot-menu-default-v1
+                cat /proc/sys/kernel/random/boot_id
                 """
-                output={}
-                ok=guest_check(agent,command,timeout=180,output=output)
-                print(output,flush=True)
-                if not ok:
-                    report(agent,"systemctl status tuxphone-boot-menu.service --no-pager; journalctl -b -u tuxphone-boot-menu.service --no-pager; findmnt --target /boot/loader/loader.conf -o TARGET,FSTYPE,OPTIONS,MAJ:MIN")
-                    raise SystemExit("Sandboxed boot-menu migration failed")
-                print("Actual sandboxed service migrated the exact old default.")
+                out={}
+                assert guest_check(agent,command,timeout=120,output=out)
+                print(out,flush=True)
+                # Read current boot ID via guest-exec output from known file.
+                import re
+                boot=re.search(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",str(out))
+                assert boot, "Missing original boot ID"
+                call(agent,"guest-exec",path="/usr/bin/systemctl",arg=["reboot","--no-block"])
+        wait_ready(path,vm,boot.group(0))
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.settimeout(60); sock.connect(path)
+            with sock.makefile("rwb") as agent:
+                assert run(agent,r"""
+                    set -eu
+                    grep -qx 'timeout 5' /boot/loader/loader.conf
+                    grep -qx 'old shipped default migrated to five seconds' /var/lib/tuxphone/boot-menu-default-v1
+                    systemctl show tuxphone-boot-menu.service -p Result -p ReadOnlyPaths -p ProtectHome -p NoNewPrivileges
+                    systemctl list-units --all '*sysupdat*' --no-pager
+                """)
+                assert run(agent,feed)
+                revised_ok=run(agent,check,timeout=240)
+                report(agent,inspect)
+                if not revised_ok:
+                    raise SystemExit("Moved ordering did not fix actual sysupdate activation")
+                print("Actual signed-feed discovery succeeded after fresh boot with on-demand daemon ordering; exact migration retained.",flush=True)
     finally:
         vm.terminate()
         try: vm.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            vm.kill()
-            vm.wait()
+        except subprocess.TimeoutExpired: vm.kill(); vm.wait()
+
 PY
 cd "$root/out/qemu"
 sha256sum --strict -c SHA256SUMS
