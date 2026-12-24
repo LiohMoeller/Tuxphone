@@ -109,11 +109,14 @@ with tempfile.TemporaryDirectory() as d:
                 test -f /usr/lib/systemd/system/tuxphone-boot-menu.service
                 grep -qx 'Before=systemd-sysupdated.service' /usr/lib/systemd/system/tuxphone-boot-menu.service
                 test -f /usr/lib/systemd/system/systemd-sysupdated.service
-                # Disposable snapshot only. Move the same ordering to the
-                # on-demand daemon, so boot never preloads its canonical name.
-                mkdir -p /etc/systemd/system/systemd-sysupdated.service.d
-                sed '/^Before=systemd-sysupdated.service$/d' /usr/lib/systemd/system/tuxphone-boot-menu.service > /etc/systemd/system/tuxphone-boot-menu.service
-                printf '[Unit]\nAfter=tuxphone-boot-menu.service\n' > /etc/systemd/system/systemd-sysupdated.service.d/90-qa-order.conf
+                # The diagnosed source has TWO regular files with identical BusName.
+                # Preserve the original boot ordering and suspend protection; restore
+                # the intended upstream alias in the disposable writable /etc layer.
+                unit=/usr/lib/systemd/system/systemd-sysupdated.service
+                alias=/usr/lib/systemd/system/dbus-org.freedesktop.sysupdate1.service
+                test -f "$alias" && test ! -L "$alias"
+                cmp -s "$unit" "$alias"
+                ln -s "$unit" /etc/systemd/system/dbus-org.freedesktop.sysupdate1.service
                 test "$(bootctl --print-esp-path)" = /boot
                 printf '# Wait a bit so we can select debug entries\ntimeout 1\n' > /boot/loader/loader.conf
                 rm -f /var/lib/tuxphone/boot-menu-default-v1
@@ -141,9 +144,21 @@ with tempfile.TemporaryDirectory() as d:
                 assert run(agent,feed)
                 revised_ok=run(agent,check,timeout=240)
                 report(agent,inspect)
+                assert run(agent,r"""
+                    set -eu
+                    canonical=systemd-sysupdated.service
+                    alias=dbus-org.freedesktop.sysupdate1.service
+                    test "$(systemctl show -p Id --value "$canonical")" = "$canonical"
+                    test "$(systemctl show -p Id --value "$alias")" = "$canonical"
+                    test "$(systemctl show -p LoadState --value "$alias")" = loaded
+                    systemctl show -p Names --value "$alias" | tr ' ' '\n' | grep -Fx "$canonical"
+                    systemctl show -p Requires --value "$alias" | tr ' ' '\n' | grep -Fx tuxphone-ota-sleep-guard.service
+                    systemctl is-active tuxphone-ota-sleep-guard.service
+                    systemctl is-active "$canonical"
+                """)
                 if not revised_ok:
-                    raise SystemExit("Moved ordering did not fix actual sysupdate activation")
-                print("Actual signed-feed discovery succeeded after fresh boot with on-demand daemon ordering; exact migration retained.",flush=True)
+                    raise SystemExit("Restored alias did not fix actual sysupdate activation")
+                print("Actual signed-feed discovery succeeded after fresh boot with the canonical alias and original boot/sleep-guard ordering; exact migration retained.",flush=True)
     finally:
         vm.terminate()
         try: vm.wait(timeout=10)
