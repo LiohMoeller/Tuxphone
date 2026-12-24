@@ -44,6 +44,45 @@ if (typeof document !== 'undefined') {
     if (event.target === tour) tour.close();
   });
 
+  // Screenshot links continue to navigate to the original without the
+  // dialog API or when opened with a keyboard modifier / middle mouse button.
+  const imageViewer = document.querySelector('#image-viewer');
+  const imageStage = imageViewer.querySelector('.image-viewer-stage');
+  const imageClose = imageViewer.querySelector('button');
+  let imageTrigger = null;
+  function showImage(event) {
+    if (!imageViewer.showModal || event.button !== 0 || event.ctrlKey || event.metaKey ||
+        event.shiftKey || event.altKey || imageViewer.open || tour.open) return;
+    const link = event.currentTarget;
+    const thumbnail = link.querySelector('img');
+    if (!thumbnail) return;
+    event.preventDefault();
+    imageTrigger = link;
+    const original = document.createElement('img');
+    original.alt = thumbnail.alt;
+    original.src = link.href;
+    imageStage.replaceChildren(original);
+    imageViewer.showModal();
+    imageClose.focus({preventScroll:true});
+  }
+  document.querySelectorAll('a[data-lightbox]').forEach(link => {
+    link.addEventListener('click', showImage);
+  });
+  imageViewer.addEventListener('close', () => {
+    // Close events are asynchronous. Do not clear a newly reopened viewer.
+    if (imageViewer.open) return;
+    imageStage.replaceChildren();
+    const previous = imageTrigger;
+    imageTrigger = null;
+    previous?.focus({preventScroll:true});
+  });
+  imageViewer.addEventListener('click', event => {
+    if (event.target !== imageViewer) return;
+    const bounds = imageViewer.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX >= bounds.right ||
+        event.clientY < bounds.top || event.clientY >= bounds.bottom) imageViewer.close();
+  });
+
   function openMenu(open) {
     menu.hidden = !open;
     toggle.setAttribute('aria-expanded', String(open));

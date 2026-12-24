@@ -3,7 +3,7 @@
     "nav": "Programme",
     "heading": "Mit Liebe entwickelt",
     "intro": "Wir entwickeln eigene Programme, die dir den Einstieg erleichtern und dich im Alltag mit Tuxphone begleiten.",
-    "caption": "Originalaufnahmen aus unseren Tests. Öffne ein Bild, um es in voller Grösse anzusehen.",
+    "caption": "Originalaufnahmen aus unseren Tests. Öffne ein Bild, um es grösser anzusehen.",
     "apps": {
       "tuxupdate": {"title": "Tuxupdate", "text": "Halte dein System auf dem neuesten Stand. Du kannst automatisch nach Updates suchen und sie herunterladen lassen. Wann du ein signiertes Update installierst und neu startest, entscheidest du.", "alt": [], "link": "Quellcode ansehen"},
       "backup": {"title": "Datensicherung", "text": "Sichere deine persönlichen Dateien verschlüsselt auf deiner Nextcloud. Wähle bei Bedarf ein früheres Sicherungsdatum und hole ganze Ordner oder genau die Dateien zurück, die du brauchst. Deine aktuellen Dateien bleiben dabei unverändert.", "alt": ["Datensicherung mit den Schaltflächen zum Einrichten oder Verbinden einer Sicherung", "Wiederherstellung mit gewähltem Sicherungsdatum und aufklappbaren Ordnern"]},
@@ -15,7 +15,7 @@
     "nav": "Our tools",
     "heading": "Made with love",
     "intro": "We develop our own tools to help you get started and make everyday life with Tuxphone easier.",
-    "caption": "Real screenshots from our tests, showing the German interface. Open an image to view it at full size.",
+    "caption": "Real screenshots from our tests, showing the German interface. Open an image for a larger view.",
     "apps": {
       "tuxupdate": {"title": "Tuxupdate", "text": "Keep your system up to date. Let Tuxupdate check for updates and download them automatically. You decide when to install a signed update and restart.", "alt": [], "link": "View source code"},
       "backup": {"title": "Backup", "text": "Keep encrypted backups of your personal files on your Nextcloud. Choose an earlier backup date and restore entire folders or just the files you need. Your current files stay untouched.", "alt": ["Backup screen with options to set up or connect a backup", "Restore screen with a selected backup date and expandable folders"]},
@@ -27,7 +27,7 @@
     "nav": "Nos outils",
     "heading": "Développés avec soin",
     "intro": "Nous développons nos propres outils pour faciliter tes premiers pas et ton quotidien avec Tuxphone.",
-    "caption": "Captures d’écran de nos tests, avec l’interface en allemand. Ouvre une image pour la voir en taille réelle.",
+    "caption": "Captures d’écran de nos tests, avec l’interface en allemand. Ouvre une image pour l’agrandir.",
     "apps": {
       "tuxupdate": {"title": "Tuxupdate", "text": "Garde ton système à jour. Tuxupdate peut rechercher et télécharger les mises à jour automatiquement. Tu décides quand installer une mise à jour signée et redémarrer.", "alt": [], "link": "Voir le code source"},
       "backup": {"title": "Sauvegarde", "text": "Sauvegarde tes fichiers personnels sous forme chiffrée sur ton Nextcloud. Choisis une date de sauvegarde antérieure et récupère des dossiers entiers ou seulement les fichiers dont tu as besoin. Tes fichiers actuels restent intacts.", "alt": ["Écran de sauvegarde avec les options de création et de connexion d’une sauvegarde", "Écran de restauration avec une date de sauvegarde sélectionnée et des dossiers dépliables"]},
@@ -39,7 +39,7 @@
     "nav": "I nostri strumenti",
     "heading": "Sviluppati con cura",
     "intro": "Sviluppiamo strumenti per aiutarti a iniziare e rendere più semplice la vita di tutti i giorni con Tuxphone.",
-    "caption": "Schermate reali dei nostri test, con l’interfaccia in tedesco. Apri un’immagine per vederla a grandezza originale.",
+    "caption": "Schermate reali dei nostri test, con l’interfaccia in tedesco. Apri un’immagine per ingrandirla.",
     "apps": {
       "tuxupdate": {"title": "Tuxupdate", "text": "Mantieni aggiornato il tuo sistema. Tuxupdate può cercare e scaricare automaticamente gli aggiornamenti. Decidi tu quando installare un aggiornamento firmato e riavviare.", "alt": [], "link": "Vedi il codice sorgente"},
       "backup": {"title": "Backup", "text": "Salva copie cifrate dei tuoi file personali sul tuo Nextcloud. Scegli una data di backup precedente e recupera intere cartelle o solo i file di cui hai bisogno. I file attuali restano intatti.", "alt": ["Schermata di backup con le opzioni per configurare o collegare un backup", "Schermata di ripristino con la data del backup selezionata e cartelle espandibili"]},
@@ -51,7 +51,7 @@
     "nav": "Nuestras herramientas",
     "heading": "Desarrollados con cariño",
     "intro": "Desarrollamos nuestras propias herramientas para facilitar tus primeros pasos y el día a día con Tuxphone.",
-    "caption": "Capturas reales de nuestras pruebas con la interfaz en alemán. Abre una imagen para verla a tamaño completo.",
+    "caption": "Capturas reales de nuestras pruebas con la interfaz en alemán. Abre una imagen para ampliarla.",
     "apps": {
       "tuxupdate": {"title": "Tuxupdate", "text": "Mantén tu sistema al día. Tuxupdate puede buscar y descargar las actualizaciones automáticamente. Tú decides cuándo instalar una actualización firmada y reiniciar.", "alt": [], "link": "Ver el código fuente"},
       "backup": {"title": "Copia de seguridad", "text": "Guarda copias cifradas de tus archivos personales en tu Nextcloud. Elige una fecha anterior de copia de seguridad y recupera carpetas completas o solo los archivos que necesitas. Tus archivos actuales no se modifican.", "alt": ["Pantalla de copia de seguridad con opciones para configurar o conectar una copia", "Pantalla de restauración con una fecha de copia seleccionada y carpetas desplegables"]},
@@ -63,7 +63,7 @@
     "nav": "Onze hulpmiddelen",
     "heading": "Met liefde ontwikkeld",
     "intro": "We ontwikkelen onze eigen hulpmiddelen om je op weg te helpen en het dagelijks gebruik van Tuxphone eenvoudiger te maken.",
-    "caption": "Echte schermafbeeldingen uit onze tests met de Duitse interface. Open een afbeelding om die op ware grootte te bekijken.",
+    "caption": "Echte schermafbeeldingen uit onze tests met de Duitse interface. Open een afbeelding om die groter te bekijken.",
     "apps": {
       "tuxupdate": {"title": "Tuxupdate", "text": "Houd je systeem up-to-date. Tuxupdate kan automatisch naar updates zoeken en ze downloaden. Je beslist zelf wanneer je een ondertekende update installeert en opnieuw opstart.", "alt": [], "link": "Bekijk de broncode"},
       "backup": {"title": "Back-up", "text": "Bewaar versleutelde back-ups van je persoonlijke bestanden op je Nextcloud. Kies een eerdere back-updatum en herstel hele mappen of alleen de bestanden die je nodig hebt. Je huidige bestanden blijven intact.", "alt": ["Back-upscherm met opties om een back-up in te stellen of te verbinden", "Herstelscherm met een geselecteerde back-updatum en uitklapbare mappen"]},
@@ -75,7 +75,7 @@
     "nav": "Nossas ferramentas",
     "heading": "Desenvolvidos com carinho",
     "intro": "Desenvolvemos nossas próprias ferramentas para facilitar seus primeiros passos e o dia a dia com o Tuxphone.",
-    "caption": "Capturas de tela reais dos nossos testes com a interface em alemão. Abra uma imagem para vê-la em tamanho original.",
+    "caption": "Capturas de tela reais dos nossos testes com a interface em alemão. Abra uma imagem para ampliá-la.",
     "apps": {
       "tuxupdate": {"title": "Tuxupdate", "text": "Mantenha seu sistema atualizado. O Tuxupdate pode verificar e baixar atualizações automaticamente. Você decide quando instalar uma atualização assinada e reiniciar.", "alt": [], "link": "Veja o código-fonte"},
       "backup": {"title": "Backup", "text": "Guarde cópias criptografadas dos seus arquivos pessoais no seu Nextcloud. Escolha uma data de backup anterior e restaure pastas inteiras ou apenas os arquivos de que precisa. Seus arquivos atuais permanecem intactos.", "alt": ["Tela de backup com opções para configurar ou conectar um backup", "Tela de restauração com data de backup selecionada e pastas expansíveis"]},
@@ -87,7 +87,7 @@
     "nav": "専用ツール",
     "heading": "心を込めて開発",
     "intro": "Tuxphone の使い始めから日々の利用まで、もっと使いやすくなるように専用ツールを開発しています。",
-    "caption": "テスト時に撮影した実際の画面（ドイツ語表示）です。画像を開くと元のサイズで確認できます。",
+    "caption": "テスト時に撮影した実際の画面（ドイツ語表示）です。画像を開くと拡大して確認できます。",
     "apps": {
       "tuxupdate": {"title": "Tuxupdate", "text": "システムを最新の状態に保ちます。更新の確認とダウンロードを自動化できます。署名付きの更新をインストールして再起動するタイミングは、自分で選べます。", "alt": [], "link": "ソースコードを見る"},
       "backup": {"title": "バックアップ", "text": "個人ファイルを暗号化して自分の Nextcloud にバックアップできます。以前の日付を選び、フォルダー全体でも必要なファイルだけでも復元できます。現在のファイルはそのまま残ります。", "alt": ["バックアップの新規設定と既存バックアップへの接続を選べる画面", "バックアップの日付を選び、フォルダーを展開して復元する画面"]},

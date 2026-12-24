@@ -3,6 +3,8 @@ from pathlib import Path
 from html import escape as esc, unescape
 import json, re, shutil, subprocess, hashlib, urllib.parse
 
+IMAGE_VIEWER_TITLE = {'de': 'Screenshot ansehen', 'en': 'View screenshot', 'fr': 'Voir la capture d’écran', 'it': 'Visualizza screenshot', 'es': 'Ver captura de pantalla', 'nl': 'Schermafbeelding bekijken', 'pt': 'Ver captura de tela', 'ja': 'スクリーンショットを見る'}
+
 AUTHOR_CREDIT = {'de': 'Von Lioh Möller', 'en': 'By Lioh Möller', 'fr': 'Par Lioh Möller', 'it': 'Di Lioh Möller', 'es': 'De Lioh Möller', 'nl': 'Door Lioh Möller', 'pt': 'Por Lioh Möller', 'ja': '制作：Lioh Möller'}
 
 src, out = Path('website'), Path('_site')
@@ -42,7 +44,7 @@ def programme_cards(language):
         images = ''
         for asset, alt in zip(assets, app['alt']):
             image = programme_url(asset)
-            images += f'<a class="programme-shot" href="{image}"><img src="{image}" alt="{esc(alt)}" width="720" height="1280" loading="lazy" decoding="async"></a>'
+            images += f'<a class="programme-shot" href="{image}" data-lightbox aria-haspopup="dialog" aria-controls="image-viewer"><img src="{image}" alt="{esc(alt)}" width="720" height="1280" loading="lazy" decoding="async"></a>'
         if not assets:
             images = f'<img class="programme-icon" src="{programme_url("tuxupdate.svg")}" alt="" width="256" height="256" loading="lazy">'
         link = ''
@@ -116,9 +118,14 @@ for language in names:
         def version_image(match):
             alt, image = match.group(1), match.group(2)
             digest = hashlib.sha256(Path(image).read_bytes()).hexdigest()[:16]
-            return f'![{alt}](../{image}?v={digest})'
+            target = f'../{image}?v={digest}'
+            return f'[![{alt}]({target})]({target})'
         body = re.sub(r'!\[([^]]+)\]\((docs/installer/[^)]+)\)', version_image, body)
         html = render(body).replace('<img ', '<img loading="lazy" ')
+        # Only original installer captures receive lightbox controls. The href
+        # remains the unchanged, content-versioned original when JS is absent.
+        html = re.sub(r'<a href="(\.\./docs/installer/[^"]+)">(?=<img )',
+                      r'<a href="\1" class="installer-shot" data-lightbox aria-haspopup="dialog" aria-controls="image-viewer">', html)
         if index == 0:
             docs[language].append(f'<div class="manual"><h3>{esc(title)}</h3>{html}</div>')
         else:
@@ -279,7 +286,7 @@ for code,label in names.items():
 <script defer src="../site.js?v={script_version}"></script></head>
 <body><main>
 <header><a class="brand" href="#top"><img src="../icon.png" alt=""><span class="brand-label"><span>TUXPHONE</span><span class="brand-credit">{esc(AUTHOR_CREDIT[code])}</span></span></a>
-<nav><a href="#devices">{models}</a><a href="#programmes">{programme_nav}</a><a href="#install">{install}</a><a href="#explore">{explore}</a><a href="#support">{support}</a><a href="{community}">Spacefun Community ↗</a></nav>
+<nav><a href="#devices">{models}</a><a href="#apps">{programme_nav}</a><a href="#install">{install}</a><a href="#explore">{explore}</a><a href="#support">{support}</a><a href="{community}">Spacefun Community ↗</a></nav>
 <div class="language-picker"><button id="language" aria-expanded="false" aria-haspopup="menu" aria-controls="language-menu">{esc(label)}</button>
 <div id="language-menu" role="menu" aria-labelledby="language" hidden>{options}</div></div></header>
 <article id="top"><div><small>DEBIAN · PLASMA MOBILE · IMMUTABLE</small>
@@ -295,9 +302,15 @@ for code,label in names.items():
 <video controls playsinline preload="none" data-poster="../{video_dir}/Tuxphone-Poster.webp" aria-labelledby="tour-title" lang="{code}"></video>
 <a class="video-fallback" href="../{video_dir}/Tuxphone-Homepage.mp4" hidden>{watch} ↗</a>
 </dialog>
+<dialog id="image-viewer" aria-labelledby="image-viewer-title">
+<div class="image-viewer-bar"><strong id="image-viewer-title">{esc(IMAGE_VIEWER_TITLE[language])}</strong>
+<form method="dialog"><button aria-label="{close}" autofocus type="submit">×</button></form></div>
+<div class="image-viewer-stage"></div>
+</dialog>
 <div class="features">{features}</div>
 <section id="devices"><h2>{models}</h2><ul class="models">{rows}</ul></section>
-<section id="programmes" aria-labelledby="programmes-title">
+<section id="apps" aria-labelledby="programmes-title">
+<span id="programmes" class="section-alias" aria-hidden="true"></span>
 <h2 id="programmes-title">{programme_heading}</h2>
 <p>{programme_intro}</p>
 <div class="programmes-grid">{programme_html}</div>
