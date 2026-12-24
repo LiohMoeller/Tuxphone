@@ -102,12 +102,28 @@ mobile_settings_desktop=$(dpkg-query -L plasma-settings | grep -E '/applications
 test -n "$mobile_settings_desktop"
 test -f "$mobile_settings_desktop"
 ! grep -qx 'Hidden=true' "$mobile_settings_desktop"
-launchers=$(grep -El '^(Exec|TryExec)=([^[:space:]]*/)?systemsettings(6)?([[:space:]]|$)' /usr/share/applications/*.desktop)
-test -n "$launchers"
-printf '%s\\n' "$launchers" | while IFS= read -r desktop; do
-    grep -qx 'Hidden=true' "/usr/lib/tuxphone/desktop-data/applications/${desktop##*/}" || exit 1
-    grep -qx 'NoDisplay=true' "/usr/lib/tuxphone/desktop-data/applications/${desktop##*/}" || exit 1
-done
+python3 -I - <<'PYSETTINGS'
+import sys
+from pathlib import Path
+sys.path.insert(0, "/usr/lib/tuxphone")
+import settings_launchers as settings
+source=Path("/usr/share/applications")
+overrides=Path("/usr/lib/tuxphone/desktop-data/applications")
+launchers=[p for p in source.glob("*.desktop")
+           if settings.is_desktop_launcher(p.name,p.read_text())]
+assert launchers
+for source_entry in launchers:
+    item=overrides/source_entry.name
+    original=settings.entry(source_entry.read_text())
+    if original.get("Hidden") == "true" and (not original.get("Name") or not original.get("Exec")):
+        continue
+    assert item.is_file(),item
+    fields=settings.entry(item.read_text())
+    assert fields.get("NoDisplay") == "true" and fields.get("Hidden") != "true",item
+    assert fields.get("Name") == original.get("Name") and fields.get("Exec") == original.get("Exec"),item
+assert not any(overrides.glob("kcm_*.desktop"))
+PYSETTINGS
+test -x /usr/lib/tuxphone/qa/tuxphone-settings-menu
 # Plasma Mobile games must not be preinstalled; users may add games later.
 if dpkg-query -W -f='${Status}' plasma-mobile-games 2>/dev/null | grep -qx 'install ok installed'; then
   echo 'Plasma Mobile games metapackage must not be installed' >&2
@@ -604,7 +620,115 @@ def check_flashlight(stream):
     print("Plasma Mobile flashlight helper activated through the system bus.", flush=True)
 
 
-def check_plasma(path):
+SETTINGS_SESSION = r"""
+set -eu
+pid=$(pgrep -u user -x plasmashell | head -1)
+envfile=/proc/$pid/environ
+session_var() { tr '\000' '\n' <"$envfile" | sed -n "s/^$1=//p" | head -1; }
+runtime=/run/user/$(id -u user)
+session() {
+    runuser -u user -- env HOME=/home/user XDG_RUNTIME_DIR="$runtime" \
+      XDG_DATA_DIRS="$(session_var XDG_DATA_DIRS)" XDG_CONFIG_DIRS="$(session_var XDG_CONFIG_DIRS)" \
+      XDG_CURRENT_DESKTOP=KDE PLASMA_PLATFORM=phone:handset \
+      LANG="$(session_var LANG)" LANGUAGE="$(session_var LANGUAGE)" LC_MESSAGES="$(session_var LC_MESSAGES)" \
+      WAYLAND_DISPLAY="$(session_var WAYLAND_DISPLAY)" DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" "$@"
+}
+"""
+
+
+def check_native_settings(agent, phase):
+    script = SETTINGS_SESSION + r"""
+# Source KServiceGroup::root entries are exactly what Folio reads, and
+# the QA app also applies Folio's native platform and blacklist filters.
+session /usr/lib/tuxphone/qa/tuxphone-settings-menu
+modules=$(session plasma-settings --list --formfactor handset)
+printf '%s\n' "$modules" | grep -q '^kcm_tuxphone_profile '
+printf '%s\n' "$modules" | grep -q '^kcm_tuxphone_backup '
+printf '%s\n' "$modules" | grep -q '^kcm_mobile_wifi '
+! printf '%s\n' "$modules" | grep -q '^kcm_users '
+"""
+    if phase != "fresh":
+        script += r"""
+grep -qx 'NoDisplay=true' /home/user/.local/share/applications/systemsettings.desktop
+grep -qx 'X-Tuxphone-QA-Marker=preserved' /home/user/.local/share/applications/systemsettings.desktop
+"""
+    output = {}
+    if not guest_check(agent, script, timeout=150, output=output):
+        print(output, flush=True)
+        report(agent, "tail -40 /run/user/$(id -u user)/tuxphone-session.log")
+        raise SystemExit(f"Native Plasma Mobile settings menu check failed ({phase})")
+    print(f"Native settings menu ({phase}): {output}", flush=True)
+    if phase == "fresh":
+        # Reproduce the prior regression using the installed, exact KDE
+        # cache builder in isolated test dirs, never the user's live cache.
+        reproduction = SETTINGS_SESSION + r"""
+session python3 -I - <<'PYREPRO'
+import os, subprocess, tempfile
+from pathlib import Path
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    high, low, home, config = (root / name for name in ("high","low","home","config"))
+    for folder in (high/"applications", low/"applications", home, config/"menus"):
+        folder.mkdir(parents=True)
+    name = "tuxphone.qa.desktop-settings.desktop"
+    original = "[Desktop Entry]\nType=Application\nName=Desktop Settings QA\nExec=systemsettings\nCategories=Settings;\n"
+    (low/"applications"/name).write_text(original)
+    (config/"menus/applications.menu").write_text(
+        '<Menu><Name>Applications</Name><DefaultAppDirs/><Include><All/></Include></Menu>')
+    env = dict(os.environ, XDG_DATA_HOME=str(home), XDG_DATA_DIRS=f"{high}:{low}:/usr/share",
+               XDG_CONFIG_HOME=str(config), XDG_CONFIG_DIRS=str(config), XDG_CACHE_HOME=str(root/"cache"))
+    def visible():
+        proc = subprocess.run(["kbuildsycoca6","--noincremental","--menutest"],
+                              text=True,capture_output=True,check=True,env=env)
+        return any(len(line.split("\t")) >= 2 and line.split("\t")[1] == name
+                   for line in proc.stdout.splitlines())
+    override = high/"applications"/name
+    override.write_text("[Desktop Entry]\nType=Application\nHidden=true\nNoDisplay=true\n")
+    assert visible(), "Could not reproduce old KService Hidden tombstone failure"
+    override.write_text(original+"NoDisplay=true\n")
+    assert not visible(), "Valid NoDisplay override failed"
+    print("Reproduced invalid Hidden tombstone on native KService; complete NoDisplay override removes the launcher.")
+PYREPRO
+"""
+        if not guest_check(agent, reproduction, timeout=120, output=output):
+            print(output, flush=True)
+            raise SystemExit("Native KDE menu tombstone regression test failed")
+        print(output, flush=True)
+
+
+def seed_stale_settings_override(agent):
+    # Simulate a homescreen menu editor saving an older, visible copy in
+    # encrypted home. Rebuild the actual KDE cache so the before/after
+    # regression is exercised even when both OTA images have the new code.
+    script = SETTINGS_SESSION + r"""
+session python3 -I - <<'PYSEED'
+from pathlib import Path
+source = Path("/usr/share/applications/systemsettings.desktop").read_text()
+lines = source.splitlines()
+start = lines.index("[Desktop Entry]")
+end = next((i for i in range(start+1,len(lines)) if lines[i].startswith("[")),len(lines))
+group = [line for line in lines[start+1:end] if not line.startswith(("Hidden=","NoDisplay=","X-Tuxphone-QA-Marker="))]
+group.extend(("NoDisplay=false","X-Tuxphone-QA-Marker=preserved"))
+path = Path.home()/".local/share/applications/systemsettings.desktop"
+path.parent.mkdir(parents=True,exist_ok=True)
+path.write_text("\n".join(lines[:start+1]+group+lines[end:])+"\n")
+PYSEED
+session kbuildsycoca6 --noincremental
+# A real native menu query must see the conflicting user's launcher now.
+if session /usr/lib/tuxphone/qa/tuxphone-settings-menu >/tmp/qa-settings-before 2>&1; then
+    echo 'Legacy user override unexpectedly remained hidden' >&2
+    exit 1
+fi
+grep -F 'Desktop System Settings is still visible in the native Folio menu:' /tmp/qa-settings-before
+"""
+    output = {}
+    if not guest_check(agent, script, timeout=120, output=output):
+        print(output, flush=True)
+        raise SystemExit("Could not seed the native stale Settings launcher/cache")
+    print("Seeded real stale desktop Settings launcher and cache:", output, flush=True)
+
+
+def check_plasma(path, phase="fresh"):
     script = """
     set -eu
     grep -qx LayoutList=us /home/user/.config/kxkbrc || exit 31
@@ -635,28 +759,7 @@ def check_plasma(path):
     pgrep -u user -fx '(/usr/bin/)?plasma-keyboard( .*)?' >/dev/null || exit 25
     datadirs=$(tr '\\000' '\\n' <"/proc/$pid/environ" | sed -n 's/^XDG_DATA_DIRS=//p' | head -1)
     case ":$datadirs:" in *:/usr/lib/tuxphone/desktop-data:*) ;; *) exit 35 ;; esac
-    runuser -u user -- env XDG_DATA_DIRS="$datadirs" HOME=/home/user python3 -I - <<'PYAPP'
-import os,re,subprocess
-from pathlib import Path
-dirs=[Path(os.environ.get("XDG_DATA_HOME",Path.home()/".local/share"))]+[Path(p) for p in os.environ["XDG_DATA_DIRS"].split(":")]
-def effective(name):
-    for folder in dirs:
-        f=folder/"applications"/name
-        if f.is_file():
-            return f.read_text(errors="replace").splitlines()
-    return []
-mobile=[Path(p).name for p in subprocess.check_output(["dpkg-query","-L","plasma-settings"],text=True).splitlines() if "/applications/" in p and p.endswith(".desktop")]
-assert any(effective(name) and "Hidden=true" not in effective(name) and "NoDisplay=true" not in effective(name) for name in mobile)
-desktop=[]
-for f in Path("/usr/share/applications").glob("*.desktop"):
-    text=f.read_text(errors="replace")
-    if f.name in {"org.kde.systemsettings.desktop","systemsettings.desktop","systemsettings6.desktop"} or re.search(r"^(?:Exec|TryExec)=(?:[^\\s]*/)?systemsettings6?(?:\\s|$)",text,re.M):
-        desktop.append(f.name)
-assert desktop
-for name in desktop:
-    assert "Hidden=true" in effective(name) and "NoDisplay=true" in effective(name),name
-PYAPP
-    test "$?" = 0 || exit 35
+    test -s /home/user/.cache/tuxphone/settings-menu-v2 || exit 35
     """
     last = None
     deadline = time.monotonic() + 840
@@ -672,6 +775,7 @@ PYAPP
                         code = result.get("exitcode")
                         if code == 0:
                             check_flashlight(stream)
+                            check_native_settings(stream, phase)
                             print("Confirmed writable LUKS home, active Wayland login, mobile plasmashell and Plasma Keyboard process.")
                             return
                         if last != code:
@@ -1406,6 +1510,7 @@ def change_language(path, pin, old_pin=None):
         sock.settimeout(45)
         sock.connect(path)
         with sock.makefile("rwb") as agent:
+            seed_stale_settings_override(agent)
             if not guest_check(agent, """
                 set -eu
                 grep -qx de_CH /var/lib/tuxphone/locale
@@ -1424,7 +1529,7 @@ def change_language(path, pin, old_pin=None):
                 raise SystemExit("Cannot log out of Plasma")
     wait_for(lambda: ready(path), "No greeter after logout", duration=300)
     enter_setup(path, pin, old_pin)
-    check_plasma(path)
+    check_plasma(path, "relogin")
     verify_language(path)
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(45)
@@ -1457,6 +1562,7 @@ def ota_update(path, pin, vm):
         sock.settimeout(40)
         sock.connect(path)
         with sock.makefile("rwb") as agent:
+            seed_stale_settings_override(agent)
             stage = r'''
                 exec >/dev/ttyAMA0 2>&1
                 set -eux
@@ -1583,7 +1689,7 @@ else:
             if not guest_check(agent, 'grep -qx ColorScheme=BreezeLight /run/user/$(id -u _greetd)/tuxphone-greeter/kdeglobals'):
                 raise SystemExit("Greeter lost Light Mode on OTA")
     enter_setup(path, pin)
-    check_plasma(path)
+    check_plasma(path, "ota")
     verify_language(path)
     check_flathub(path, "removed")
     with socket.socket(socket.AF_UNIX) as sock:
