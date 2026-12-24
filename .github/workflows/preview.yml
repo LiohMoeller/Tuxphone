@@ -299,7 +299,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RETEST: ${{ inputs.retest_run_id }}
           WEEKLY: ${{ github.event_name == 'schedule' && github.event.schedule == '27 3 * * 1' }}
-          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
