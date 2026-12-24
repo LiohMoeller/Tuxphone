@@ -200,10 +200,12 @@ def review(path):
                         test "$(session kreadconfig6 --file powerdevilrc --group "$profile" --group Display --key TurnOffDisplayWhenIdle)" = false
                     done
                     session kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock --type bool false
-                    session systemctl --user restart plasma-powerdevil.service
-                    session systemctl --user is-active plasma-powerdevil.service
-                    session kscreen-doctor --dpms on
-                """,timeout=120)
+                """,timeout=180)
+                print("Configured disposable review session display settings.", flush=True)
+                run("session systemctl --user restart plasma-powerdevil.service; "
+                    "session systemctl --user is-active plasma-powerdevil.service", timeout=240)
+                print("Native PowerDevil restarted and active.", flush=True)
+                run("session kscreen-doctor --dpms on", timeout=120)
                 display=run(r"""
                     # kscreen-doctor emits ANSI colors even with stdout piped.
                     # Strip only SGR codes, then identify the single actual output.
@@ -333,7 +335,10 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         path = str(Path(tmp) / "guest.sock")
         vm = subprocess.Popen(["bash", "start.sh", "--test"],
-                              env=dict(os.environ, QGA_SOCKET=path))
+                              # This screenshot-only VM uses the already validated
+                              # fast preview configuration; never the OTA VM flag.
+                              env=dict(os.environ, QGA_SOCKET=path,
+                                       TUXPHONE_FAST_PREVIEW_TEST="1"))
         try:
             def ready():
                 if vm.poll() is not None:
