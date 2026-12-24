@@ -1822,13 +1822,27 @@ def main():
                         "cat >\"$dir/help.py\" <<'PY'\n" + help_test + "\nPY\n"
                         "cat >\"$dir/main.qml\" <<'QML'\n" + help_qml + "\nQML\n"
                         "chmod 644 \"$dir/help.py\" \"$dir/main.qml\"\n"
-                        "runuser -u _greetd -- env LC_ALL=C.UTF-8 LANG=C.UTF-8 "
-                        "python3 -I \"$dir/help.py\" \"$dir/main.qml\""
+                        "status=0\n"
+                        "timeout --kill-after=15s 600s runuser -u _greetd -- env LC_ALL=C.UTF-8 LANG=C.UTF-8 "
+                        "python3 -I -u \"$dir/help.py\" \"$dir/main.qml\" "
+                        ">/run/tuxphone-qa-backup-help.log 2>&1 || status=$?\n"
+                        "cat /run/tuxphone-qa-backup-help.log\n"
+                        "exit \"$status\""
                     )
                     output = {}
-                    if not guest_check(agent, command, timeout=180, output=output):
+                    # Native touch input and Kirigami rendering at three viewports
+                    # are substantially slower under ARM TCG than on a real device.
+                    # Bound the test, retain every assertion, and report partial
+                    # progress even if the guest or host deadline is exceeded.
+                    try:
+                        passed = guest_check(agent, command, timeout=660, output=output)
+                    except RuntimeError:
+                        report(agent, "tail -100 /run/tuxphone-qa-backup-help.log; ps -eo pid,stat,etime,comm | grep -E 'python3|timeout'")
+                        raise
+                    if not passed:
                         print(output, flush=True)
                         raise SystemExit("Native backup help dialog test failed")
+                    print(output, flush=True)
                     print("Verified touch-friendly backup help: vertical scroll, no horizontal drift, fixed close and larger help target.", flush=True)
             login_time = time.monotonic()
             pin, chosen_avatar = enter_setup(path)
