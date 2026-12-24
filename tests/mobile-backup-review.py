@@ -7,6 +7,7 @@ import socket
 import subprocess
 import tempfile
 import time
+import unicodedata
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location("phone_vm", Path(__file__).resolve().parents[1] / "qemu" / "test.py")
@@ -22,12 +23,12 @@ def capture(qmp, name):
     return path
 
 
-def text_boxes(path):
+def text_boxes(path, psm=11):
     # Upscale only the OCR copy, leaving evidence untouched.
     rows = subprocess.check_output(
         ["convert", str(path), "-colorspace", "gray", "-auto-level", "-resize", "200%", "png:-"]
     )
-    tsv = subprocess.check_output(["tesseract", "stdin", "stdout", "-l", "deu+eng", "--psm", "11", "tsv"],
+    tsv = subprocess.check_output(["tesseract", "stdin", "stdout", "-l", "deu+eng", "--psm", str(psm), "tsv"],
                                   input=rows, stderr=subprocess.DEVNULL).decode()
     lines = {}
     for row in csv.DictReader(tsv.splitlines(), delimiter="\t"):
@@ -39,7 +40,8 @@ def text_boxes(path):
 
 def find_phrase(lines, text):
     def norm(v):
-        return re.sub(r"[^\w]", "", v.lower())
+        v = unicodedata.normalize("NFKD", v.casefold())
+        return re.sub(r"[^\w]", "", "".join(c for c in v if not unicodedata.combining(c)))
     words = [norm(w) for w in text.split()]
     matches = []
     for line in lines.values():
@@ -61,6 +63,11 @@ def wait_frame(qmp, name, phrases, seconds=100):
         path = capture(qmp, name)
         lines = text_boxes(path)
         matches = [find_phrase(lines, phrase) for phrase in phrases]
+        if not all(len(group) == 1 for group in matches):
+            # Large avatar artwork can split a short label into OCR regions.
+            # Try the full text-line layout, still requiring unique matches.
+            alternate = text_boxes(path, psm=6)
+            matches = [find_phrase(alternate, phrase) for phrase in phrases]
         if all(len(group) == 1 for group in matches):
             print(f"Verified visible labels: {phrases}", flush=True)
             return path, [group[0] for group in matches]
@@ -177,49 +184,64 @@ def review(path):
                 w,h,_=vmtest.screenshot(qmp,path)
                 assert (w,h)==(720,1280),(w,h)
                 run("session plasma-settings --help | grep -q -- --module; session plasma-settings --list --formfactor handset | grep -q '^kcm_tuxphone_backup '")
-                launch("kcm_tuxphone_profile")
-                _,y=point("01-profile",["Name","PIN ändern"])
-                time.sleep(4)
-                capture(qmp,"01-profile")
-                # Native avatar button is centered above the Name row.
-                vmtest.tap(qmp,.5,max(.12,y-.13))
-                point("02-profile-avatar",["Plasma-Bild auswählen","Bilddatei auswählen"])
-                time.sleep(8)
-                capture(qmp,"02-profile-avatar")
-                vmtest.swipe(qmp,.5,.59,.34)
-                time.sleep(6)
-                capture(qmp,"03-profile-avatar-scrolled")
-                launch("kcm_tuxphone_profile")
-                vmtest.tap(qmp,*point("01-profile",["PIN ändern"]))
-                point("04-profile-pin",["Aktuelle PIN","Neue PIN","PIN wiederholen"])
-                capture(qmp,"04-profile-pin")
-                launch("kcm_tuxphone_backup")
-                vmtest.tap(qmp,*point("05-backup-unconfigured",["Datensicherung einrichten"]))
-                point("06-nextcloud-setup",["Nextcloud-Server"])
-                capture(qmp,"06-nextcloud-setup")
-                run("pkill -u user -x plasma-settings || true")
-                run(FIXTURE,timeout=600)
-                launch("kcm_tuxphone_backup")
-                point("07-backup",["Sicherungen aufbewahren"])
-                capture(qmp,"07-backup")
-                x,y=point("07-backup",["Sichere deine Dateien"])
-                vmtest.tap(qmp,.94,y)
-                point("08-backup-help",["Was wird gesichert"])
-                capture(qmp,"08-backup-help")
-                vmtest.swipe(qmp,.5,.66,.35)
-                time.sleep(2)
-                capture(qmp,"09-backup-help-scrolled")
-                launch("kcm_tuxphone_backup")
-                for i in range(5):
-                    frame=capture(qmp,"10-restore-entry")
-                    if len(find_phrase(text_boxes(frame),"Dateien wiederherstellen"))==1: break
-                    vmtest.swipe(qmp,.5,.80,.38)
-                vmtest.tap(qmp,*point("10-restore-entry",["Dateien wiederherstellen"]))
-                point("11-restore",["Tuxphone","Documents"])
-                vmtest.tap(qmp,*point("11-restore",["Documents"]))
-                point("12-restore-expanded",["Documents","Willkommen.txt","Pictures"],seconds=120)
-                capture(qmp,"12-restore-expanded")
-                print("Verified real handset profile, PIN dialog, Nextcloud setup, encrypted TLS backup, and expanded restore tree.",flush=True)
+                errors=[]
+                try:
+                    launch("kcm_tuxphone_profile")
+                    _,y=point("01-profile",["Name","PIN ändern"])
+                    time.sleep(4)
+                    capture(qmp,"01-profile")
+                    # Native avatar button is centered above the Name row.
+                    vmtest.tap(qmp,.5,max(.12,y-.13))
+                    point("02-profile-avatar",["Plasma-Bild auswählen","Bilddatei auswählen"])
+                    time.sleep(8)
+                    capture(qmp,"02-profile-avatar")
+                    vmtest.swipe(qmp,.5,.59,.34)
+                    time.sleep(6)
+                    capture(qmp,"03-profile-avatar-scrolled")
+                    launch("kcm_tuxphone_profile")
+                    vmtest.tap(qmp,*point("01-profile",["PIN ändern"]))
+                    point("04-profile-pin",["Aktuelle PIN","Neue PIN","PIN wiederholen"])
+                    capture(qmp,"04-profile-pin")
+                except (Exception, SystemExit) as error:
+                    capture(qmp,"98-profile-failure")
+                    vmtest.report(agent,"tail -40 /home/user/qa-settings.log || true")
+                    errors.append(f"Profile: {error}")
+                    print(errors[-1],flush=True)
+                try:
+                    launch("kcm_tuxphone_backup")
+                    vmtest.tap(qmp,*point("05-backup-unconfigured",["Datensicherung einrichten"]))
+                    point("06-nextcloud-setup",["Nextcloud-Server"])
+                    capture(qmp,"06-nextcloud-setup")
+                    run("pkill -u user -x plasma-settings || true")
+                    run(FIXTURE,timeout=600)
+                    launch("kcm_tuxphone_backup")
+                    point("07-backup",["Sicherungen aufbewahren"])
+                    capture(qmp,"07-backup")
+                    x,y=point("07-backup",["Sichere deine Dateien"])
+                    vmtest.tap(qmp,.94,y)
+                    point("08-backup-help",["Was wird gesichert"])
+                    capture(qmp,"08-backup-help")
+                    vmtest.swipe(qmp,.5,.66,.35)
+                    time.sleep(2)
+                    capture(qmp,"09-backup-help-scrolled")
+                    launch("kcm_tuxphone_backup")
+                    for i in range(5):
+                        frame=capture(qmp,"10-restore-entry")
+                        if len(find_phrase(text_boxes(frame),"Dateien wiederherstellen"))==1: break
+                        vmtest.swipe(qmp,.5,.80,.38)
+                    vmtest.tap(qmp,*point("10-restore-entry",["Dateien wiederherstellen"]))
+                    point("11-restore",["Tuxphone","Documents"])
+                    vmtest.tap(qmp,*point("11-restore",["Documents"]))
+                    point("12-restore-expanded",["Documents","Willkommen.txt","Pictures"],seconds=120)
+                    capture(qmp,"12-restore-expanded")
+                    print("Verified Nextcloud setup, encrypted TLS backup and expanded restore tree.",flush=True)
+                except (Exception, SystemExit) as error:
+                    capture(qmp,"98-backup-failure")
+                    vmtest.report(agent,"tail -40 /home/user/qa-settings.log || true")
+                    errors.append(f"Backup: {error}")
+                    print(errors[-1],flush=True)
+                if errors:
+                    raise SystemExit("; ".join(errors))
             except BaseException:
                 capture(qmp,"99-failure")
                 vmtest.report(agent,"tail -80 /home/user/qa-settings.log; pgrep -a -u user plasma-settings || true")
