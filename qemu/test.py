@@ -1615,21 +1615,59 @@ def verify_language(path):
 
 
 def check_donation(path, phase):
-    import shlex
+    assert phase in ("login", "ota")
     script = (Path(__file__).resolve().parents[1] / "tests/donation-session.sh").read_text()
     script = "phase=" + shlex.quote(phase) + "\n" + script
-    with socket.socket(socket.AF_UNIX) as sock:
-        sock.settimeout(45)
-        sock.connect(path)
-        with sock.makefile("rwb") as agent:
-            command = ("systemd-run --quiet --wait --pipe --user --expand-environment=no "
-                       "--machine=user@.host /bin/sh -ec " + shlex.quote(script))
-            output = {}
-            if not guest_check(agent, command, timeout=150, output=output):
-                print(output, flush=True)
-                report(agent, "journalctl -b --user-unit=tuxphone-donation.service --no-pager -n 40")
-                raise SystemExit("Donation notification or native KDE policy failed: " + phase)
-            print(output["out-data"], flush=True)
+    # OTA checks involve several consecutive native KDED/systemd operations
+    # and bounded waits in the ARM TCG guest. Give only this disposable QA
+    # unit an explicit runtime budget; do not change the product service.
+    guest_budget, host_budget = (300, 420) if phase == "ota" else (120, 180)
+    unit = "tuxphone-donation-qa-" + phase
+    log = "/run/tuxphone-qa/donation-" + phase + ".log"
+    command = (
+        "set -eu\ninstall -d -m700 /run/tuxphone-qa\nstatus=0\n"
+        "systemd-run --quiet --wait --pipe --user --expand-environment=no "
+        f"--machine=user@.host --unit={unit} --property=RuntimeMaxSec={guest_budget}s "
+        "/bin/sh -ec " + shlex.quote(script) + f" >{log} 2>&1 || status=$?\n"
+        f"cat {log}\nexit \"$status\""
+    )
+
+    def diagnostics():
+        # guest_check only returns captured output when the command exits.
+        # On a deadline/transport failure read the persistent guest QA log
+        # over a fresh connection before the disposable VM is terminated.
+        try:
+            with socket.socket(socket.AF_UNIX) as sock:
+                sock.settimeout(45)
+                sock.connect(path)
+                with sock.makefile("rwb") as agent:
+                    report(agent, f"""
+                        echo '--- native donation QA progress ---'
+                        tail -n 100 {log} 2>/dev/null || true
+                        echo '--- native donation unit journal ---'
+                        journalctl -b _UID="$(id -u user)" _SYSTEMD_USER_UNIT=tuxphone-donation.service --no-pager -n 40
+                        echo '--- QA and donation service processes ---'
+                        ps -eo pid,ppid,state,wchan:24,etime,comm | grep -E 'kded|dbus-monitor|systemd-run|python3|busctl' || true
+                    """)
+        except (OSError, RuntimeError, ValueError) as error:
+            print(f"Donation QA diagnostics unavailable: {error}", flush=True)
+
+    print(f"Starting native donation {phase} checks (guest budget {guest_budget}s).", flush=True)
+    output = {}
+    try:
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.settimeout(45)
+            sock.connect(path)
+            with sock.makefile("rwb") as agent:
+                passed = guest_check(agent, command, timeout=host_budget, output=output)
+    except (OSError, RuntimeError, ValueError):
+        diagnostics()
+        raise
+    if not passed:
+        print(output, flush=True)
+        diagnostics()
+        raise SystemExit("Donation notification or native KDE policy failed: " + phase)
+    print(output["out-data"], flush=True)
 
 
 def ota_update(path, pin, vm):
