@@ -61,8 +61,15 @@ class Backend(unittest.TestCase):
 
     def test_restore_tree_selection(self):
         import re, subprocess
+        mode=os.environ.get("TUXPHONE_RESTORE_TREE_TEST","optional")
+        self.assertIn(mode,("optional","require","skip"))
+        if mode=="skip":
+            self.skipTest("Restore tree JavaScript already required on CI host")
         node=shutil.which("node")
-        if not node: self.skipTest("Node.js not installed")
+        if not node:
+            if mode=="require":
+                self.fail("Node.js is required for the CI restore tree test")
+            self.skipTest("Node.js not installed")
         qml=(Path(__file__).resolve().parent/"backup-kcm/ui/main.qml").read_text()
         methods=[]
         for name in ("ancestor","ruleFor","stateFor","setSelection","cacheListing","visibleRows","syncRows","selectedFrontier"):
@@ -334,6 +341,15 @@ assert.deepEqual(selectedFrontier(backupRoot),[backupRoot+"/Documents/a",backupR
             self.assertEqual(b.read("status.json")["lastError"],"")
 
 class MobilePackaging(unittest.TestCase):
+    def test_restore_tree_ci_policy(self):
+        selection=Backend("test_restore_tree_selection")
+        with patch.dict(os.environ,{"TUXPHONE_RESTORE_TREE_TEST":"require"}),patch("shutil.which",return_value=None):
+            with self.assertRaisesRegex(AssertionError,"Node.js is required"):
+                selection.test_restore_tree_selection()
+        with patch.dict(os.environ,{"TUXPHONE_RESTORE_TREE_TEST":"skip"}):
+            with self.assertRaisesRegex(unittest.SkipTest,"already required on CI host"):
+                selection.test_restore_tree_selection()
+
     def test_native_mobile_nextcloud_only(self):
         import hashlib
         import json
@@ -369,4 +385,10 @@ class MobilePackaging(unittest.TestCase):
         self.assertEqual(len(list((root/"backup-kcm/po").glob("*/*.po"))),7)
 
 if __name__ == "__main__":
-    unittest.main()
+    result=unittest.main(exit=False).result
+    if os.environ.get("TUXPHONE_RESTORE_TREE_TEST")=="skip":
+        expected=["__main__.Backend.test_restore_tree_selection"]
+        skipped=[test.id() for test, _ in result.skipped]
+        if skipped!=expected:
+            raise SystemExit(f"Unexpected native backup test skips: {skipped}; expected {expected}")
+    raise SystemExit(0 if result.wasSuccessful() else 1)

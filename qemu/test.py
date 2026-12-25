@@ -4,6 +4,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 from pathlib import Path
 import socket
 import subprocess
@@ -620,18 +621,49 @@ def check_flashlight(stream):
     print("Plasma Mobile flashlight helper activated through the system bus.", flush=True)
 
 
+# Use the actual logged-in Plasma session's menu environment. In particular,
+# startplasma sets XDG_MENU_PREFIX=plasma- after the greeter starts the session.
+# Rebuilding KSycoca without it selects a different applications.menu.
+SETTINGS_SESSION_ENV = r"""
+import os
+import sys
+from pathlib import Path
+source = {}
+for record in Path(sys.argv[1]).read_bytes().split(b"\0"):
+    key, sep, value = record.partition(b"=")
+    if sep:
+        source[os.fsdecode(key)] = os.fsdecode(value)
+names = (
+    "HOME", "XDG_RUNTIME_DIR", "XDG_DATA_HOME", "XDG_DATA_DIRS",
+    "XDG_CONFIG_HOME", "XDG_CONFIG_DIRS", "XDG_CACHE_HOME", "XDG_STATE_HOME",
+    "XDG_MENU_PREFIX", "XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP",
+    "XDG_SESSION_TYPE", "DESKTOP_SESSION", "PLASMA_PLATFORM",
+    "LANG", "LANGUAGE", "LC_ALL", "LC_MESSAGES", "LC_CTYPE", "LC_COLLATE",
+    "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS",
+)
+required = (
+    "HOME", "XDG_RUNTIME_DIR", "XDG_DATA_DIRS", "XDG_CONFIG_DIRS",
+    "XDG_MENU_PREFIX", "XDG_CURRENT_DESKTOP", "PLASMA_PLATFORM",
+)
+missing = [name for name in required if not source.get(name)]
+if missing:
+    raise SystemExit("Logged-in Plasma menu environment missing: " + ", ".join(missing))
+# Do not inherit the root/QGA session's values for absent XDG variables.
+args = ["runuser", "-u", "user", "--", "env"]
+for name in names:
+    if name not in source:
+        args.extend(("-u", name))
+args.extend(name + "=" + source[name] for name in names if name in source)
+os.execvp(args[0], args + sys.argv[2:])
+"""
+
 SETTINGS_SESSION = r"""
 set -eu
 pid=$(pgrep -u user -x plasmashell | head -1)
+test -n "$pid"
 envfile=/proc/$pid/environ
-session_var() { tr '\000' '\n' <"$envfile" | sed -n "s/^$1=//p" | head -1; }
-runtime=/run/user/$(id -u user)
 session() {
-    runuser -u user -- env HOME=/home/user XDG_RUNTIME_DIR="$runtime" \
-      XDG_DATA_DIRS="$(session_var XDG_DATA_DIRS)" XDG_CONFIG_DIRS="$(session_var XDG_CONFIG_DIRS)" \
-      XDG_CURRENT_DESKTOP=KDE PLASMA_PLATFORM=phone:handset \
-      LANG="$(session_var LANG)" LANGUAGE="$(session_var LANGUAGE)" LC_MESSAGES="$(session_var LC_MESSAGES)" \
-      WAYLAND_DISPLAY="$(session_var WAYLAND_DISPLAY)" DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" "$@"
+    python3 -I -c """ + shlex.quote(SETTINGS_SESSION_ENV) + r""" "$envfile" "$@"
 }
 """
 
@@ -640,6 +672,7 @@ def check_native_settings(agent, phase):
     script = SETTINGS_SESSION + r"""
 # Source KServiceGroup::root entries are exactly what Folio reads, and
 # the QA app also applies Folio's native platform and blacklist filters.
+session sh -ec 'printf "Native Plasma menu prefix: %s\n" "$XDG_MENU_PREFIX"'
 session /usr/lib/tuxphone/qa/tuxphone-settings-menu
 modules=$(session plasma-settings --list --formfactor handset)
 printf '%s\n' "$modules" | grep -q '^kcm_tuxphone_profile '
@@ -649,13 +682,19 @@ printf '%s\n' "$modules" | grep -q '^kcm_mobile_wifi '
 """
     if phase != "fresh":
         script += r"""
-grep -qx 'NoDisplay=true' /home/user/.local/share/applications/systemsettings.desktop
-grep -qx 'X-Tuxphone-QA-Marker=preserved' /home/user/.local/share/applications/systemsettings.desktop
+session sh -ec '
+path="${XDG_DATA_HOME:-$HOME/.local/share}/applications/systemsettings.desktop"
+grep -qx "NoDisplay=true" "$path"
+grep -qx "X-Tuxphone-QA-Marker=preserved" "$path"
+'
 """
     if phase == "ota":
         script += r"""
-grep -qx 'NoDisplay=true' /home/user/.local/share/applications/systemsettings6.desktop
-grep -qx 'X-Tuxphone-QA-Marker=preserved' /home/user/.local/share/applications/systemsettings6.desktop
+session sh -ec '
+path="${XDG_DATA_HOME:-$HOME/.local/share}/applications/systemsettings6.desktop"
+grep -qx "NoDisplay=true" "$path"
+grep -qx "X-Tuxphone-QA-Marker=preserved" "$path"
+'
 """
     output = {}
     if not guest_check(agent, script, timeout=150, output=output):
@@ -710,7 +749,7 @@ def seed_stale_settings_override(agent, alias="systemsettings.desktop"):
     # the earlier already migrated file and relying on a cache mtime change.
     script = SETTINGS_SESSION + f"\nalias={alias}\n" + r"""
 session python3 -I - "$alias" <<'PYSEED'
-import sys
+import os, sys
 from pathlib import Path
 source = Path("/usr/share/applications/systemsettings.desktop").read_text()
 lines = source.splitlines()
@@ -718,17 +757,20 @@ start = lines.index("[Desktop Entry]")
 end = next((i for i in range(start+1,len(lines)) if lines[i].startswith("[")),len(lines))
 group = [line for line in lines[start+1:end] if not line.startswith(("Hidden=","NoDisplay=","X-Tuxphone-QA-Marker="))]
 group.extend(("NoDisplay=false","X-Tuxphone-QA-Marker=preserved"))
-path = Path.home()/".local/share/applications"/sys.argv[1]
+data = Path(os.environ.get("XDG_DATA_HOME") or Path.home()/".local/share")
+path = data/"applications"/sys.argv[1]
 path.parent.mkdir(parents=True,exist_ok=True)
 path.write_text("\n".join(lines[:start+1]+group+lines[end:])+"\n")
 PYSEED
 echo "Seeded legacy launcher: $alias"
+session sh -ec 'printf "Native Plasma menu prefix: %s\n" "$XDG_MENU_PREFIX"'
 if ! session kbuildsycoca6 --noincremental; then
     echo "Native KDE cache rebuild failed for $alias" >&2
     exit 1
 fi
-# A real native menu query must see this exact conflicting launcher now.
-# Print native output regardless of the result to expose other failures.
+# A real native menu query must see this exact conflicting launcher now,
+# while all required mobile apps still exist. The QA binary checks them
+# before returning the desktop visibility error. Print all native output.
 status=0
 session /usr/lib/tuxphone/qa/tuxphone-settings-menu >/tmp/qa-settings-before 2>&1 || status=$?
 cat /tmp/qa-settings-before
@@ -736,6 +778,7 @@ if test "$status" -ne 1; then
     echo "Could not confirm seeded stale desktop launcher: native status $status" >&2
     exit 1
 fi
+grep -F "Required mobile Settings, Angelfish and Tuxupdate are visible." /tmp/qa-settings-before
 grep -F "Desktop System Settings is still visible in the native Folio menu: \"$alias\"" /tmp/qa-settings-before
 """
     output = {}
@@ -1572,21 +1615,59 @@ def verify_language(path):
 
 
 def check_donation(path, phase):
-    import shlex
+    assert phase in ("login", "ota")
     script = (Path(__file__).resolve().parents[1] / "tests/donation-session.sh").read_text()
     script = "phase=" + shlex.quote(phase) + "\n" + script
-    with socket.socket(socket.AF_UNIX) as sock:
-        sock.settimeout(45)
-        sock.connect(path)
-        with sock.makefile("rwb") as agent:
-            command = ("systemd-run --quiet --wait --pipe --user --expand-environment=no "
-                       "--machine=user@.host /bin/sh -ec " + shlex.quote(script))
-            output = {}
-            if not guest_check(agent, command, timeout=150, output=output):
-                print(output, flush=True)
-                report(agent, "journalctl -b --user-unit=tuxphone-donation.service --no-pager -n 40")
-                raise SystemExit("Donation notification or native KDE policy failed: " + phase)
-            print(output["out-data"], flush=True)
+    # OTA checks involve several consecutive native KDED/systemd operations
+    # and bounded waits in the ARM TCG guest. Give only this disposable QA
+    # unit an explicit runtime budget; do not change the product service.
+    guest_budget, host_budget = (300, 420) if phase == "ota" else (120, 180)
+    unit = "tuxphone-donation-qa-" + phase
+    log = "/run/tuxphone-qa/donation-" + phase + ".log"
+    command = (
+        "set -eu\ninstall -d -m700 /run/tuxphone-qa\nstatus=0\n"
+        "systemd-run --quiet --wait --pipe --user --expand-environment=no "
+        f"--machine=user@.host --unit={unit} --property=RuntimeMaxSec={guest_budget}s "
+        "/bin/sh -ec " + shlex.quote(script) + f" >{log} 2>&1 || status=$?\n"
+        f"cat {log}\nexit \"$status\""
+    )
+
+    def diagnostics():
+        # guest_check only returns captured output when the command exits.
+        # On a deadline/transport failure read the persistent guest QA log
+        # over a fresh connection before the disposable VM is terminated.
+        try:
+            with socket.socket(socket.AF_UNIX) as sock:
+                sock.settimeout(45)
+                sock.connect(path)
+                with sock.makefile("rwb") as agent:
+                    report(agent, f"""
+                        echo '--- native donation QA progress ---'
+                        tail -n 100 {log} 2>/dev/null || true
+                        echo '--- native donation unit journal ---'
+                        journalctl -b _UID="$(id -u user)" _SYSTEMD_USER_UNIT=tuxphone-donation.service --no-pager -n 40
+                        echo '--- QA and donation service processes ---'
+                        ps -eo pid,ppid,state,wchan:24,etime,comm | grep -E 'kded|dbus-monitor|systemd-run|python3|busctl' || true
+                    """)
+        except (OSError, RuntimeError, ValueError) as error:
+            print(f"Donation QA diagnostics unavailable: {error}", flush=True)
+
+    print(f"Starting native donation {phase} checks (guest budget {guest_budget}s).", flush=True)
+    output = {}
+    try:
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.settimeout(45)
+            sock.connect(path)
+            with sock.makefile("rwb") as agent:
+                passed = guest_check(agent, command, timeout=host_budget, output=output)
+    except (OSError, RuntimeError, ValueError):
+        diagnostics()
+        raise
+    if not passed:
+        print(output, flush=True)
+        diagnostics()
+        raise SystemExit("Donation notification or native KDE policy failed: " + phase)
+    print(output["out-data"], flush=True)
 
 
 def ota_update(path, pin, vm):

@@ -1,6 +1,8 @@
 #!/bin/sh
 # Guest-side QA on the actual Plasma session. Never click the live support URL.
 set -eu
+stage() { printf 'Donation QA (%s): %s\n' "$phase" "$1"; }
+stage "checking native KDE policy and session timer"
 test "$(id -un)" = user
 test "$HOME" = /home/user
 case ":${XDG_CONFIG_DIRS:-}:" in
@@ -16,9 +18,13 @@ for i in $(seq 1 30); do
 done
 test "${native:-}" = 'b false'
 modules=$(busctl --user call org.kde.kded6 /kded org.kde.kded6 loadedModules)
-! printf '%s\n' "$modules" | grep -Fq '"donationmessage"'
+if printf '%s\n' "$modules" | grep -Fq '"donationmessage"'; then
+    echo "Unexpected KDE donation module is loaded" >&2
+    exit 1
+fi
 systemctl --user is-active tuxphone-donation.timer
 systemctl --user show -p Wants --value graphical-session.target | tr ' ' '\n' | grep -Fx tuxphone-donation.timer
+stage "KDED policy and active timer verified"
 wait_idle() {
     for i in $(seq 1 30); do
         if test "$(systemctl --user show -p ActiveState --value tuxphone-donation.service)" = inactive; then return; fi
@@ -29,6 +35,7 @@ wait_idle() {
 }
 case "$phase" in
     login)
+        stage "checking first-login state"
         systemctl --user start tuxphone-donation.service
         wait_idle
         python3 - "$state" <<'PY'
@@ -40,8 +47,12 @@ assert "last_shown" not in s and not s.get("opt_out"), s
 PY
         ;;
     ota)
+        stage "checking preserved legacy configuration and migrated state"
         grep -Fx 'autoload=true' "${XDG_CONFIG_HOME:-$HOME/.config}/kded5rc"
         grep -Fx 'Keep=yes' "${XDG_CONFIG_HOME:-$HOME/.config}/kded5rc"
+        # The timer was verified active above. Stop it before deliberately
+        # making the reminder due, so it cannot race the monitor below.
+        systemctl --user stop tuxphone-donation.timer
         systemctl --user start tuxphone-donation.service
         wait_idle
         python3 - "$state" <<'PY'
@@ -58,11 +69,23 @@ assert not s.get("opt_out"), s
 s["last_shown"] = (today-datetime.timedelta(days=31)).isoformat()
 p.write_text(json.dumps(s))
 PY
-        systemctl --user stop tuxphone-donation.timer
+        stage "legacy migration verified; observing native notification"
         log=$(mktemp)
         dbus-monitor --session "type='method_call',interface='org.freedesktop.Notifications',member='Notify'" >"$log" 2>&1 &
         monitor=$!
-        trap 'kill "$monitor" 2>/dev/null || true; rm -f "$log"; systemctl --user stop tuxphone-donation.service' EXIT
+        cleanup() {
+            status=$?
+            trap - EXIT
+            kill "$monitor" 2>/dev/null || true
+            if test "$status" -ne 0; then
+                echo "Native notification monitor output:" >&2
+                tail -n 80 "$log" >&2 || true
+            fi
+            rm -f "$log"
+            if ! systemctl --user stop tuxphone-donation.service; then status=1; fi
+            exit "$status"
+        }
+        trap cleanup EXIT
         sleep 2
         systemctl --user start tuxphone-donation.service
         for i in $(seq 1 30); do
@@ -76,16 +99,19 @@ PY
         grep -F 'string "never"' "$log"
         grep -F 'string "Ne plus afficher"' "$log"
         grep -F 'string "ch.spacefun.tuxphone-donation"' "$log"
+        stage "localized native notification and actions verified"
         for i in $(seq 1 15); do
             if grep -Fq "$(date +%F)" "$state"; then break; fi
             sleep 1
         done
         grep -F "$(date +%F)" "$state"
+        stage "checking monthly duplicate guard"
         systemctl --user stop tuxphone-donation.service
         systemctl --user start tuxphone-donation.service
         wait_idle
         test "$(grep -Fc 'string "Soutenir Tuxphone"' "$log")" = 1
         systemctl --user start tuxphone-donation.timer
+        stage "duplicate guard verified and timer restored"
         ;;
     *) exit 1;;
 esac
