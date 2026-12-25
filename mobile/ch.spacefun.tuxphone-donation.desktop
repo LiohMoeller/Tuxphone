@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Tuxphone
+Icon=tuxphone
+Exec=xdg-open https://tuxphone.spacefun.ch/#support
+NoDisplay=true
+Terminal=false
