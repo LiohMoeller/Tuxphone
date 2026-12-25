@@ -35,17 +35,8 @@ int main(int argc, char **argv)
     QSet<QString> visible;
     collect(KServiceGroup::root(), blacklist, visible);
 
-    const QStringList desktopIds = {QStringLiteral("systemsettings.desktop"),
-                                    QStringLiteral("kdesystemsettings.desktop"),
-                                    QStringLiteral("systemsettings6.desktop"),
-                                    QStringLiteral("org.kde.systemsettings.desktop"),
-                                    QStringLiteral("org.kde.systemsettings6.desktop")};
-    for (const auto &id : desktopIds) {
-        if (visible.contains(id)) {
-            qCritical() << "Desktop System Settings is still visible in the native Folio menu:" << id;
-            return 1;
-        }
-    }
+    // Check the mobile entries even when the caller deliberately seeds
+    // a visible desktop launcher for the before/after regression.
     const QStringList required = {QStringLiteral("org.kde.mobile.plasmasettings.desktop"),
                                   QStringLiteral("org.kde.angelfish.desktop"),
                                   QStringLiteral("ch.spacefun.tuxupdate.desktop")};
@@ -53,6 +44,18 @@ int main(int argc, char **argv)
         if (!visible.contains(id)) {
             qCritical() << "Expected application is missing from native Folio menu:" << id;
             return 2;
+        }
+    }
+    const QStringList desktopIds = {QStringLiteral("systemsettings.desktop"),
+                                    QStringLiteral("kdesystemsettings.desktop"),
+                                    QStringLiteral("systemsettings6.desktop"),
+                                    QStringLiteral("org.kde.systemsettings.desktop"),
+                                    QStringLiteral("org.kde.systemsettings6.desktop")};
+    for (const auto &id : desktopIds) {
+        if (visible.contains(id)) {
+            qInfo() << "Required mobile Settings, Angelfish and Tuxupdate are visible.";
+            qCritical() << "Desktop System Settings is still visible in the native Folio menu:" << id;
+            return 1;
         }
     }
     qInfo() << "Native Folio menu contains" << visible.size()
