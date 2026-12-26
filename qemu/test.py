@@ -1753,6 +1753,27 @@ else:
                 systemctl is-active "$canonical"
                 systemctl is-active tuxphone-ota-sleep-guard.service
                 echo "Confirmed canonical D-Bus unit and native OTA sleep guard."
+                # Reproduce v262's tracked partial acquisition in this disposable
+                # VM, using the same native filename prefix used for interrupted
+                # UKI writes. Never modify the currently installed image.
+                esp=$(bootctl --print-esp-path)
+                current_uki=$(find "$esp/EFI/Linux" -maxdepth 1 -type f -name "*$1*.efi" -print -quit)
+                test -n "$current_uki"
+                new_uki=$(basename "$current_uki" | sed "s/$1/$2/")
+                partial="$esp/EFI/Linux/.sysupdate.partial.$new_uki"
+                test ! -e "$partial"
+                sha256sum "$current_uki" >/run/tuxphone-test-uki.sha256
+                printf 'interrupted test acquisition\n' >"$partial"
+                LC_ALL=C owner /usr/bin/env SYSTEMD_BUS_TIMEOUT=2min LC_ALL=C \
+                    /usr/bin/updatectl list "host@$2" | grep -Ei 'State:.*partial'
+                # The actual passwordless Vacuum must work from the owner's
+                # user manager, without relying on any /etc policy.
+                test ! -e /etc/polkit-1/rules.d/49-tuxphone-sysupdate.rules
+                owner /usr/bin/env SYSTEMD_BUS_TIMEOUT=2min /usr/bin/updatectl vacuum host
+                test ! -e "$partial"
+                sha256sum -c /run/tuxphone-test-uki.sha256
+                test "$(sed -n 's/^VERSION_ID=//p' /usr/lib/os-release | tr -d '"')" = "$1"
+                owner /usr/bin/env SYSTEMD_BUS_TIMEOUT=2min /usr/bin/updatectl check | grep -F -- "$2"
                 owner /usr/bin/updatectl update
                 # Model an existing KDE user's config and reminder dismissal on
                 # the old slot; the signed OTA must mask only the stock module.

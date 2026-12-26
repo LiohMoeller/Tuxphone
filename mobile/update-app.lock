@@ -1,5 +1,5 @@
-# Tuxupdate alpha17: fresh upstream check, logged failures, equal-version regression guards.
-version=0.1.0~alpha17
+# Tuxupdate alpha18: bounded validated Range retries, partial acquisition recovery and state reconciliation.
+version=0.1.0~alpha18
 repository=https://github.com/LiohMoeller/Tuxupdate
-commit=898c477704f08f78b5d45d97c4fbc28d565292e0
-release_tag=v0.1.0-alpha17
+commit=065af3ceba16a28bb38cca49ef080ddb1ad9c53e
+release_tag=v0.1.0-alpha18

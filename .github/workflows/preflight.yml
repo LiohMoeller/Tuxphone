@@ -22,6 +22,7 @@ jobs:
       - name: Python, shell and workflow syntax
         run: |
           python3 ci/preflight.py
+          node mobile/test_update_policy.cjs
           /usr/bin/python3 - <<'PY'
           from pathlib import Path
           import yaml
