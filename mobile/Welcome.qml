@@ -19,7 +19,9 @@ Window {
     property string realName: ""
     property string selectedAvatar: ""
     readonly property string selectedAvatarUrl: avatarUrl(selectedAvatar)
-    readonly property real setupAvatarExtent: Math.min(Qt.inputMethod.visible ? 4.3 * unit : 5.5 * unit, height * (Qt.inputMethod.visible ? 0.125 : 0.15), width * 0.28)
+    // The form already scrolls around the keyboard. Keep the larger portrait
+    // stable when the input method opens/closes or the chooser takes focus.
+    readonly property real setupAvatarExtent: Math.min(5.5 * unit, height * 0.15, width * 0.28)
     property int step: accountName.length ? 4 : -1
     property string value: ""
     property string previous: ""
@@ -115,6 +117,7 @@ Window {
         pinLabel: pinState.pinLabel, languageRows: choices(languagePicker), keyboardRows: choices(keyboardPicker),
         step, language, keyboardLayout, busy, valid, error,
         avatarChooser: center(setupAvatar), avatarOpen: pictureDialog.opened,
+        setupAvatarDiameter: setupAvatarCircle.width, setupKeyboardVisible: Qt.inputMethod.visible,
         avatarChoices: avatarChoices(), avatarSelected: selectedAvatar !== "",
         defaultAvatar: center(defaultAvatarButton), closeAvatar: center(closeAvatarButton),
         avatarPickerFits: pictureDialog.opened && withinScreen(avatarGrid) &&
@@ -338,6 +341,7 @@ Window {
                 contentItem: Column {
                     spacing: Kirigami.Units.smallSpacing
                     Item {
+                        id: setupAvatarCircle
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: win.setupAvatarExtent
                         height: width

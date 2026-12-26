@@ -383,9 +383,13 @@ def enter_setup(path, pin=None, old_pin=None):
             select_row("language", "de_CH")
             ui = state(languageOpen=False, language="de_CH", keyboardLayout="us")
             tap(stream, *ui["next"])
-            ui = state(step=0)
+            show_keyboard(0)
+            ui = state(step=0, setupKeyboardVisible=True)
+            diameter = ui["setupAvatarDiameter"]
+            assert diameter > 0
             tap(stream, *ui["avatarChooser"])
-            ui = state(avatarOpen=True, avatarPickerFits=True)
+            ui = state(avatarOpen=True, avatarPickerFits=True, setupKeyboardVisible=False,
+                       setupAvatarDiameter=diameter)
             if not ui["avatarChoices"]:
                 time.sleep(1)
                 ui = state(avatarOpen=True)
@@ -418,6 +422,8 @@ def enter_setup(path, pin=None, old_pin=None):
             tap(stream, *ui["avatarChoices"][chosen])
             state(avatarOpen=False, avatarSelected=True)
             show_keyboard(0)
+            state(step=0, setupKeyboardVisible=True, setupAvatarDiameter=diameter)
+            print("Setup avatar retains its diameter through keyboard and picture selection", flush=True)
             capture("name")
             type_keys("y")
             state(mapped=True)  # Swiss QWERTZ would produce Z

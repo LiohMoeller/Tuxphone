@@ -140,14 +140,18 @@ for user, light, w, h in [('', False, 360, 640), ('', True, 412, 915), ('test', 
     if not user:
         window.advance()
         app.processEvents()
+        diameter = json.loads(window.snapshot())['setupAvatarDiameter']
+        assert diameter > 0 and diameter == window.property('setupAvatarExtent')
         window.openPictureChooser()
         state = wait_snapshot(window, lambda s: s['avatarOpen'] and s['avatarPickerFits'] and s['avatarChoices'],
                               "Picture dialog did not open fully")
+        assert state['setupAvatarDiameter'] == diameter
         assert window.findChild(QObject, 'setupInput').property('visible')
         window.selectAvatar(pictures[0]["id"])
         app.processEvents()
         assert window.property('selectedAvatar') == pictures[0]["id"]
-        wait_snapshot(window, lambda s: not s['avatarOpen'], "Picture dialog did not close")
+        state = wait_snapshot(window, lambda s: not s['avatarOpen'], "Picture dialog did not close")
+        assert state['setupAvatarDiameter'] == diameter
         window.openPictureChooser()
         wait_snapshot(window, lambda s: s['avatarOpen'] and s['avatarPickerFits'] and s['avatarChoices'],
                       "Picture dialog did not reopen fully")
