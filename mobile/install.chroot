@@ -249,6 +249,22 @@ dpkg-divert --local --rename --divert "$disabled_users" --add "$desktop_users"
 test "$(dpkg-divert --truename "$desktop_users")" = "$disabled_users"
 test ! -e "$desktop_users"
 test -s "$disabled_users"
+# Tuxupdate owns signed immutable system updates. Plasma Mobile Full
+# depends on the KDE configuration package, so retain its package and
+# divert only its KCM and launcher outside the Qt/XDG search paths.
+desktop_updates=/usr/lib/aarch64-linux-gnu/qt6/plugins/plasma/kcms/systemsettings/kcm_updates.so
+desktop_updates_entry=/usr/share/applications/kcm_updates.desktop
+for file in "$desktop_updates" "$desktop_updates_entry"; do
+  disabled="/usr/lib/tuxphone/disabled-kcms/${file##*/}"
+  dpkg-query -S "$file"
+  dpkg-divert --local --rename --divert "$disabled" --add "$file"
+  test "$(dpkg-divert --truename "$file")" = "$disabled"
+  test ! -e "$file"
+  test -s "$disabled"
+done
+test "$(dpkg-query -W -f='${Status}' plasma-mobile-full)" = 'install ok installed'
+test "$(dpkg-query -W -f='${Status}' plasma-discover)" = 'install ok installed'
+test "$(dpkg-query -W -f='${Status}' plasma-discover-backend-flatpak)" = 'install ok installed'
 # KService 6.32 does not let a Hidden=true tombstone replace the lower
 # priority application in its native menu. Use valid NoDisplay overrides.
 test -x /usr/bin/kbuildsycoca6

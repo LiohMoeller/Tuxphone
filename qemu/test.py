@@ -91,6 +91,14 @@ test -x /usr/bin/plasma-keyboard
 test -x /usr/lib/tuxphone/plasma-mobile-initial-start
 test -s /usr/lib/tuxphone/wizard-data/wallpapers/Next/contents/images/1440x2960.png
 test -x /usr/bin/plasma-discover
+test "$(dpkg-query -W -f='${Status}' plasma-discover-backend-flatpak)" = 'install ok installed'
+test "$(dpkg-query -W -f='${Status}' plasma-mobile-full)" = 'install ok installed'
+for file in /usr/lib/aarch64-linux-gnu/qt6/plugins/plasma/kcms/systemsettings/kcm_updates.so /usr/share/applications/kcm_updates.desktop; do
+  disabled="/usr/lib/tuxphone/disabled-kcms/${file##*/}"
+  test ! -e "$file"
+  test -s "$disabled"
+  test "$(dpkg-divert --truename "$file")" = "$disabled"
+done
 # Keep the mobile settings app, but hide the desktop System Settings launcher.
 test "$(dpkg-query -W -f='${Status}' plasma-settings)" = 'install ok installed'
 # The desktop multi-user plugin itself must not be discoverable.
@@ -383,9 +391,13 @@ def enter_setup(path, pin=None, old_pin=None):
             select_row("language", "de_CH")
             ui = state(languageOpen=False, language="de_CH", keyboardLayout="us")
             tap(stream, *ui["next"])
-            ui = state(step=0)
+            show_keyboard(0)
+            ui = state(step=0, setupKeyboardVisible=True)
+            diameter = ui["setupAvatarDiameter"]
+            assert diameter > 0
             tap(stream, *ui["avatarChooser"])
-            ui = state(avatarOpen=True, avatarPickerFits=True)
+            ui = state(avatarOpen=True, avatarPickerFits=True, setupKeyboardVisible=False,
+                       setupAvatarDiameter=diameter)
             if not ui["avatarChoices"]:
                 time.sleep(1)
                 ui = state(avatarOpen=True)
@@ -418,6 +430,8 @@ def enter_setup(path, pin=None, old_pin=None):
             tap(stream, *ui["avatarChoices"][chosen])
             state(avatarOpen=False, avatarSelected=True)
             show_keyboard(0)
+            state(step=0, setupKeyboardVisible=True, setupAvatarDiameter=diameter)
+            print("Setup avatar retains its diameter through keyboard and picture selection", flush=True)
             capture("name")
             type_keys("y")
             state(mapped=True)  # Swiss QWERTZ would produce Z
@@ -678,7 +692,7 @@ modules=$(session plasma-settings --list --formfactor handset)
 printf '%s\n' "$modules" | grep -q '^kcm_tuxphone_profile '
 printf '%s\n' "$modules" | grep -q '^kcm_tuxphone_backup '
 printf '%s\n' "$modules" | grep -q '^kcm_mobile_wifi '
-! printf '%s\n' "$modules" | grep -q '^kcm_users '
+if printf '%s\n' "$modules" | grep -Eq '^kcm_(users|updates) '; then exit 1; fi
 """
     if phase != "fresh":
         script += r"""
@@ -1523,9 +1537,9 @@ def check_profile(path, pin):
                 modules=$(session plasma-settings --list --formfactor handset)
                 printf '%s\n' "$modules" | grep -q '^kcm_tuxphone_profile '
                 printf '%s\n' "$modules" | grep -q '^kcm_tuxphone_backup '
-                if printf '%s\n' "$modules" | grep -q '^kcm_users '; then
+                if printf '%s\n' "$modules" | grep -Eq '^kcm_(users|updates) '; then
                     printf '%s\n' "$modules" >&2
-                    echo 'Desktop account-management KCM is still offered on Tuxphone' >&2
+                    echo 'Desktop account-management or software-update KCM is still offered on Tuxphone' >&2
                     exit 1
                 fi
                 # Mimic the upstream KDE KCM modifying AccountsService
