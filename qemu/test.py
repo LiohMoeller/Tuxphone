@@ -92,9 +92,13 @@ test -x /usr/lib/tuxphone/plasma-mobile-initial-start
 test -s /usr/lib/tuxphone/wizard-data/wallpapers/Next/contents/images/1440x2960.png
 test -x /usr/bin/plasma-discover
 test "$(dpkg-query -W -f='${Status}' plasma-discover-backend-flatpak)" = 'install ok installed'
-if dpkg-query -W -f='${Status}' kde-config-updates 2>/dev/null | grep -qx 'install ok installed'; then exit 1; fi
-test ! -e /usr/lib/aarch64-linux-gnu/qt6/plugins/plasma/kcms/systemsettings/kcm_updates.so
-test ! -e /usr/share/applications/kcm_updates.desktop
+test "$(dpkg-query -W -f='${Status}' plasma-mobile-full)" = 'install ok installed'
+for file in /usr/lib/aarch64-linux-gnu/qt6/plugins/plasma/kcms/systemsettings/kcm_updates.so /usr/share/applications/kcm_updates.desktop; do
+  disabled="/usr/lib/tuxphone/disabled-kcms/${file##*/}"
+  test ! -e "$file"
+  test -s "$disabled"
+  test "$(dpkg-divert --truename "$file")" = "$disabled"
+done
 # Keep the mobile settings app, but hide the desktop System Settings launcher.
 test "$(dpkg-query -W -f='${Status}' plasma-settings)" = 'install ok installed'
 # The desktop multi-user plugin itself must not be discoverable.
