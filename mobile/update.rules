@@ -1,23 +1,42 @@
-// Passwordless, forward-only host updates for the active local administrator.
-// Acquire and Install share this action in systemd 262. Keep all other actions,
-// inactive/remote users and older or unknown versions under upstream policy.
-// The trusted sysupdated backend still verifies the signed manifest and payload.
+// Passwordless host maintenance for the active local administrator, including
+// applications started by the logged-in owner's user manager. All upgrades
+// still require a newer version and the native signed manifest/payload checks.
 polkit.addRule(function(action, subject) {
-    if (action.id !== "org.freedesktop.sysupdate1.update-to-version" ||
-        action.lookup("class") !== "host" ||
-        action.lookup("name") !== "host" ||
-        !subject.local || !subject.active || !subject.isInGroup("sudo")) {
+    var vacuum = action.id === "org.freedesktop.sysupdate1.vacuum";
+    var update = action.id === "org.freedesktop.sysupdate1.update-to-version";
+    if ((!vacuum && !update) || action.lookup("class") !== "host" ||
+        action.lookup("name") !== "host") {
         return;
     }
-    var version = action.lookup("version");
-    if (typeof version !== "string" || !/^[0-9]{14}$/.test(version)) {
-        return;
+    var authorized = false;
+    if (subject.isInGroup("sudo")) {
+        authorized = subject.local && subject.active;
+        if (!authorized && subject.user === "user") {
+            try {
+                authorized = polkit.spawn(["/usr/lib/tuxphone/update_authorization.py",
+                    "--local-owner", String(subject.pid)]).trim() === "allow";
+            } catch (e) {
+                // A missing session or failed helper must not grant access.
+            }
+        }
     }
-    try {
-        if (polkit.spawn(["/usr/lib/tuxphone/update_authorization.py", version]).trim() === "allow") {
+    if (authorized) {
+        if (vacuum) {
             return polkit.Result.YES;
         }
-    } catch (e) {
-        // Fail closed on missing/unexpected version or helper failure.
+        var version = action.lookup("version");
+        if (typeof version === "string" && /^[0-9]{14}$/.test(version)) {
+            try {
+                if (polkit.spawn(["/usr/lib/tuxphone/update_authorization.py", version]).trim() === "allow") {
+                    return polkit.Result.YES;
+                }
+            } catch (e) {
+                // Fail closed on missing/unexpected version or helper failure.
+            }
+        }
     }
+    // Preserve upstream authentication for other callers. Explicitly stop the
+    // obsolete broad 49-tuxphone-sysupdate.rules on already-installed systems:
+    // /etc is persistent across OTA updates, but this earlier /usr rule is not.
+    return subject.local && subject.active ? polkit.Result.AUTH_ADMIN_KEEP : polkit.Result.AUTH_ADMIN;
 });
