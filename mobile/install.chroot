@@ -249,6 +249,24 @@ dpkg-divert --local --rename --divert "$disabled_users" --add "$desktop_users"
 test "$(dpkg-divert --truename "$desktop_users")" = "$disabled_users"
 test ! -e "$desktop_users"
 test -s "$disabled_users"
+# Tuxupdate owns signed immutable system updates. The separate Debian
+# kde-config-updates package only configures Discover's unattended updates.
+# Remove just that optional module, not Discover or its Flatpak backend.
+if dpkg-query -W -f='${Status}' kde-config-updates 2>/dev/null | grep -qx 'install ok installed'; then
+  plan=$(LC_ALL=C apt-get -s purge kde-config-updates)
+  while read -r action pkg; do
+    case "$action:${pkg%%:*}" in
+      Remv:kde-config-updates|Purg:kde-config-updates) ;;
+      *) echo "Refusing unexpected software-update KCM purge change: $action $pkg" >&2; exit 1 ;;
+    esac
+  done < <(awk '$1=="Remv" || $1=="Purg" || $1=="Inst" {print $1, $2}' <<<"$plan")
+  apt-get purge -y kde-config-updates
+fi
+if dpkg-query -W -f='${Status}' kde-config-updates 2>/dev/null | grep -qx 'install ok installed'; then
+  echo 'Unexpected KDE software-update KCM package' >&2; exit 1
+fi
+test "$(dpkg-query -W -f='${Status}' plasma-discover)" = 'install ok installed'
+test "$(dpkg-query -W -f='${Status}' plasma-discover-backend-flatpak)" = 'install ok installed'
 # KService 6.32 does not let a Hidden=true tombstone replace the lower
 # priority application in its native menu. Use valid NoDisplay overrides.
 test -x /usr/bin/kbuildsycoca6

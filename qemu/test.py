@@ -91,6 +91,10 @@ test -x /usr/bin/plasma-keyboard
 test -x /usr/lib/tuxphone/plasma-mobile-initial-start
 test -s /usr/lib/tuxphone/wizard-data/wallpapers/Next/contents/images/1440x2960.png
 test -x /usr/bin/plasma-discover
+test "$(dpkg-query -W -f='${Status}' plasma-discover-backend-flatpak)" = 'install ok installed'
+if dpkg-query -W -f='${Status}' kde-config-updates 2>/dev/null | grep -qx 'install ok installed'; then exit 1; fi
+test ! -e /usr/lib/aarch64-linux-gnu/qt6/plugins/plasma/kcms/systemsettings/kcm_updates.so
+test ! -e /usr/share/applications/kcm_updates.desktop
 # Keep the mobile settings app, but hide the desktop System Settings launcher.
 test "$(dpkg-query -W -f='${Status}' plasma-settings)" = 'install ok installed'
 # The desktop multi-user plugin itself must not be discoverable.
@@ -684,7 +688,7 @@ modules=$(session plasma-settings --list --formfactor handset)
 printf '%s\n' "$modules" | grep -q '^kcm_tuxphone_profile '
 printf '%s\n' "$modules" | grep -q '^kcm_tuxphone_backup '
 printf '%s\n' "$modules" | grep -q '^kcm_mobile_wifi '
-! printf '%s\n' "$modules" | grep -q '^kcm_users '
+if printf '%s\n' "$modules" | grep -Eq '^kcm_(users|updates) '; then exit 1; fi
 """
     if phase != "fresh":
         script += r"""
@@ -1529,9 +1533,9 @@ def check_profile(path, pin):
                 modules=$(session plasma-settings --list --formfactor handset)
                 printf '%s\n' "$modules" | grep -q '^kcm_tuxphone_profile '
                 printf '%s\n' "$modules" | grep -q '^kcm_tuxphone_backup '
-                if printf '%s\n' "$modules" | grep -q '^kcm_users '; then
+                if printf '%s\n' "$modules" | grep -Eq '^kcm_(users|updates) '; then
                     printf '%s\n' "$modules" >&2
-                    echo 'Desktop account-management KCM is still offered on Tuxphone' >&2
+                    echo 'Desktop account-management or software-update KCM is still offered on Tuxphone' >&2
                     exit 1
                 fi
                 # Mimic the upstream KDE KCM modifying AccountsService
