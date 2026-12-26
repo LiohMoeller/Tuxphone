@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -29,9 +30,25 @@ def run(number=123, **kwargs):
     return {**data, **kwargs}
 
 
+def actual_publish_step():
+    # Take the fixture label independently from the workflow's actual publishing
+    # command, not from the verifier's expected label. Renaming that step must
+    # therefore fail the offline monitor test until its expectation is updated.
+    workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/preview.yml").read_text()
+    publish = re.search(r"(?ms)^  publish:\n(.*?)(?=^  [\w-]+:\n|\Z)", workflow)
+    if not publish:
+        raise AssertionError("Preview publish job is missing")
+    blocks = re.split(r"(?m)^      - ", publish.group(1))
+    steps = [block.splitlines()[0] for block in blocks
+             if re.search(r"(?m)^\s*bash ota/publish-plasma\.sh\b", block)]
+    if len(steps) != 1 or not steps[0].startswith("name: "):
+        raise AssertionError("Expected one named Preview publishing step")
+    return steps[0].removeprefix("name: ")
+
+
 def job(name):
     return dict(name=name, id=3, status="completed", conclusion="success",
-                steps=[dict(name="Publish to the Plasma Mobile test channel", conclusion="success")])
+                steps=[dict(name=actual_publish_step(), conclusion="success")])
 
 
 class Transport(unittest.TestCase):
@@ -216,10 +233,31 @@ class Gate(unittest.TestCase):
         self.api.return_value = run(456)
         self.records.return_value = [job("promotion")] + [job(f"publish ({s})") for s in ota.PHONES]
         ota.monitor("456", PROOF)
-        self.assertEqual(self.feed.call_count, 3)
+        source.assert_called_once_with(PROOF["source"], PROOF["sha"])
+        self.assertCountEqual([call.args for call in self.feed.call_args_list],
+                              [(soc, PROOF["channels"][soc]) for soc in ota.PHONES])
+        self.assertTrue(all(call.kwargs == {"after": True} for call in self.feed.call_args_list))
+        self.dispatch.assert_not_called()
         self.feed.side_effect = ValueError("feed mismatch")
         with self.assertRaisesRegex(ValueError, "feed mismatch"):
             ota.monitor("456", PROOF)
+
+
+    @patch.object(ota, "source_info")
+    def test_monitor_rejects_missing_or_failed_publish_step(self, source):
+        self.api.return_value = run(456)
+        jobs = [job("promotion")] + [job(f"publish ({soc})") for soc in ota.PHONES]
+        self.records.return_value = jobs
+        for chip in jobs[1:]:
+            for change in (dict(name="Publish to the Plasma Mobile test channel"),
+                           dict(conclusion="failure"), dict(conclusion="skipped")):
+                with self.subTest(chip=chip["name"], change=change), \
+                        patch.dict(chip["steps"][0], change), \
+                        self.assertRaisesRegex(ValueError, "Missing successful step"):
+                    ota.monitor("456", PROOF)
+        source.assert_not_called()
+        self.feed.assert_not_called()
+        self.dispatch.assert_not_called()
 
 
 class Assets(unittest.TestCase):

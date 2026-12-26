@@ -190,7 +190,7 @@ def monitor(publish, proof):
     job(jobs, "promotion")
     require(promotion_source(jobs) == proof["source"], "Wrong promotion source")
     for soc in PHONES:
-        job(jobs, f"publish ({soc})", steps=("Publish to the Plasma Mobile test channel",))
+        job(jobs, f"publish ({soc})", steps=("Publish to the Plasma Mobile OTA channel",))
     source_info(proof["source"], proof["sha"])
     verify_channels(proof["channels"], after=True)
     print(f"Verified source {proof['source']} {proof['sha']} via {publish} on all three feeds")
