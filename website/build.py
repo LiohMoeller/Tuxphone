@@ -63,6 +63,8 @@ for line in (src/'text.tsv').read_text().splitlines():
     key,*values = line.split('|')
     assert len(values)==18 and all(values)
     texts[key] = list(map(esc,values))
+hero_text = json.loads((src/'hero.json').read_text())
+assert set(hero_text) == set(names) and all(len(row) == 3 and all(row) for row in hero_text.values())
 mobile = json.loads(Path('mobile/languages.json').read_text())
 codes = [row['locale'] for row in mobile]
 codes += re.findall(r"'([a-z]{2}_[A-Z]{2})\.UTF-8'", Path('mobile/install.chroot').read_text())
@@ -273,6 +275,7 @@ links = ''.join(f'<link rel="alternate" hreflang="{c}" href="{base}{c}/">' for c
 for code,label in names.items():
     language = code[:2]
     a,b,intro,models,check,install,explore,t1,p1,t2,p2,t3,p3,dev,download,watch,tour,close = texts[language]
+    hero_first, hero_last, hero_intro = map(esc, hero_text[language])
     support, appeal, why, paypal, liberapay, bank, holder, taler, kde = map(esc, support_text[language])
     tuxnews_intro, tuxnews_cta = map(esc, tuxnews_text[language])
     programme_nav, programme_heading, programme_intro, programme_caption = (esc(programmes[language][key]) for key in ('nav','heading','intro','caption'))
@@ -333,7 +336,7 @@ for code,label in names.items():
 <div class="language-picker"><button id="language" aria-expanded="false" aria-haspopup="menu" aria-controls="language-menu">{esc(label)}</button>
 <div id="language-menu" role="menu" aria-labelledby="language" hidden>{options}</div></div></header>
 <article id="top"><div><small>DEBIAN · PLASMA MOBILE · IMMUTABLE</small>
-<h1>{a}<br><em>{b}</em></h1><p>{intro}</p>
+<h1>{hero_first}<br><em>{hero_last}</em></h1><p>{hero_intro}</p>
 <div class="actions"><a class="cta" href="#devices">{check}　→</a>
 <a class="watch" href="../{video_dir}/Tuxphone-Homepage.mp4" aria-haspopup="dialog" aria-controls="tour">
 <span class="play" aria-hidden="true"></span>{watch} <span class="duration">0:41</span></a></div></div>
