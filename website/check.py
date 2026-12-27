@@ -83,11 +83,13 @@ with sync_playwright() as pw:
         assert dialog.locator('#image-viewer-title').evaluate('label => label.getBoundingClientRect().width <= 1 && label.getBoundingClientRect().height <= 1 && getComputedStyle(label).clipPath !== "none"')
         close = dialog.get_by_role('button', name=close_labels[code])
         assert close.evaluate('button => document.activeElement === button')
-        bounds = close.bounding_box()
-        assert bounds['width'] == 48 and bounds['height'] == 48
         assert img.get_attribute('alt') == alt
         assert img.get_attribute('src') == source
-        img.evaluate('async image => { await image.decode(); }')
+        # Measure the overlay only after the image has decoded and layout has
+        # settled: the dialog initially uses its minimum 60px dimensions.
+        img.evaluate('async image => { await image.decode(); await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); }')
+        bounds = close.bounding_box()
+        assert bounds['width'] == 48 and bounds['height'] == 48
         assert img.evaluate('image => {const r=image.getBoundingClientRect();return image.naturalWidth > 0 && r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && Math.abs((r.width/r.height)/(image.naturalWidth/image.naturalHeight)-1) < 0.03;}')
         assert test_page.url == before
         # Overlay is on top of the image, never in a separate header or gutter.
