@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 import org.kde.kirigami as Kirigami
 import org.kde.kcmutils as KCM
+import org.spacefun.tuxphone as Tuxphone
 
 KCM.SimpleKCM {
     id: root
@@ -77,20 +78,16 @@ KCM.SimpleKCM {
         spacing: Kirigami.Units.largeSpacing
         // Like Plasma's own Users KCM, use the portrait as the picture
         // button and edit the name inline, not through a tiny extra dialog.
-        QQC.Button {
+        Tuxphone.ProfilePortrait {
             id: portraitButton
+            objectName: "profilePortrait"
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: Kirigami.Units.largeSpacing
             text: root.tr("Change picture")
-            padding: Kirigami.Units.largeSpacing
+            name: root.account ? root.account.realName : ""
+            source: root.account && root.account.avatar.toString() ? root.account.avatar.toString() + "?revision=" + root.pictureRevision : ""
             enabled: !!root.account && !kcm.busy
-            implicitWidth: Kirigami.Units.gridUnit * 7 + padding * 2
-            implicitHeight: implicitWidth
-            Accessible.name: text
             onClicked: pictureDialog.open()
-            contentItem: ProfilePicture {
-                source: root.account && root.account.avatar.toString() ? root.account.avatar.toString() + "?revision=" + root.pictureRevision : ""
-            }
             QQC.ToolTip.text: text
             QQC.ToolTip.visible: hovered || visualFocus
         }

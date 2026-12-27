@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.private.mobileshell as MobileShell
 import "views" as Mobile
+import org.spacefun.tuxphone as Tuxphone
 
 Window {
     id: win
@@ -19,9 +20,6 @@ Window {
     property string realName: ""
     property string selectedAvatar: ""
     readonly property string selectedAvatarUrl: avatarUrl(selectedAvatar)
-    // Use the original compact portrait in both setup and login. The form
-    // scrolls around the keyboard without changing the portrait diameter.
-    readonly property real setupAvatarExtent: Math.min(4.3 * unit, height * 0.125, width * 0.28)
     property int step: accountName.length ? 4 : -1
     property string value: ""
     property string previous: ""
@@ -93,6 +91,26 @@ Window {
         return item.visible && item.width > 0 && item.height > 0 &&
                a.x >= -1 && a.y >= -1 && b.x <= width + 1 && b.y <= height + 1
     }
+    function inForm(item, onlyCenter) {
+        const view = form.contentItem
+        const a = item.mapToItem(view, onlyCenter ? item.width / 2 : 0, onlyCenter ? item.height / 2 : 0)
+        const b = item.mapToItem(view, onlyCenter ? item.width / 2 : item.width, onlyCenter ? item.height / 2 : item.height)
+        return item.visible && a.x >= -1 && a.y >= -1 && b.x <= view.width + 1 && b.y <= view.height + 1
+    }
+    function revealNameField() {
+        if (!fullNameStep || !form.visible || !Qt.inputMethod.visible || pictureDialog.visible) return
+        const view = form.contentItem
+        // A larger fixed portrait can need extra scrolling when the virtual
+        // keyboard opens. Reveal the name field, never rescale the portrait.
+        const bottom = entry.mapToItem(view.contentItem, 0, entry.height).y + Kirigami.Units.largeSpacing
+        if (bottom > view.contentY + view.height)
+            view.contentY = Math.min(view.originY + Math.max(0, view.contentHeight - view.height), bottom - view.height)
+    }
+    Connections {
+        target: Qt.inputMethod
+        function onVisibleChanged() { Qt.callLater(win.revealNameField) }
+        function onKeyboardRectangleChanged() { Qt.callLater(win.revealNameField) }
+    }
     function snapshot() {
         if (!testing) return ""
         const buttons = {}
@@ -105,20 +123,28 @@ Window {
             }
         }
         return JSON.stringify({
-        buttons, keypadVisible, profileVisible: profileColumn.visible, avatarLoaded: avatarImage.status === Image.Ready,
+        buttons, keypadVisible, profileVisible: profileColumn.visible, avatarLoaded: avatarFrame.imageReady(),
         profileStacked: profileColumn.visible && withinScreen(avatarFrame) && withinScreen(profileName) &&
                         avatarFrame.y + avatarFrame.height <= profileName.y &&
                         profileColumn.y + profileColumn.height <= pad.y &&
                         Math.abs(center(avatarFrame)[0] - 0.5) < 0.01 &&
                         Math.abs(center(profileName)[0] - 0.5) < 0.01,
-        avatarSize: avatarFrame.width / unit,
-        loginAvatarDiameter: avatarFrame.width, avatarGridUnit: unit, avatarViewport: [width, height],
+        avatarSize: avatarFrame.avatarDiameter / unit,
+        loginAvatarDiameter: avatarFrame.avatarDiameter, avatarGridUnit: unit, avatarViewport: [width, height],
+        avatarFramePadding: avatarFrame.framePadding,
+        loginAvatarFrameExtent: avatarFrame.width, setupAvatarFrameExtent: setupAvatar.width,
+        loginAvatarSquare: avatarFrame.width === avatarFrame.height && avatarFrame.avatarDiameter === avatarFrame.avatarHeight,
+        setupAvatarSquare: setupAvatar.width === setupAvatar.height && setupAvatar.avatarDiameter === setupAvatar.avatarHeight,
         pinMessageVisible: withinScreen(pad.pinDescription) && pad.pinDescription.opacity > 0.5 &&
                            pad.pinDescription.text === pinState.pinLabel,
         pinLabel: pinState.pinLabel, languageRows: choices(languagePicker), keyboardRows: choices(keyboardPicker),
         step, language, keyboardLayout, busy, valid, error,
         avatarChooser: center(setupAvatar), avatarOpen: pictureDialog.opened,
-        setupAvatarDiameter: setupAvatarCircle.width, setupKeyboardVisible: Qt.inputMethod.visible,
+        setupAvatarTouchable: fullNameStep && inForm(setupAvatar, true),
+        setupInputVisible: fullNameStep && inForm(entry, false),
+        setupFormTop: center(form)[1] - form.height / (2 * height),
+        setupFormBottom: center(form)[1] + form.height / (2 * height),
+        setupAvatarDiameter: setupAvatar.avatarDiameter, setupKeyboardVisible: Qt.inputMethod.visible,
         avatarChoices: avatarChoices(), avatarSelected: selectedAvatar !== "",
         defaultAvatar: center(defaultAvatarButton), closeAvatar: center(closeAvatarButton),
         avatarPickerFits: pictureDialog.opened && withinScreen(avatarGrid) &&
@@ -155,6 +181,7 @@ Window {
 
         entry.cursorPosition = entry.length
         Qt.inputMethod.show()
+        Qt.callLater(win.revealNameField)
     }
     Component.onCompleted: Qt.callLater(activateField)
     function advance() {
@@ -324,54 +351,22 @@ Window {
                     win.error = ""
                 }
             }
-            ItemDelegate {
-                id: setupAvatar
+            ColumnLayout {
                 visible: fullNameStep && supportedAvatars.length > 0
                 Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: Math.max(10 * unit, implicitWidth)
-                Layout.preferredHeight: win.setupAvatarExtent + pictureLabel.implicitHeight + Kirigami.Units.largeSpacing
                 Layout.bottomMargin: Kirigami.Units.largeSpacing
-                padding: Kirigami.Units.smallSpacing
-                Accessible.name: trText("picture")
-                onClicked: win.openPictureChooser()
-                background: Rectangle {
-                    radius: unit / 2
-                    color: setupAvatar.down || setupAvatar.activeFocus ? Kirigami.Theme.highlightColor : "transparent"
-                    opacity: 0.15
+                spacing: Kirigami.Units.smallSpacing
+                Tuxphone.ProfilePortrait {
+                    id: setupAvatar
+                    objectName: "setupPortrait"
+                    Layout.alignment: Qt.AlignHCenter
+                    text: trText("picture")
+                    name: ""
+                    source: win.selectedAvatarUrl
+                    enabled: !busy
+                    onClicked: win.openPictureChooser()
                 }
-                contentItem: Column {
-                    spacing: Kirigami.Units.smallSpacing
-                    Item {
-                        id: setupAvatarCircle
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: win.setupAvatarExtent
-                        height: width
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: width / 2
-                            color: Kirigami.Theme.backgroundColor
-                            border.color: Kirigami.Theme.highlightColor
-                            border.width: 1
-                        }
-                        Kirigami.Icon {
-                            anchors.centerIn: parent
-                            width: parent.width * 0.58
-                            height: width
-                            source: "user-identity"
-                            visible: setupAvatarImage.status !== Image.Ready
-                        }
-                        Image {
-                            id: setupAvatarImage
-                            anchors.fill: parent
-                            anchors.margins: 2
-                            source: win.selectedAvatarUrl
-                            fillMode: Image.PreserveAspectFit
-                            sourceSize.width: 256
-                            sourceSize.height: 256
-                        }
-                    }
-                    Label { id: pictureLabel; anchors.horizontalCenter: parent.horizontalCenter; text: trText("picture") }
-                }
+                Label { Layout.alignment: Qt.AlignHCenter; text: trText("picture") }
             }
             TextField {
                 id: entry
@@ -525,9 +520,8 @@ Window {
         }
         Column {
             id: profileColumn
-            // Visual reference: KDE Plasma Workspace UserDelegate (Plasma Login Manager).
-            // Keep its circular profile and breathing room, adapted to a phone keypad.
-            readonly property real avatarExtent: win.setupAvatarExtent
+            // The avatar uses the same native frame and size as Settings.
+            // Only the PIN keypad adapts to the available height.
             readonly property real gap: unit / 2
             y: Math.max(status.height, pad.y - height - gap)
             anchors.horizontalCenter: parent.horizontalCenter
@@ -535,32 +529,13 @@ Window {
             height: visible ? implicitHeight : 0
             visible: step === 4
             spacing: unit / 2
-            Item {
+            Tuxphone.ProfilePortrait {
                 id: avatarFrame
+                objectName: "loginPortrait"
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: profileColumn.avatarExtent
-                height: width
-                Rectangle {
-                    anchors.fill: parent
-                    radius: width / 2
-                    color: Kirigami.Theme.backgroundColor
-                    opacity: 0.6
-                }
-                Kirigami.Icon {
-                    anchors.centerIn: parent
-                    width: parent.width * 0.7
-                    height: width
-                    source: "user-identity"
-                    visible: avatarImage.status !== Image.Ready
-                }
-                Image {
-                    id: avatarImage
-                    anchors.fill: parent
-                    source: typeof accountAvatar !== "undefined" ? accountAvatar : ""
-                    fillMode: Image.PreserveAspectFit
-                    sourceSize.width: 256
-                    sourceSize.height: 256
-                }
+                interactive: false
+                name: typeof accountRealName !== "undefined" && accountRealName ? accountRealName : ""
+                source: typeof accountAvatar !== "undefined" ? accountAvatar : ""
             }
             Label {
                 id: profileName

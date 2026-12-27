@@ -339,11 +339,22 @@ def enter_setup(path, pin=None, old_pin=None):
 
         def check_avatar_size(ui):
             width, height = ui["avatarViewport"]
-            expected = min(4.3 * ui["avatarGridUnit"], height * 0.125, width * 0.28)
-            assert expected > 0
+            expected = 7 * ui["avatarGridUnit"]
+            frame = expected + 2 * ui["avatarFramePadding"]
+            assert ui["setupAvatarSquare"] and ui["loginAvatarSquare"]
             assert math.isclose(ui["setupAvatarDiameter"], expected), ui["setupAvatarDiameter"]
             assert math.isclose(ui["loginAvatarDiameter"], expected), ui["loginAvatarDiameter"]
-            print(f"Compact avatar: {width}×{height}, {expected:.2f} logical px", flush=True)
+            assert math.isclose(ui["setupAvatarFrameExtent"], frame)
+            assert math.isclose(ui["loginAvatarFrameExtent"], frame)
+            print(f"Native profile portrait: {width}×{height}, {expected:.2f} logical px, frame {frame:.2f}", flush=True)
+
+        def open_avatar():
+            ui = state(step=0)
+            if not ui["setupAvatarTouchable"]:
+                top, bottom = ui["setupFormTop"], ui["setupFormBottom"]
+                swipe(stream, 0.10, top + (bottom-top)*0.20, bottom - (bottom-top)*0.15)
+                ui = state(setupAvatarTouchable=True)
+            tap(stream, *ui["avatarChooser"])
 
         def select_row(picker, value):
             time.sleep(0.5)
@@ -404,7 +415,7 @@ def enter_setup(path, pin=None, old_pin=None):
             ui = state(step=0, setupKeyboardVisible=True)
             diameter = ui["setupAvatarDiameter"]
             check_avatar_size(ui)
-            tap(stream, *ui["avatarChooser"])
+            open_avatar()
             ui = state(avatarOpen=True, avatarPickerFits=True, setupKeyboardVisible=False,
                        setupAvatarDiameter=diameter)
             if not ui["avatarChoices"]:
@@ -423,23 +434,23 @@ def enter_setup(path, pin=None, old_pin=None):
                 # Return to the first row by reopening, using the actual back control.
                 tap(stream, *scrolled["closeAvatar"])
                 state(avatarOpen=False, avatarSelected=False)
-                tap(stream, *ui["avatarChooser"])
+                open_avatar()
                 ui=state(avatarOpen=True, avatarPickerFits=True)
             chosen = next(iter(ui["avatarChoices"]))
             if not re.fullmatch(r"[a-f0-9]{20}", chosen):
                 raise SystemExit("Invalid packaged avatar ID")
             tap(stream, *ui["avatarChoices"][chosen])
             ui = state(avatarOpen=False, avatarSelected=True)
-            tap(stream, *ui["avatarChooser"])
+            open_avatar()
             ui = state(avatarOpen=True)
             tap(stream, *ui["defaultAvatar"])
             ui = state(avatarOpen=False, avatarSelected=False)
-            tap(stream, *ui["avatarChooser"])
+            open_avatar()
             ui = state(avatarOpen=True)
             tap(stream, *ui["avatarChoices"][chosen])
             state(avatarOpen=False, avatarSelected=True)
             show_keyboard(0)
-            state(step=0, setupKeyboardVisible=True, setupAvatarDiameter=diameter)
+            state(step=0, setupKeyboardVisible=True, setupAvatarDiameter=diameter, setupInputVisible=True)
             print("Setup avatar retains its diameter through keyboard and picture selection", flush=True)
             capture("name")
             type_keys("y")
@@ -2138,9 +2149,9 @@ def main():
                         raise SystemExit("Boot menu migration service did not complete on the fresh image")
                     command = "runuser -u _greetd -- python3 -I - <<'PY'\n" + test + "\nPY"
                     output = {}
-                    # The five real PySide windows run on emulated ARM with
+                    # The real PySide windows run on emulated ARM with
                     # software rendering; allow enough time without skipping checks.
-                    if not guest_check(agent, command, timeout=240, output=output):
+                    if not guest_check(agent, command, timeout=360, output=output):
                         print(output, flush=True)
                         raise SystemExit("Offscreen greeter test failed")
             login_time = time.monotonic()

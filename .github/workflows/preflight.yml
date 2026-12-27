@@ -50,12 +50,13 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-dbus python3-gi dbus-bin dbus-daemon libkf6config-bin
             dbus-run-session -- /usr/bin/python3 -B tests/donation-dbus.py
           '
-      - name: Native backup help touch and layout regression (Debian Sid)
+      - name: Native backup help and shared profile portrait regression (Debian Sid)
         # The identical real Qt/Kirigami touch test belongs on a native CPU:
         # offscreen QML initialization can hang before rendering under ARM TCG.
         # The independent QEMU gate still exercises login, mobile KCMs and signed OTA.
         run: |
-          docker run --rm -v "$PWD:/src:ro" -w /src debian:sid bash -euc '
+          mkdir -p "$RUNNER_TEMP/portrait-screens"
+          docker run --rm -v "$PWD:/src:ro" -v "$RUNNER_TEMP/portrait-screens:/screens" -w /src debian:sid bash -euc '
             apt-get update
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
               python3 python3-pyside6.qtwidgets python3-pyside6.qtquick python3-pyside6.qtqml python3-pyside6.qttest \
@@ -73,7 +74,15 @@ jobs:
             # native desktop style exercises unchanged KCM QML and every touch assertion.
             QT_QUICK_CONTROLS_STYLE=org.kde.desktop timeout --kill-after=10s 180s dbus-run-session -- \
               /usr/bin/python3 -B -u tests/backup_help.py mobile/backup-kcm/ui/main.qml
+            QT_QUICK_CONTROLS_STYLE=org.kde.desktop PORTRAIT_SCREENSHOT_DIR=/screens timeout --kill-after=10s 180s dbus-run-session -- \
+              /usr/bin/python3 -B -u tests/profile_portrait.py
           '
+      - uses: actions/upload-artifact@v6
+        with:
+          name: native-profile-portrait
+          path: ${{ runner.temp }}/portrait-screens/*.png
+          if-no-files-found: error
+          retention-days: 14
       - name: Existing offline release, installer and OTA security regressions
         run: |
           python3 tools/test-release-notes.py
