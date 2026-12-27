@@ -19,6 +19,10 @@ shutil.copytree('docs/installer',out/'docs/installer',dirs_exist_ok=True)
 names = json.loads((src/'locales.json').read_text())
 programmes = json.loads((src/'programmes.json').read_text())
 assert set(programmes) == set(names), 'Programme translations must cover the website locales exactly'
+kde_connect = json.loads((src/'kde-connect.json').read_text())
+assert set(kde_connect) == set(names), 'KDE Connect translations must cover the website locales exactly'
+assert all(set(copy) == {'heading','intro','details','tuxos','learn'} and all(copy.values())
+           for copy in kde_connect.values()), 'Incomplete KDE Connect translation'
 programme_assets = {
     'tuxupdate': (),
     'backup': ('backup.png', 'restore.png'),
@@ -237,6 +241,9 @@ for code,label in names.items():
     support, appeal, why, paypal, liberapay, bank, holder, taler, kde = map(esc, support_text[language])
     programme_nav, programme_heading, programme_intro, programme_caption = (esc(programmes[language][key]) for key in ('nav','heading','intro','caption'))
     programme_html = programme_cards(language)
+    connect_heading, connect_intro, connect_details, connect_tuxos, connect_learn = (
+        esc(kde_connect[language][key]) for key in ('heading','intro','details','tuxos','learn')
+    )
     options = ''.join(f'<button lang="{c}" role="menuitemradio" aria-checked="{str(c==code).lower()}">{esc(n)}</button>' for c,n in names.items())
     features = ''.join(f'<div><b>{t}</b>{p}</div>' for t,p in [(t1,p1),(t2,p2),(t3,p3)])
     rows = ''
@@ -315,6 +322,11 @@ for code,label in names.items():
 <p>{programme_intro}</p>
 <div class="programmes-grid">{programme_html}</div>
 <p class="programme-caption">{programme_caption}</p>
+</section>
+<section id="kde-connect" aria-labelledby="kde-connect-title">
+<h2 id="kde-connect-title">{connect_heading}</h2>
+<p>{connect_intro}</p><p>{connect_details}</p>
+<div class="actions"><a href="https://tuxos.spacefun.ch/">{connect_tuxos} ↗</a><a href="https://kdeconnect.kde.org/">{connect_learn} ↗</a></div>
 </section>
 <section id="install"><small>INSTALLER · ALPHA</small><h2>{install}</h2>
 <div class="warning">{warnings[language]}</div>
