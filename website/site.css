@@ -138,3 +138,9 @@ body:has(#image-viewer[open]){overflow:hidden}
 .image-viewer-close button{display:grid;place-items:center;box-sizing:border-box;width:48px;height:48px;padding:0;font-size:30px;line-height:1;background:#10192d;color:#fff;border:1px solid #b7c4dc;border-radius:50%;box-shadow:0 2px 12px #0009}
 .image-viewer-close button:hover,.image-viewer-close button:focus-visible{background:#303b51}
 .image-viewer-close button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+/* TuxNews: a clear link to the project newsletter, in the existing site palette. */
+#tuxnews{background:#131c30;border:1px solid #c69a60;border-radius:16px;padding:clamp(18px,3vw,28px);overflow-wrap:anywhere}
+#tuxnews h2{margin-bottom:12px}
+#tuxnews p{margin:0 0 18px}
+nav a[href="#tuxnews"]{color:var(--gold);font-weight:680}
