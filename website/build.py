@@ -232,6 +232,41 @@ support_text = {
   ]
 }
 assert set(names) <= set(support_text)
+tuxnews_text = {
+  "de": [
+    "Alle zwei Wochen Neuigkeiten aus der Entwicklung von Tuxphone und TuxOS, auf Deutsch und Englisch. Mit deiner Mitgliedschaft auf Patreon unterstützt du unsere Arbeit.",
+    "TuxNews auf Patreon"
+  ],
+  "en": [
+    "Every two weeks, news from the development of Tuxphone and TuxOS, in German and English. Your Patreon membership helps support our work.",
+    "TuxNews on Patreon"
+  ],
+  "fr": [
+    "Toutes les deux semaines, des nouvelles du développement de Tuxphone et de TuxOS, en allemand et en anglais. Ton abonnement Patreon soutient notre travail.",
+    "TuxNews sur Patreon"
+  ],
+  "it": [
+    "Ogni due settimane, notizie sullo sviluppo di Tuxphone e TuxOS, in tedesco e in inglese. Con il tuo abbonamento su Patreon sostieni il nostro lavoro.",
+    "TuxNews su Patreon"
+  ],
+  "es": [
+    "Cada dos semanas, novedades sobre el desarrollo de Tuxphone y TuxOS, en alemán e inglés. Con tu suscripción en Patreon apoyas nuestro trabajo.",
+    "TuxNews en Patreon"
+  ],
+  "nl": [
+    "Om de twee weken nieuws over de ontwikkeling van Tuxphone en TuxOS, in het Duits en Engels. Met je Patreon-lidmaatschap steun je ons werk.",
+    "TuxNews op Patreon"
+  ],
+  "pt": [
+    "A cada duas semanas, novidades sobre o desenvolvimento do Tuxphone e do TuxOS, em alemão e inglês. Com sua assinatura no Patreon, você apoia nosso trabalho.",
+    "TuxNews no Patreon"
+  ],
+  "ja": [
+    "Tuxphone と TuxOS の開発ニュースを、ドイツ語と英語で隔週お届けします。Patreon のメンバーシップを通じて開発を支援できます。",
+    "Patreon で TuxNews を読む"
+  ]
+}
+assert set(tuxnews_text) == set(names) and all(len(row) == 2 and all(row) for row in tuxnews_text.values())
 base = 'https://tuxphone.spacefun.ch/'
 (out/'CNAME').write_text('tuxphone.spacefun.ch\n')
 links = ''.join(f'<link rel="alternate" hreflang="{c}" href="{base}{c}/">' for c in names)
@@ -239,6 +274,7 @@ for code,label in names.items():
     language = code[:2]
     a,b,intro,models,check,install,explore,t1,p1,t2,p2,t3,p3,dev,download,watch,tour,close = texts[language]
     support, appeal, why, paypal, liberapay, bank, holder, taler, kde = map(esc, support_text[language])
+    tuxnews_intro, tuxnews_cta = map(esc, tuxnews_text[language])
     programme_nav, programme_heading, programme_intro, programme_caption = (esc(programmes[language][key]) for key in ('nav','heading','intro','caption'))
     programme_html = programme_cards(language)
     connect_heading, connect_intro, connect_details, connect_tuxos, connect_learn = (
@@ -293,7 +329,7 @@ for code,label in names.items():
 <script defer src="../site.js?v={script_version}"></script></head>
 <body><main>
 <header><a class="brand" href="#top"><img src="../icon.png" alt=""><span class="brand-label"><span>TUXPHONE</span><span class="brand-credit">{esc(AUTHOR_CREDIT[code])}</span></span></a>
-<nav><a href="#devices">{models}</a><a href="#apps">{programme_nav}</a><a href="#install">{install}</a><a href="#explore">{explore}</a><a href="#support">{support}</a><a href="{community}">Spacefun Community ↗</a></nav>
+<nav><a href="#devices">{models}</a><a href="#apps">{programme_nav}</a><a href="#install">{install}</a><a href="#explore">{explore}</a><a href="#tuxnews">TuxNews</a><a href="#support">{support}</a><a href="{community}">Spacefun Community ↗</a></nav>
 <div class="language-picker"><button id="language" aria-expanded="false" aria-haspopup="menu" aria-controls="language-menu">{esc(label)}</button>
 <div id="language-menu" role="menu" aria-labelledby="language" hidden>{options}</div></div></header>
 <article id="top"><div><small>DEBIAN · PLASMA MOBILE · IMMUTABLE</small>
@@ -332,6 +368,11 @@ for code,label in names.items():
 <div class="warning">{warnings[language]}</div>
 <p><a href="{repo}-Installer/releases/latest">{download} ↗</a></p>{manual}</section>
 <section id="explore"><h2>{explore}</h2>{''.join(more)}</section>
+<section id="tuxnews" aria-labelledby="tuxnews-title">
+<h2 id="tuxnews-title">TuxNews</h2>
+<p>{tuxnews_intro}</p>
+<div class="actions"><a class="cta" href="https://www.patreon.com/tuxnews">{tuxnews_cta} ↗</a></div>
+</section>
 <section id="support" aria-labelledby="support-title">
 <h2 id="support-title">{support}</h2>
 <p><strong>{appeal}</strong> {why}</p>
