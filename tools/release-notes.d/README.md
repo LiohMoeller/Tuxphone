@@ -14,3 +14,29 @@ summary and links to the full technical history. All old release descriptions
 and the older installer's German/English section format remain intact.
 
 Run `python3 tools/test-release-notes.py` before publishing.
+
+## Mandatory review
+
+For changes to phone system inputs (including the mobile UI, OTA, build scripts
+and supported device list), the PR check requires a newly added, complete
+fragment with the same number of bullets in all eight languages. Keep notes
+within the change/squash commit; the actual Preview generator rechecks each
+first-parent change since the exact preceding published Preview tag. An
+unrelated earlier fragment cannot cover a later forgotten change. Do not edit
+or remove an earlier fragment.
+
+For genuinely technical-only changes to those paths, add one new JSON file
+with exactly `{"technical_only":"Specific reason no user-visible behavior
+changes", "paths":["exact/changed/path"]}`. List every affected system path;
+this is a review declaration, not an exemption for visible changes. Reviewers
+must reject inaccurate classifications. The gate validates the exact path set,
+rejects empty/vague classifications and mixed classifications/fragments, and
+never prints the technical-only reason as a user-facing feature. The
+controlled upstream adoption which changes *only* the 40-hex recipe pin is
+recognized as a technical maintenance change.
+
+The dedicated notes workflow exercises the real pinned Installer parser across
+all eight languages with both LF and CRLF. Before uploading a release the
+publication job also checks the actual generated Markdown through that parser.
+A missing translation, missing entry, broken heading or parser mismatch stops
+publication; a truly note-less maintenance build has neutral, factual text.

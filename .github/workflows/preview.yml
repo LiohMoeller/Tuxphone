@@ -472,6 +472,7 @@ jobs:
             printf '%s\n\n' '**Sid migration test only.** Hardware and upgrades from earlier images are unverified. Flashing can erase user data. Do not use as an OTA.' >"$RUNNER_TEMP/release-notes.md"
           fi
           python3 ../tools/release-notes.py "$tag" "$GITHUB_SHA" >>"$RUNNER_TEMP/release-notes.md"
+          bash ../tools/test-release-notes-contract.sh "$RUNNER_TEMP/release-notes.md"
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
             --title "Tuxphone · OnePlus 6 + Pixel 3a + SC7280 Preview $GITHUB_RUN_NUMBER" \
             --notes-file "$RUNNER_TEMP/release-notes.md"
