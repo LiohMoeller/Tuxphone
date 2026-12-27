@@ -26,11 +26,22 @@ systemctl --user is-active tuxphone-donation.timer
 systemctl --user show -p Wants --value graphical-session.target | tr ' ' '\n' | grep -Fx tuxphone-donation.timer
 stage "KDED policy and active timer verified"
 wait_idle() {
-    for i in $(seq 1 30); do
-        if test "$(systemctl --user show -p ActiveState --value tuxphone-donation.service)" = inactive; then return; fi
+    # Type=simple start returns before Python and native KConfig have finished.
+    # Under TCG even the first-login state-only path can exceed 30 seconds.
+    for i in $(seq 1 120); do
+        case "$(systemctl --user show -p ActiveState --value tuxphone-donation.service)" in
+            inactive)
+                test "$(systemctl --user show -p Result --value tuxphone-donation.service)" = success
+                stage "donation service completed successfully"
+                return;;
+            failed)
+                systemctl --user status tuxphone-donation.service >&2 || true
+                return 1;;
+        esac
         sleep 1
     done
-    systemctl --user status tuxphone-donation.service
+    systemctl --user status tuxphone-donation.service >&2 || true
+    echo "Donation service still active after bounded completion wait" >&2
     return 1
 }
 case "$phase" in

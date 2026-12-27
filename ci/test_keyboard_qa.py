@@ -37,6 +37,27 @@ class KeyboardForegroundTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "activation failed"):
                 qemu.wait_keyboard_probe_foreground(Mock(), Mock(side_effect=SystemExit("activation failed")))
 
+    def test_real_nonprinting_wake_only_after_off_state(self):
+        agent,qmp=Mock(),Mock()
+        with patch.object(qemu,"mobile_dpms_mode",return_value="on"),patch.object(qemu,"call") as send:
+            qemu.wake_keyboard_display(agent,qmp)
+            send.assert_not_called()
+        with patch.object(qemu,"mobile_dpms_mode",side_effect=["off","on"]),patch.object(qemu,"call") as send:
+            qemu.wake_keyboard_display(agent,qmp)
+            send.assert_called_once_with(qmp,"send-key",keys=[{"type":"qcode","data":"shift"}],**{"hold-time":70})
+
+    def test_qa_idle_guard_is_released_even_on_failure(self):
+        def guest(agent, script, timeout, output):
+            output["out-data"] = ""
+            return True
+        with patch.object(qemu.socket,"socket"),patch.object(qemu,"guest_check",side_effect=guest) as mock:
+            with self.assertRaisesRegex(RuntimeError,"real test failure"):
+                with qemu.keyboard_idle_guard("/disposable/socket"):
+                    raise RuntimeError("real test failure")
+        commands=[c.args[1] for c in mock.call_args_list]
+        self.assertTrue(any("systemd-inhibit --what=idle" in command for command in commands))
+        self.assertIn("systemctl stop tuxphone-qa-keyboard-idle",commands[-1])
+
 
 if __name__ == "__main__":
     unittest.main()

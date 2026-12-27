@@ -16,8 +16,8 @@ class DonationQATests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,"deadline"):
                 qemu.check_donation("/disposable/guest.sock","ota")
             command=check.call_args.args[1]
-            self.assertEqual(check.call_args.kwargs["timeout"],540)
-            self.assertIn("--property=RuntimeMaxSec=420s",command)
+            self.assertEqual(check.call_args.kwargs["timeout"],720)
+            self.assertIn("--property=RuntimeMaxSec=600s",command)
             self.assertIn("--unit=tuxphone-donation-qa-ota",command)
             self.assertIn(">/run/tuxphone-qa/donation-ota.log 2>&1",command)
             self.assertIn('exit "$status"',command)
@@ -29,8 +29,8 @@ class DonationQATests(unittest.TestCase):
         with patch.object(qemu.socket,"socket"),patch.object(qemu,"guest_check",return_value=False) as check,patch.object(qemu,"report") as report:
             with self.assertRaisesRegex(SystemExit,"Donation notification or native KDE policy failed"):
                 qemu.check_donation("/disposable/guest.sock","login")
-            self.assertEqual(check.call_args.kwargs["timeout"],180)
-            self.assertIn("--property=RuntimeMaxSec=120s",check.call_args.args[1])
+            self.assertEqual(check.call_args.kwargs["timeout"],540)
+            self.assertIn("--property=RuntimeMaxSec=420s",check.call_args.args[1])
             report.assert_called_once()
 
     def test_ota_timer_stops_before_forced_reminder(self):
@@ -90,6 +90,36 @@ systemctl() {
                 self.assertNotEqual(result.returncode,0)
                 self.assertIn(message,result.stderr)
                 self.assertEqual(result.stdout.count("one genuine service start"),1)
+
+
+    def test_wait_idle_allows_real_slow_completion_but_rejects_failure(self):
+        script=(Path(__file__).resolve().parents[1]/"tests/donation-session.sh").read_text()
+        wait_idle=script[script.index("wait_idle() {"):script.index('case "$phase" in')]
+        setup=r'''
+poll=0
+sleep() { poll=$((poll+1)); }
+stage() { echo "$1"; }
+systemctl() {
+    if test "$2" = status; then echo "status diagnostic" >&2; return 1; fi
+    case "$4" in
+        ActiveState)
+            if test "$OUTCOME" = exited; then echo failed
+            elif test "$OUTCOME" = completed && test "$poll" -ge 45; then echo inactive
+            else echo active; fi;;
+        Result) echo success;;
+        *) return 1;;
+    esac
+}
+'''
+        for outcome in ("completed","exited","missing"):
+            with self.subTest(outcome=outcome):
+                result=subprocess.run(["/bin/sh","-ec", "OUTCOME="+outcome+"\n"+setup+wait_idle+"\nwait_idle"],
+                                      capture_output=True,text=True,timeout=10)
+                if outcome=="completed":
+                    self.assertEqual(result.returncode,0,result.stderr)
+                    self.assertIn("completed successfully",result.stdout)
+                else:
+                    self.assertNotEqual(result.returncode,0)
 
 
 if __name__=="__main__":
