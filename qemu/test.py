@@ -905,6 +905,7 @@ engine.loadData(b"""
 import QtQuick
 import QtQuick.Window
 Window {
+    title: "Tuxphone QA Keyboard Probe"
     visibility: Window.FullScreen
     color: "#284967"
     Rectangle {
@@ -983,11 +984,153 @@ def wait_for(check, message, duration=90):
     raise SystemExit(message)
 
 
+# Qt on Wayland may not be allowed to activate a newly created window while
+# the native first-run wizard owns fullscreen. Use KWin's own user-session
+# activation API for this disposable, uniquely titled QA window only.
+KWIN_ACTIVATE_KEYBOARD_PROBE = r'''
+import dbus
+import os
+import tempfile
+
+source = """
+var matches = [];
+var windows = workspace.windowList();
+for (var i = 0; i < windows.length; ++i) {
+    if (windows[i].caption === "Tuxphone QA Keyboard Probe")
+        matches.push(windows[i]);
+}
+if (matches.length !== 1)
+    throw new Error("Expected exactly one mapped keyboard QA probe");
+workspace.activeWindow = matches[0];
+"""
+bus = dbus.SessionBus()
+service = "org.kde.KWin"
+scripting = "org.kde.kwin.Scripting"
+plugin = "tuxphone-qa-keyboard-probe-" + str(os.getpid())
+with tempfile.NamedTemporaryFile(mode="w", suffix=".js", dir=os.environ["XDG_RUNTIME_DIR"]) as script:
+    script.write(source)
+    script.flush()
+    script_id = bus.call_blocking(service, "/Scripting", scripting, "loadScript",
+                                  "ss", (script.name, plugin), timeout=30)
+    assert int(script_id) >= 0, "KWin could not load keyboard QA activation"
+    try:
+        bus.call_blocking(service, "/Scripting/Script" + str(script_id),
+                          "org.kde.kwin.Script", "run", "", (), timeout=30)
+    finally:
+        assert bus.call_blocking(service, "/Scripting", scripting, "unloadScript",
+                                 "s", (plugin,), timeout=30)
+print("Activated the mapped keyboard probe through native KWin scripting")
+'''
+
+
+def wait_keyboard_probe_foreground(visible, activate):
+    # Only recover foreground placement, not keyboard input or validation.
+    # Exactly the same compositor pixel test must pass before any touch.
+    for attempt in range(3):
+        try:
+            wait_for(visible, "Keyboard probe not in foreground", duration=10 if attempt == 0 else 35)
+            return
+        except SystemExit:
+            if attempt == 2:
+                raise SystemExit("Qt input probe did not become visible above the native setup wizard")
+            activate()
+
+
+# The native wizard/keyboard probe follows several minutes of noninteractive
+# storage and session checks. Keep only that disposable QA interval awake,
+# using the actual logind idle inhibitor PowerDevil honours. Never modify
+# the installed power policy; real greeter DPMS tests occur after release.
+KEYBOARD_IDLE_GUARD = "tuxphone-qa-keyboard-idle"
+KEYBOARD_IDLE_LABEL = "Tuxphone-QA-keyboard"
+
+
+@contextmanager
+def keyboard_idle_guard(path):
+    unit = KEYBOARD_IDLE_GUARD
+    label = KEYBOARD_IDLE_LABEL
+    def check(script, timeout=45):
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.settimeout(45)
+            sock.connect(path)
+            with sock.makefile("rwb") as agent:
+                output = {}
+                if not guest_check(agent, "set -eu\n" + script, timeout=timeout, output=output):
+                    print("Keyboard QA idle guard:", output, flush=True)
+                    raise SystemExit("Keyboard QA idle guard failed")
+                return output["out-data"]
+    listed = ("busctl --system call org.freedesktop.login1 /org/freedesktop/login1 "
+              "org.freedesktop.login1.Manager ListInhibitors | grep -F "
+              + shlex.quote('"idle" "' + label + '"'))
+    check("if " + listed + "; then exit 1; fi")
+    try:
+        check("systemd-run --quiet --unit=" + unit + " --property=RuntimeMaxSec=1200s "
+              + "/usr/bin/systemd-inhibit --what=idle --mode=block --who=" + label
+              + " --why=Native-keyboard-QA /usr/bin/sleep 1200")
+        check("for i in $(seq 1 30); do if " + listed
+              + "; then exit 0; fi; sleep 1; done; exit 1", timeout=90)
+        yield
+    finally:
+        check("systemctl stop " + unit + "\n! " + listed)
+        print("Scoped keyboard QA idle inhibitor released; product display policy unchanged.", flush=True)
+
+
+def verify_keyboard_idle_inhibition(path):
+    # Verify real PowerDevil state, not just the existence of the logind command.
+    query = r"""
+        runtime="/run/user/$(id -u user)"
+        setpriv --reuid=user --regid=user --init-groups \
+            busctl --address="unix:path=$runtime/bus" get-property \
+            org.kde.Solid.PowerManagement.PolicyAgent \
+            /org/kde/Solid/PowerManagement/PolicyAgent \
+            org.kde.Solid.PowerManagement.PolicyAgent ActiveInhibitions |
+            grep -E '"(sleep:)?idle" "Tuxphone-QA-keyboard"'
+    """
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(45)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            wait_for(lambda: guest_check(agent, query),
+                     "PowerDevil did not recognise the scoped keyboard QA idle inhibitor", duration=120)
+    print("Native PowerDevil confirmed the scoped keyboard QA idle inhibitor.", flush=True)
+
+
+def mobile_dpms_mode(agent):
+    query = r"""
+        set -eu
+        runtime="/run/user/$(id -u user)"
+        pid=$(pgrep -u user -x plasmashell | head -1)
+        display=$(tr '\000' '\n' <"/proc/$pid/environ" | sed -n 's/^WAYLAND_DISPLAY=//p')
+        test -n "$display"
+        timeout 30s setpriv --reuid=user --regid=user --init-groups \
+            env XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
+            /usr/bin/python3 -I - <<'PY'
+""" + DPMS_PROBE + "\nPY"
+    output = {}
+    if not guest_check(agent, query, timeout=45, output=output):
+        raise SystemExit("Could not read native mobile display state: " + str(output))
+    modes = [line.split(": ")[1] for line in output["out-data"].splitlines()
+             if line in ("dpms mode: on", "dpms mode: off")]
+    if len(modes) != 1:
+        raise SystemExit("Unexpected native mobile display state: " + str(output))
+    return modes[0]
+
+
+def wake_keyboard_display(agent, qmp):
+    # KWin's DPMS input filter wakes on a real non-media key while off.
+    # Shift is nonprinting, so it can never satisfy the typed-letter proof.
+    if mobile_dpms_mode(agent) == "off":
+        print("Keyboard QA display was idle/off; waking with real nonprinting Shift.", flush=True)
+        call(qmp, "send-key", keys=[{"type": "qcode", "data": "shift"}], **{"hold-time": 70})
+        wait_for(lambda: mobile_dpms_mode(agent) == "on",
+                 "Native mobile display did not wake", duration=60)
+
+
 def check_keyboard(path):
     with socket.socket(socket.AF_UNIX) as sock, qmp_connection(path) as qmp:
         sock.settimeout(30)
         sock.connect(path)
         with sock.makefile("rwb") as agent:
+            wake_keyboard_display(agent, qmp)
             shell = r'''
                 set -eu
                 runtime=/run/user/$(id -u user)
@@ -1020,7 +1163,35 @@ def check_keyboard(path):
                 nonlocal before_frame
                 before_frame=probe_frame()
                 return before_frame is not None
-            wait_for(visible_probe, "Qt input probe did not become visible above the native setup wizard", duration=90)
+            folder = Path(os.environ.get("RUNNER_TEMP", tempfile.gettempdir())) / "greeter-screens"
+            folder.mkdir(exist_ok=True)
+
+            def activate_probe():
+                wake_keyboard_display(agent, qmp)
+                command = r'''
+                    set -eu
+                    runtime="/run/user/$(id -u user)"
+                    exec runuser -u user -- env XDG_RUNTIME_DIR="$runtime" \
+                        DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" \
+                        /usr/bin/python3 -I -c "$1"
+                '''
+                activation = "sh -ec " + shlex.quote(command) + " activate " + shlex.quote(KWIN_ACTIVATE_KEYBOARD_PROBE)
+                result = {}
+                if not guest_check(agent, activation, timeout=120, output=result):
+                    print("Native KWin probe activation failed:", result, flush=True)
+                    raise SystemExit("Native KWin keyboard QA activation failed")
+                print(result["out-data"], flush=True)
+
+            try:
+                # Exercise the native activation itself on every qualification;
+                # if focus changes again, the same bounded recovery applies.
+                activate_probe()
+                wait_keyboard_probe_foreground(visible_probe, activate_probe)
+            except (RuntimeError, SystemExit):
+                call(qmp, "screendump", filename=str(folder / "keyboard-probe-foreground-failed.png"), format="png")
+                report(agent, "tail -50 /run/user/$(id -u user)/tuxphone-session.log; "
+                              "ps -u user -o pid,comm,state,etime | grep -E 'kwin|python|plasma'")
+                raise
             width,height,before=before_frame
             keyboard_query = r'''
                 address="unix:path=/run/user/$(id -u user)/bus"
@@ -1035,7 +1206,7 @@ def check_keyboard(path):
             folder.mkdir(exist_ok=True)
             call(qmp, "screendump", filename=str(folder / "keyboard-probe-before.png"), format="png")
             for attempt in range(3):
-                wait_for(visible_probe, "Qt input probe lost foreground before touch", duration=30)
+                wait_keyboard_probe_foreground(visible_probe, activate_probe)
                 width,height,before=before_frame
                 tap(qmp, 0.5, 0.25)
                 try:
@@ -1080,6 +1251,8 @@ def check_keyboard(path):
             for attempt, (fraction, x) in enumerate(((0.13, 0.23), (0.38, 0.45), (0.62, 0.55),
                                                     (0.13, 0.65), (0.38, 0.30)), 1):
                 if not guest_check(agent, keyboard_query + "visible | grep -qx 'b true'"):
+                    wake_keyboard_display(agent, qmp)
+                    wait_keyboard_probe_foreground(visible_probe, activate_probe)
                     tap(qmp, 0.5, 0.25)
                     wait_for(lambda: guest_check(agent, keyboard_query + "visible | grep -qx 'b true'"),
                              "Plasma Keyboard did not reopen after touch", duration=30)
@@ -1659,10 +1832,10 @@ def check_donation(path, phase):
     assert phase in ("login", "ota")
     script = (Path(__file__).resolve().parents[1] / "tests/donation-session.sh").read_text()
     script = "phase=" + shlex.quote(phase) + "\n" + script
-    # OTA checks involve several consecutive native KDED/systemd operations
+    # Login and OTA checks involve consecutive native KDED/systemd operations
     # and bounded waits in the ARM TCG guest. Give only this disposable QA
     # unit an explicit runtime budget; do not change the product service.
-    guest_budget, host_budget = (420, 540) if phase == "ota" else (120, 180)
+    guest_budget, host_budget = (600, 720) if phase == "ota" else (420, 540)
     unit = "tuxphone-donation-qa-" + phase
     log = "/run/tuxphone-qa/donation-" + phase + ".log"
     command = (
@@ -1972,13 +2145,15 @@ def main():
                         raise SystemExit("Offscreen greeter test failed")
             login_time = time.monotonic()
             pin, chosen_avatar = enter_setup(path)
-            check_plasma(path)
-            check_initial_avatar(path, chosen_avatar)
-            home_fs = "ext4" if os.environ.get("TUXPHONE_OTA_DISK") else "btrfs"
-            check_home_storage(path, "initial", home_fs)
-            print(f"First graphical login: {time.monotonic() - login_time:.1f}s", flush=True)
-            check_wizard(path)
-            check_keyboard(path)
+            with keyboard_idle_guard(path):
+                check_plasma(path)
+                check_initial_avatar(path, chosen_avatar)
+                home_fs = "ext4" if os.environ.get("TUXPHONE_OTA_DISK") else "btrfs"
+                check_home_storage(path, "initial", home_fs)
+                print(f"First graphical login: {time.monotonic() - login_time:.1f}s", flush=True)
+                verify_keyboard_idle_inhibition(path)
+                check_wizard(path)
+                check_keyboard(path)
             check_owner(path, pin)
             check_flathub(path, "login")
             check_donation(path, "login")
