@@ -1051,9 +1051,9 @@ def keyboard_idle_guard(path):
               + shlex.quote('"idle" "' + label + '"'))
     check("if " + listed + "; then exit 1; fi")
     try:
-        check("systemd-run --quiet --unit=" + unit + " --property=RuntimeMaxSec=1200s "
+        check("systemd-run --quiet --unit=" + unit + " --property=RuntimeMaxSec=2400s "
               + "/usr/bin/systemd-inhibit --what=idle --mode=block --who=" + label
-              + " --why=Native-keyboard-QA /usr/bin/sleep 1200")
+              + " --why=Native-keyboard-QA /usr/bin/sleep 2400")
         check("for i in $(seq 1 30); do if " + listed
               + "; then exit 0; fi; sleep 1; done; exit 1", timeout=90)
         yield
@@ -1773,6 +1773,17 @@ def change_language(path, pin, old_pin=None):
             """):
                 raise SystemExit("Cannot log out of Plasma")
     wait_for(lambda: ready(path), "No greeter after logout", duration=300)
+    # Verify genuine reactivation on the disposable VM. A graphical logout
+    # alone can leave the user manager and encrypted mapping alive.
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(45)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            if not guest_check(agent, "if mountpoint -q /home/user; then loginctl terminate-user user || ! mountpoint -q /home/user; fi", timeout=90):
+                raise SystemExit("Could not end disposable previous owner session")
+            wait_for(lambda: guest_check(agent, "! mountpoint -q /home/user"),
+                     "Encrypted home did not deactivate after logout", duration=180)
+            print("QA_HOMED_ACTUALLY_DEACTIVATED", flush=True)
     enter_setup(path, pin, old_pin)
     check_plasma(path, "relogin")
     verify_language(path)
@@ -1808,7 +1819,7 @@ def check_home_storage(path, phase, fs):
         sock.connect(path)
         with sock.makefile("rwb") as agent:
             output = {}
-            if not guest_check(agent, command, timeout=420, output=output):
+            if not guest_check(agent, command, timeout=1200 if fs == "btrfs" else 420, output=output):
                 print(output, flush=True)
                 report(agent, "findmnt -M /home; findmnt -M /home/user; "
                               "journalctl -b -u systemd-homed --no-pager -n 50")

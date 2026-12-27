@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 
 import dbus
 
@@ -65,6 +66,40 @@ def sample():
           "policy", json.dumps(p, sort_keys=True), flush=True)
     return p, size.st_size
 
+def storage_sample():
+    assert os.path.ismount(home), "Encrypted home disappeared during background resize"
+    outer = os.statvfs("/home")
+    inner = os.statvfs(str(home))
+    outside = outer.f_bavail * outer.f_frsize
+    inside = inner.f_bavail * inner.f_frsize
+    stat = image.stat()
+    print("Home background cycle", phase, "outer_free", outside, "inner_free", inside,
+          "logical_bytes", stat.st_size, "allocated_bytes", stat.st_blocks * 512, flush=True)
+    return outside, inside
+
+
+def wait_native_rebalance():
+    # Native systemd-homed grows a shrink-and-grow home on activation, then
+    # balances all home directories and the backing pool separately.
+    # No explicit Rebalance() call here: exercise the real background path.
+    deadline = time.monotonic() + 16 * 60
+    consecutive = 0
+    while True:
+        outside, inside = storage_sample()
+        # Require a real reserve both outside and inside, as the previous
+        # qualified test required; observe it on two independent samples.
+        if outside > 1024**3 and inside > 1024**3:
+            consecutive += 1
+            if consecutive == 2:
+                print("QA_HOMED_BACKGROUND_RESERVE", phase, flush=True)
+                return
+        else:
+            consecutive = 0
+        if time.monotonic() >= deadline:
+            raise AssertionError("Native rebalance did not restore stable backing reserve within 16 minutes")
+        time.sleep(30)
+
+
 def verify_guard():
     # A private mount namespace lets us exercise the actual installed mobile
     # session entry point with the home unavailable, without unmounting or
@@ -104,13 +139,15 @@ if default_fs == "btrfs":
     )
 
 if phase == "initial":
+    if expected_fs == "btrfs":
+        storage_sample()
     verify_guard()
     # Real data and allocation under the user identity. Native systemd-homed
     # owns resizing: no direct filesystem/image resize from QA.
     owner("sh", "-ec", 'umask 077; dd if=/dev/urandom of="$1" bs=1M count=32 status=none conv=fsync; fallocate -l 256M "$2"; sync',
           "data", str(data), str(pressure))
     if expected_fs == "btrfs":
-        subprocess.run(["homectl", "rebalance"], check=True, timeout=180)
+        wait_native_rebalance()
     p, size = sample()
     if expected_fs == "btrfs":
         assert size > seed, "Fresh encrypted Btrfs home did not grow past its 2 GiB seed"
@@ -119,6 +156,8 @@ if phase == "initial":
     evidence.write_text(json.dumps(dict(policy=p, logical_size=size, digest=digest)))
 else:
     expected = json.loads(evidence.read_text())
+    if expected_fs == "btrfs":
+        wait_native_rebalance()
     p, size = sample()
     assert p == expected["policy"], "Encrypted home policy was changed"
     if expected_fs == "ext4":
