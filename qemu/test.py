@@ -905,6 +905,7 @@ engine.loadData(b"""
 import QtQuick
 import QtQuick.Window
 Window {
+    title: "Tuxphone QA Keyboard Probe"
     visibility: Window.FullScreen
     color: "#284967"
     Rectangle {
@@ -983,6 +984,58 @@ def wait_for(check, message, duration=90):
     raise SystemExit(message)
 
 
+# Qt on Wayland may not be allowed to activate a newly created window while
+# the native first-run wizard owns fullscreen. Use KWin's own user-session
+# activation API for this disposable, uniquely titled QA window only.
+KWIN_ACTIVATE_KEYBOARD_PROBE = r'''
+import dbus
+import os
+import tempfile
+
+source = """
+var matches = [];
+var windows = workspace.windowList();
+for (var i = 0; i < windows.length; ++i) {
+    if (windows[i].caption === "Tuxphone QA Keyboard Probe")
+        matches.push(windows[i]);
+}
+if (matches.length !== 1)
+    throw new Error("Expected exactly one mapped keyboard QA probe");
+workspace.activeWindow = matches[0];
+"""
+bus = dbus.SessionBus()
+service = "org.kde.KWin"
+scripting = "org.kde.kwin.Scripting"
+plugin = "tuxphone-qa-keyboard-probe-" + str(os.getpid())
+with tempfile.NamedTemporaryFile(mode="w", suffix=".js", dir=os.environ["XDG_RUNTIME_DIR"]) as script:
+    script.write(source)
+    script.flush()
+    script_id = bus.call_blocking(service, "/Scripting", scripting, "loadScript",
+                                  "ss", (script.name, plugin), timeout=30)
+    assert int(script_id) >= 0, "KWin could not load keyboard QA activation"
+    try:
+        bus.call_blocking(service, "/Scripting/Script" + str(script_id),
+                          "org.kde.kwin.Script", "run", "", (), timeout=30)
+    finally:
+        assert bus.call_blocking(service, "/Scripting", scripting, "unloadScript",
+                                 "s", (plugin,), timeout=30)
+print("Activated the mapped keyboard probe through native KWin scripting")
+'''
+
+
+def wait_keyboard_probe_foreground(visible, activate):
+    # Only recover foreground placement, not keyboard input or validation.
+    # Exactly the same compositor pixel test must pass before any touch.
+    for attempt in range(3):
+        try:
+            wait_for(visible, "Keyboard probe not in foreground", duration=10 if attempt == 0 else 35)
+            return
+        except SystemExit:
+            if attempt == 2:
+                raise SystemExit("Qt input probe did not become visible above the native setup wizard")
+            activate()
+
+
 def check_keyboard(path):
     with socket.socket(socket.AF_UNIX) as sock, qmp_connection(path) as qmp:
         sock.settimeout(30)
@@ -1020,7 +1073,34 @@ def check_keyboard(path):
                 nonlocal before_frame
                 before_frame=probe_frame()
                 return before_frame is not None
-            wait_for(visible_probe, "Qt input probe did not become visible above the native setup wizard", duration=90)
+            folder = Path(os.environ.get("RUNNER_TEMP", tempfile.gettempdir())) / "greeter-screens"
+            folder.mkdir(exist_ok=True)
+
+            def activate_probe():
+                command = r'''
+                    set -eu
+                    runtime="/run/user/$(id -u user)"
+                    exec runuser -u user -- env XDG_RUNTIME_DIR="$runtime" \
+                        DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" \
+                        /usr/bin/python3 -I -c "$1"
+                '''
+                activation = "sh -ec " + shlex.quote(command) + " activate " + shlex.quote(KWIN_ACTIVATE_KEYBOARD_PROBE)
+                result = {}
+                if not guest_check(agent, activation, timeout=120, output=result):
+                    print("Native KWin probe activation failed:", result, flush=True)
+                    raise SystemExit("Native KWin keyboard QA activation failed")
+                print(result["out-data"], flush=True)
+
+            try:
+                # Exercise the native activation itself on every qualification;
+                # if focus changes again, the same bounded recovery applies.
+                activate_probe()
+                wait_keyboard_probe_foreground(visible_probe, activate_probe)
+            except (RuntimeError, SystemExit):
+                call(qmp, "screendump", filename=str(folder / "keyboard-probe-foreground-failed.png"), format="png")
+                report(agent, "tail -50 /run/user/$(id -u user)/tuxphone-session.log; "
+                              "ps -u user -o pid,comm,state,etime | grep -E 'kwin|python|plasma'")
+                raise
             width,height,before=before_frame
             keyboard_query = r'''
                 address="unix:path=/run/user/$(id -u user)/bus"
@@ -1035,7 +1115,7 @@ def check_keyboard(path):
             folder.mkdir(exist_ok=True)
             call(qmp, "screendump", filename=str(folder / "keyboard-probe-before.png"), format="png")
             for attempt in range(3):
-                wait_for(visible_probe, "Qt input probe lost foreground before touch", duration=30)
+                wait_keyboard_probe_foreground(visible_probe, activate_probe)
                 width,height,before=before_frame
                 tap(qmp, 0.5, 0.25)
                 try:
