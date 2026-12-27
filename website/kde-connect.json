@@ -1,0 +1,58 @@
+{
+  "de": {
+    "heading": "KDE Connect verbindet deine Geräte",
+    "intro": "KDE Connect ist auf Tuxphone und TuxOS bereits dabei. Verbinde dein Telefon und deinen Computer mit demselben Netzwerk und kopple beide Geräte, um Fotos, Dateien und Links ganz einfach zu teilen.",
+    "details": "Je nach Gerät und Einstellungen kann KDE Connect auch Benachrichtigungen und die Zwischenablage synchronisieren.",
+    "tuxos": "TuxOS entdecken",
+    "learn": "Mehr über KDE Connect erfahren"
+  },
+  "en": {
+    "heading": "KDE Connect brings your devices together",
+    "intro": "KDE Connect is already included with Tuxphone and TuxOS. Connect your phone and computer to the same network and pair them to easily share photos, files and links.",
+    "details": "Depending on your devices and settings, KDE Connect can also sync notifications and your clipboard.",
+    "tuxos": "Discover TuxOS",
+    "learn": "Learn more about KDE Connect"
+  },
+  "fr": {
+    "heading": "KDE Connect relie tes appareils",
+    "intro": "KDE Connect est déjà inclus dans Tuxphone et TuxOS. Connecte ton téléphone et ton ordinateur au même réseau, puis associe-les pour partager facilement des photos, des fichiers et des liens.",
+    "details": "Selon tes appareils et tes réglages, KDE Connect peut également synchroniser les notifications et le presse-papiers.",
+    "tuxos": "Découvrir TuxOS",
+    "learn": "En savoir plus sur KDE Connect"
+  },
+  "it": {
+    "heading": "KDE Connect collega i tuoi dispositivi",
+    "intro": "KDE Connect è già incluso in Tuxphone e TuxOS. Collega il telefono e il computer alla stessa rete e associali per condividere facilmente foto, file e link.",
+    "details": "A seconda dei dispositivi e delle impostazioni, KDE Connect può sincronizzare anche le notifiche e gli appunti.",
+    "tuxos": "Scopri TuxOS",
+    "learn": "Scopri di più su KDE Connect"
+  },
+  "es": {
+    "heading": "KDE Connect conecta tus dispositivos",
+    "intro": "KDE Connect ya viene incluido en Tuxphone y TuxOS. Conecta tu teléfono y tu ordenador a la misma red y vincúlalos para compartir fotos, archivos y enlaces fácilmente.",
+    "details": "Según tus dispositivos y ajustes, KDE Connect también puede sincronizar las notificaciones y el portapapeles.",
+    "tuxos": "Descubre TuxOS",
+    "learn": "Más información sobre KDE Connect"
+  },
+  "nl": {
+    "heading": "KDE Connect verbindt je apparaten",
+    "intro": "KDE Connect is al inbegrepen bij Tuxphone en TuxOS. Verbind je telefoon en computer met hetzelfde netwerk en koppel ze om eenvoudig foto's, bestanden en links te delen.",
+    "details": "Afhankelijk van je apparaten en instellingen kan KDE Connect ook meldingen en het klembord synchroniseren.",
+    "tuxos": "Ontdek TuxOS",
+    "learn": "Meer over KDE Connect"
+  },
+  "pt": {
+    "heading": "O KDE Connect conecta seus dispositivos",
+    "intro": "O KDE Connect já vem incluído no Tuxphone e no TuxOS. Conecte seu celular e seu computador à mesma rede e faça o pareamento para compartilhar fotos, arquivos e links com facilidade.",
+    "details": "Dependendo dos dispositivos e das configurações, o KDE Connect também pode sincronizar notificações e a área de transferência.",
+    "tuxos": "Conheça o TuxOS",
+    "learn": "Saiba mais sobre o KDE Connect"
+  },
+  "ja": {
+    "heading": "KDE Connect でデバイスをつなごう",
+    "intro": "KDE Connect は Tuxphone と TuxOS にあらかじめ含まれています。スマートフォンとパソコンを同じネットワークに接続してペアリングすると、写真やファイル、リンクを簡単に共有できます。",
+    "details": "デバイスや設定によっては、通知やクリップボードの同期もできます。",
+    "tuxos": "TuxOS を詳しく見る",
+    "learn": "KDE Connect を詳しく見る"
+  }
+}

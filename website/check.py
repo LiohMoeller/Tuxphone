@@ -41,6 +41,7 @@ with sync_playwright() as pw:
     page.wait_for_url(url+'de/?test=1#devices')
     assert page.locator('#language-menu button').count()==8
     programmes = json.loads(Path('website/programmes.json').read_text())
+    kde_connect = json.loads(Path('website/kde-connect.json').read_text())
     viewer_titles = {'de':'Screenshot ansehen', 'en':'View screenshot', 'fr':'Voir la capture d’écran',
                      'it':'Visualizza screenshot', 'es':'Ver captura de pantalla', 'nl':'Schermafbeelding bekijken',
                      'pt':'Ver captura de tela', 'ja':'スクリーンショットを見る'}
@@ -142,6 +143,13 @@ with sync_playwright() as pw:
         assert len(expected) >= 5 and images.count() == len(expected), code
         assert page.locator('#install .warning').inner_text().strip()
         assert page.locator('link[rel="canonical"]').get_attribute('href') == 'https://tuxphone.spacefun.ch/' + code + '/'
+        connection = page.locator('#kde-connect')
+        connect_copy = kde_connect[code]
+        assert connection.get_attribute('aria-labelledby') == 'kde-connect-title'
+        assert connection.get_by_role('heading', level=2).inner_text() == connect_copy['heading']
+        assert connection.locator('p').all_inner_texts() == [connect_copy['intro'], connect_copy['details']]
+        for link_url, label in [('https://tuxos.spacefun.ch/', 'tuxos'), ('https://kdeconnect.kde.org/', 'learn')]:
+            assert connection.locator(f'a[href="{link_url}"]').inner_text() == connect_copy[label] + ' ↗'
         section = page.locator('#apps')
         copy = programmes[code]
         assert section.locator('h2').inner_text() == copy['heading']
@@ -195,6 +203,8 @@ with sync_playwright() as pw:
             page.keyboard.press('Escape')
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (code,width)
             assert images.evaluate_all("imgs => imgs.every(i => i.getBoundingClientRect().right <= innerWidth)")
+            assert connection.locator('h2, p, a').evaluate_all(
+                "els => els.every(e => e.getBoundingClientRect().left >= 0 && e.getBoundingClientRect().right <= innerWidth)")
             assert section.locator('.programme-card, .programme-shot').evaluate_all(
                 "els => els.every(e => e.getBoundingClientRect().left >= 0 && e.getBoundingClientRect().right <= innerWidth)")
             assert section.locator('.programmes-grid').evaluate(
