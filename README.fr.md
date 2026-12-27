@@ -9,13 +9,13 @@ Tuxphone associe KDE Plasma Mobile à Debian Sid immuable avec Wayland, les prof
 
 ## Modèles d’appareils
 
-| Modèles | Android | SoC | Installer |
-| --- | --- | --- | --- |
-| OnePlus 6 | enchilada | sdm845 | Alpha |
-| Google Pixel 3a | sargo | sdm670 | Alpha |
-| Fairphone 5 | fp5 | sc7280 | Prévu |
+| Modèle | Image adaptée | État |
+| --- | --- | --- |
+| OnePlus 6 (enchilada) | `sdm845` | Preview |
+| Google Pixel 3a (sargo) | `sdm670` | Preview |
+| Fairphone 5 (fp5) | `sc7280` | En développement |
 
-Les modèles prévus n’ont pas encore de paquet d’installation approuvé.
+Les modèles en développement n’ont pas encore de paquet d’installation approuvé.
 
 ## [Téléchargement et sommes de contrôle](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest)
 
@@ -100,7 +100,7 @@ Installe les paquets adaptés et lance le bloc Bash pour télécharger, vérifie
   set -euo pipefail
   repo=LiohMoeller/Tuxphone
   tag=$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest" |
-    sed -nE 's/^[[:space:]]*"tag_name":[[:space:]]*"(oneplus6-test-[0-9]+-[0-9]+)".*/\1/p')
+    sed -nE 's/^[[:space:]]*"tag_name":[[:space:]]*"(oneplus6-preview-[0-9]+-[0-9]+)".*/\1/p')
   [[ -n "$tag" ]] || { echo 'No Tuxphone release found.' >&2; exit 1; }
   launcher=$(mktemp)
   trap 'rm -f -- "$launcher"' EXIT

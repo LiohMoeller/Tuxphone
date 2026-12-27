@@ -209,8 +209,20 @@ with sync_playwright() as pw:
         for width in [320,375,1280]:
             page.set_viewport_size(dict(width=width,height=850))
             page.click('#language')
-            assert page.locator('#language-menu').is_visible()
+            menu = page.locator('#language-menu')
+            assert menu.is_visible() and page.locator('#language').get_attribute('aria-expanded') == 'true'
+            assert menu.locator('button').count() == 8
+            selected = menu.locator('[aria-checked="true"]')
+            assert selected.get_attribute('lang') == code
+            assert selected.evaluate('item => document.activeElement === item')
+            assert menu.evaluate('menu => {const r=menu.getBoundingClientRect();return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight}')
+            page.keyboard.press('Home')
+            assert menu.locator('button').first.evaluate('item => document.activeElement === item')
+            page.keyboard.press('End')
+            assert menu.locator('button').last.evaluate('item => document.activeElement === item')
             page.keyboard.press('Escape')
+            assert not menu.is_visible() and page.locator('#language').get_attribute('aria-expanded') == 'false'
+            assert page.locator('#language').evaluate('button => document.activeElement === button')
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (code,width)
             assert images.evaluate_all("imgs => imgs.every(i => i.getBoundingClientRect().right <= innerWidth)")
             assert tuxnews.locator('h2, p, a').evaluate_all(
@@ -233,6 +245,16 @@ with sync_playwright() as pw:
         exercise_viewer(mobile_page, code, '.programme-shot', 'touch', 'button', capture=(code=='de'))
         exercise_viewer(mobile_page, code, '.installer-shot', 'touch', 'backdrop')
         mobile_page.set_viewport_size({'width':320,'height':640})
+        mobile_page.goto(url+code+'/?menu=1#apps')
+        mobile_page.locator('#language').tap()
+        mobile_menu = mobile_page.locator('#language-menu')
+        assert mobile_menu.is_visible() and mobile_menu.locator('[aria-checked="true"]').get_attribute('lang') == code
+        assert mobile_menu.evaluate('menu => {const r=menu.getBoundingClientRect();return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight}')
+        # Select a different locale by touch; keep the existing anchor and query.
+        other = 'ja' if code != 'ja' else 'de'
+        mobile_menu.locator(f'button[lang="{other}"]').tap()
+        mobile_page.wait_for_url(url+other+'/?menu=1#apps')
+        assert not mobile_page.locator('#language-menu').is_visible()
         check_anchor(mobile_page, code)
         exercise_viewer(mobile_page, code, '.programme-shot', 'touch', 'button')
         exercise_viewer(mobile_page, code, '.installer-shot', 'touch', 'backdrop')

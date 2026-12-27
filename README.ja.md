@@ -9,13 +9,13 @@ Tuxphone は、読み取り専用の Debian Sid をベースに、Wayland 上で
 
 ## 端末の機種
 
-| 機種一覧 | Android | SoC | Installer |
-| --- | --- | --- | --- |
-| OnePlus 6 | enchilada | sdm845 | Alpha |
-| Google Pixel 3a | sargo | sdm670 | Alpha |
-| Fairphone 5 | fp5 | sc7280 | 対応予定 |
+| 機種 | 対応イメージ | 状況 |
+| --- | --- | --- |
+| OnePlus 6 (enchilada) | `sdm845` | Preview |
+| Google Pixel 3a (sargo) | `sdm670` | Preview |
+| Fairphone 5 (fp5) | `sc7280` | 開発中 |
 
-対応予定の機種には、承認済みのインストールパッケージがまだありません。
+開発中の機種には、承認済みのインストールパッケージがまだありません。
 
 ## [ダウンロードとチェックサム](https://github.com/LiohMoeller/Tuxphone-Installer/releases/latest)
 
@@ -100,7 +100,7 @@ Debian / Ubuntu · `android-sdk-platform-tools-common` · [TLP USB](https://linr
   set -euo pipefail
   repo=LiohMoeller/Tuxphone
   tag=$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest" |
-    sed -nE 's/^[[:space:]]*"tag_name":[[:space:]]*"(oneplus6-test-[0-9]+-[0-9]+)".*/\1/p')
+    sed -nE 's/^[[:space:]]*"tag_name":[[:space:]]*"(oneplus6-preview-[0-9]+-[0-9]+)".*/\1/p')
   [[ -n "$tag" ]] || { echo 'No Tuxphone release found.' >&2; exit 1; }
   launcher=$(mktemp)
   trap 'rm -f -- "$launcher"' EXIT

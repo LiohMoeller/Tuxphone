@@ -48,6 +48,17 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y pandoc
       - run: python3 website/build.py
       - run: node website/test.cjs
+      - name: Verify localized content and public-release contract
+        run: |
+          mkdir -p qa-proof
+          python3 website/quality.py --manifest qa-proof/public-contract.json
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: website-public-contract
+          path: qa-proof/public-contract.json
+          if-no-files-found: error
+          retention-days: 7
       - run: pip install playwright && python3 website/check.py
         env:
           WEBSITE_QA_CAPTURE: ${{ github.event_name == 'pull_request' && '1' || '0' }}
@@ -77,3 +88,12 @@ jobs:
       - uses: actions/configure-pages@v5
       - id: deploy
         uses: actions/deploy-pages@v4
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: website-public-contract
+          path: qa-proof
+      - name: Verify actual live pages and assets against qualified build
+        run: python3 website/quality.py --live --manifest qa-proof/public-contract.json
