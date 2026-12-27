@@ -32,7 +32,26 @@ test -s /etc/default/keyboard && test -s /etc/default/console-setup
 test -f /usr/share/wayland-sessions/plasma-mobile.desktop
 test -f /usr/share/applications/org.kde.plasma.keyboard.desktop
 grep -q 'pam_systemd_home.so' /etc/pam.d/common-auth
-for command in swayidle kscreen-doctor busctl; do command -v "$command"; done
+for command in swayidle kscreen-doctor busctl mkfs.btrfs; do command -v "$command"; done
+# Every image must support the fresh encrypted Btrfs home policy, including
+# future Bengal hardware kernel revisions. Generic Debian QEMU may use a module.
+(
+    shopt -s nullglob
+    configs=(/boot/config-* /usr/lib/modules/*/config)
+    test "${#configs[@]}" -gt 0
+    for config in "${configs[@]}"; do
+        grep -Eq '^CONFIG_BTRFS_FS=(y|m)$' "$config"
+        grep -Eq '^CONFIG_DM_CRYPT=(y|m)$' "$config"
+        if grep -qx 'CONFIG_BTRFS_FS=m' "$config"; then
+            case "$config" in
+                /boot/config-*) version=${config##*/config-};;
+                *) version=$(basename "$(dirname "$config")");;
+            esac
+            test -n "$(find "/usr/lib/modules/$version" -name 'btrfs.ko*' -print -quit)"
+        fi
+        echo "Encrypted Btrfs home support verified: $config"
+    done
+)
 # Debian installs the native daemon into the architecture-specific libexec.
 powerdevil=$(dpkg-query -L powerdevil | grep '/org_kde_powerdevil$')
 test -x "$powerdevil"

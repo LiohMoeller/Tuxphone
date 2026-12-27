@@ -15,6 +15,19 @@ import avatars
 OWNER = Path('/var/lib/tuxphone/owner')
 LOCALES = {item['id']: item['locale'] for item in json.loads(Path(__file__).with_name('languages.json').read_text())}
 
+# A new encrypted Btrfs home can use homed's native online growth and offline
+# compaction. Keep a bounded seed and spare space on the outer ext4.
+HOME_SEED = 2 * 1024**3
+HOME_RESERVE = 1024**3 + 1024**2
+
+
+def home_storage_policy(available):
+    if available < HOME_SEED + HOME_RESERVE:
+        return None
+    return {'diskSize': HOME_SEED, 'autoResizeMode': 'shrink-and-grow',
+            'rebalanceWeight': 100, 'storage': 'luks', 'fileSystemType': 'btrfs',
+            'luksDiscard': False, 'luksOfflineDiscard': True}
+
 
 def create(user, pin, language=None, real_name=None, avatar=""):
     if user != 'user':
@@ -51,16 +64,11 @@ def create(user, pin, language=None, real_name=None, avatar=""):
                             input=pin + '\n', text=True, capture_output=True, check=True).stdout.strip()
     if not hashed.startswith('$y$'):
         return 'failed'
-    # Leave space on the outer ext4 even when homed allocates all LUKS blocks.
     fs = os.statvfs('/home')
-    available = fs.f_bavail * fs.f_frsize
-    # Keep 1 GiB available plus 1 MiB for outer filesystem metadata.
-    reserve = 1024**3 + 1024**2
-    if available < reserve + 1024**3:
+    policy = home_storage_policy(fs.f_bavail * fs.f_frsize)
+    if policy is None:
         return 'failed'
-    record = {'diskSize': (available - reserve) // 4096 * 4096,
-              'autoResizeMode': 'off', 'rebalanceWeight': False,
-              'userName': user, 'realName': real_name, 'storage': 'luks', 'fileSystemType': 'ext4',
+    record = {**policy, 'userName': user, 'realName': real_name,
               'memberOf': ['sudo', 'netdev', 'dialout'], 'enforcePasswordPolicy': False,
               'privileged': {'hashedPassword': [hashed]}, 'secret': {'password': [pin]}}
     if language is not None:

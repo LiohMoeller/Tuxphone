@@ -33,6 +33,18 @@ install -m644 qemu/start.sh "$out/start.sh"
 cd work/base
 version=$(date -u +%Y%m%d%H%M%S)
 ./bengalos-builder.py --version "$version" preview
+# The OTA gate starts with the exact real previous ext4 provisioning code.
+# This fixture is only in the disposable signed QEMU base, not a phone image
+# or the downloadable fresh QEMU preview. The next signed slot uses current
+# Btrfs provisioning and must leave the old user's encrypted home unchanged.
+account=preview/mkosi.profiles/tuxphone/mkosi.extra/usr/lib/tuxphone/account.py
+homed=preview/mkosi.profiles/tuxphone/mkosi.extra/usr/lib/systemd/homed.conf.d/90-tuxphone.conf
+if [[ ${1:-} == --ota ]]; then
+  cp "$account" "$cache/new-account.py"
+  cp "$homed" "$cache/new-homed.conf"
+  git -c safe.directory="$project" -C "$project" show 24e91e516152879dd680745386783cf7888688f5:mobile/account.py > "$account"
+  printf '[Home]\nDefaultFileSystemType=ext4\n' > "$homed"
+fi
 mkosi "${mkosi_args[@]}" build
 raw="$PWD/preview/mkosi.output/Tuxphone_${version}.raw"
 test -s "$raw"
@@ -50,6 +62,10 @@ chmod 644 "$disk" SHA256SUMS version.txt
 
 if [[ ${1:-} == --ota ]]; then
   cd "$project/work/base"
+  install -m644 "$cache/new-account.py" "$account"
+  install -m644 "$cache/new-homed.conf" "$homed"
+  cmp "$account" "$project/mobile/account.py"
+  grep -qx 'DefaultFileSystemType=btrfs' "$homed"
   rm -rf preview/mkosi.output
   next=$(date -u +%Y%m%d%H%M%S)
   if [[ "$next" == "$version" ]]; then
