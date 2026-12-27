@@ -1,0 +1,58 @@
+{
+  "de": [
+    "Bei einer Neuinstallation bleibt die Wartezeit im Startmenü bei fünf Sekunden. Updates lassen die bestehende Wartezeit unverändert, auch auf älteren Installationen.",
+    "Die Desktop-Systemeinstellungen werden direkt im System ausgeblendet. Deine eigenen Einträge im Anwendungsmenü bleiben unverändert.",
+    "Die freiwillige Spenden-Erinnerung verwendet nur noch ihre eigenen gespeicherten Angaben. Deine bisherigen Entscheidungen bleiben erhalten.",
+    "Die Erkennung verschachtelter Telefon-Partitionen verwendet nun direkt die aktuelle Funktion von systemd statt unserer bisherigen Zusatzregel.",
+    "Auf dem OnePlus 6 haben wir die Unterstützung des Lagesensors überarbeitet. Die automatische Bildschirmdrehung ist noch experimentell und muss auf dem Telefon getestet werden."
+  ],
+  "en": [
+    "New installations still have a five-second boot menu. Updates leave the existing boot menu timeout unchanged, including on older installations.",
+    "Desktop System Settings are now hidden directly in the system. Your own application menu entries remain unchanged.",
+    "The optional donation reminder now uses only its own saved information. Your existing choices are preserved.",
+    "Nested phone partition discovery now uses the current systemd functionality directly instead of our previous extra rule.",
+    "We have revised orientation sensor support on the OnePlus 6. Automatic screen rotation is still experimental and needs testing on the phone."
+  ],
+  "fr": [
+    "Une nouvelle installation conserve les cinq secondes d’attente dans le menu de démarrage. Les mises à jour laissent la durée d’attente existante inchangée, même sur les anciennes installations.",
+    "La Configuration du système de bureau est désormais masquée directement dans le système. Tes propres entrées du menu des applications restent inchangées.",
+    "Le rappel de don facultatif utilise désormais uniquement ses propres informations enregistrées. Tes choix existants sont conservés.",
+    "La détection des partitions imbriquées du téléphone utilise désormais directement la fonction actuelle de systemd, sans notre ancienne règle supplémentaire.",
+    "Nous avons revu la prise en charge du capteur d’orientation du OnePlus 6. La rotation automatique de l’écran reste expérimentale et doit être testée sur le téléphone."
+  ],
+  "it": [
+    "Con una nuova installazione, il menu di avvio continua ad attendere cinque secondi. Gli aggiornamenti mantengono invariato il tempo di attesa esistente, anche nelle installazioni precedenti.",
+    "Le impostazioni di sistema del desktop vengono ora nascoste direttamente nel sistema. Le tue voci del menu delle applicazioni rimangono invariate.",
+    "Il promemoria facoltativo per le donazioni usa ora solo le proprie informazioni salvate. Le tue scelte precedenti vengono mantenute.",
+    "Il rilevamento delle partizioni annidate del telefono usa ora direttamente la funzione attuale di systemd, senza la nostra precedente regola aggiuntiva.",
+    "Abbiamo rivisto il supporto del sensore di orientamento di OnePlus 6. La rotazione automatica dello schermo è ancora sperimentale e va provata sul telefono."
+  ],
+  "es": [
+    "En una instalación nueva, el menú de arranque sigue esperando cinco segundos. Las actualizaciones mantienen el tiempo de espera existente, también en instalaciones antiguas.",
+    "La configuración del sistema de escritorio ahora se oculta directamente en el sistema. Tus propias entradas del menú de aplicaciones no se modifican.",
+    "El recordatorio opcional de donaciones utiliza ahora únicamente sus propios datos guardados. Se conservan tus decisiones anteriores.",
+    "La detección de las particiones anidadas del teléfono utiliza ahora directamente la función actual de systemd, sin nuestra regla adicional anterior.",
+    "Hemos revisado la compatibilidad con el sensor de orientación del OnePlus 6. La rotación automática de la pantalla sigue siendo experimental y debe probarse en el teléfono."
+  ],
+  "nl": [
+    "Bij een nieuwe installatie blijft de wachttijd in het opstartmenu vijf seconden. Updates laten de bestaande wachttijd ongewijzigd, ook bij oudere installaties.",
+    "De desktop-systeeminstellingen worden voortaan rechtstreeks in het systeem verborgen. Je eigen vermeldingen in het toepassingenmenu blijven ongewijzigd.",
+    "De optionele donatieherinnering gebruikt alleen nog haar eigen opgeslagen gegevens. Je eerdere keuzes blijven behouden.",
+    "Voor het herkennen van geneste telefoonpartities gebruiken we voortaan rechtstreeks de huidige functie van systemd, zonder onze eerdere extra regel.",
+    "We hebben de ondersteuning voor de oriëntatiesensor van de OnePlus 6 verbeterd. Automatische schermrotatie is nog experimenteel en moet op de telefoon worden getest."
+  ],
+  "pt": [
+    "Em uma nova instalação, o menu de inicialização continua aguardando cinco segundos. As atualizações mantêm o tempo de espera existente, inclusive em instalações anteriores.",
+    "As configurações do sistema de desktop agora são ocultadas diretamente no sistema. Suas próprias entradas do menu de aplicativos permanecem inalteradas.",
+    "O lembrete opcional de doação passa a usar apenas as próprias informações salvas. Suas escolhas anteriores são preservadas.",
+    "A detecção das partições aninhadas do celular agora usa diretamente a função atual do systemd, sem nossa regra adicional anterior.",
+    "Revisamos o suporte ao sensor de orientação do OnePlus 6. A rotação automática da tela ainda é experimental e precisa ser testada no celular."
+  ],
+  "ja": [
+    "新規インストールでは、引き続き起動メニューを5秒間表示します。アップデートの場合は、以前のインストールも含め、既存の待ち時間の設定を変更しません。",
+    "デスクトップ向けのシステム設定は、システム側で非表示にします。独自に作成したアプリメニューの項目は変更しません。",
+    "任意の寄付リマインダーは、独自に保存した情報のみを使用するようになりました。既存の選択はそのまま維持されます。",
+    "電話の入れ子になったパーティションの検出には、従来の追加ルールではなく、現在の systemd の機能を直接使用するようになりました。",
+    "OnePlus 6 の姿勢センサーへの対応を見直しました。画面の自動回転はまだ実験的な機能で、実機での確認が必要です。"
+  ]
+}

@@ -86,10 +86,14 @@ test -s /usr/share/polkit-1/rules.d/10-tuxphone-timezone.rules
 test -s /usr/share/polkit-1/rules.d/20-tuxphone-update.rules
 test -x /usr/lib/tuxphone/update_authorization.py
 test -x /usr/lib/tuxphone/ota_sleep_guard.py
-test -s /usr/lib/tuxphone/boot_menu.py
-test -s /usr/lib/systemd/system/tuxphone-boot-menu.service
-grep -Fxq 'Wants=tuxphone-boot-menu.service' /usr/lib/systemd/system/multi-user.target.d/90-tuxphone-boot-menu.conf
-systemd-analyze verify --man=no tuxphone-boot-menu.service
+# The initial ESP gets the five-second timeout from prepare.sh. No runtime
+# migration or startup write of existing loader.conf is shipped any longer.
+for retired in /usr/lib/tuxphone/boot_menu.py \
+    /usr/lib/systemd/system/tuxphone-boot-menu.service \
+    /usr/lib/systemd/system/multi-user.target.d/90-tuxphone-boot-menu.conf; do
+    test ! -e "$retired"
+    test ! -L "$retired"
+done
 test -s /usr/lib/systemd/system/systemd-sysupdated.service.d/20-tuxphone-sleep-guard.conf
 # The extra-tree staging may dereference the compatibility symlink from
 # ci/sysupdated. Two independent units with the same BusName then race,
@@ -288,6 +292,8 @@ test "$(dpkg-query -W -f='${Status}' plasma-discover-backend-flatpak)" = 'instal
 # priority application in its native menu. Use valid NoDisplay overrides.
 test -x /usr/bin/kbuildsycoca6
 python3 -I /usr/lib/tuxphone/settings_launchers.py install
+# The helper is build-only; no runtime launcher migration is shipped.
+rm /usr/lib/tuxphone/settings_launchers.py
 # Removing the metapackage alone leaves the games installed. Limit the
 # purge to this suite, without autoremove of unrelated mobile components.
 games=(plasma-mobile-games bomber bovo gnugo katomic kblackbox kbreakout

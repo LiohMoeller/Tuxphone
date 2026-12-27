@@ -72,15 +72,19 @@ cat >"$device/mkosi.conf.d/90-tuxphone-sensors.conf" <<'SENSORS'
 [Content]
 Packages=hexagonrpcd
 SENSORS
-# Configure the packaged SDSP daemon with the OnePlus sensor registry root.
+# Use Debian's packaged board-aware /usr/bin/hexagonrpcd wrapper.
+# It selects fastrpc-sdsp, -d sdsp and Droid Juicer's persistent root on SDM845.
+# Sensor files are extracted from this phone, not bundled in the immutable image.
+# Do not override ExecStart or the packaged unprivileged service sandbox.
 mkdir -p "$device/mkosi.extra/usr/lib/systemd/system/hexagonrpcd.service.d" "$device/mkosi.extra/usr/lib/systemd/system/iio-sensor-proxy.service.d"
 cat >"$device/mkosi.extra/usr/lib/systemd/system/hexagonrpcd.service.d/90-tuxphone.conf" <<'UNIT'
 [Unit]
+After=droid-juicer.service
+RequiresMountsFor=/var/lib/droid-juicer/sensors
 ConditionPathExists=/dev/fastrpc-sdsp
-ConditionPathExists=/usr/share/qcom/sdm845/OnePlus/oneplus6/sensors/registry
+ConditionPathIsDirectory=/var/lib/droid-juicer/sensors/sensors/registry
+ConditionPathIsDirectory=/var/lib/droid-juicer/sensors/dsp/sdsp
 [Service]
-ExecStart=
-ExecStart=/usr/bin/hexagonrpcd -f /dev/fastrpc-sdsp -s -R /usr/share/qcom/sdm845/OnePlus/oneplus6
 Restart=on-failure
 RestartSec=3s
 UNIT
@@ -95,17 +99,23 @@ mkdir -p "$device/mkosi.postinst.d"
 cat >"$device/mkosi.postinst.d/096-tuxphone-sensors.chroot" <<'CHECK'
 #!/bin/sh
 set -eu
-test -x /usr/bin/hexagonrpcd || echo "WARNING: hexagonrpcd executable missing" >&2
-test -f /usr/lib/systemd/system/hexagonrpcd.service || echo "WARNING: hexagonrpcd unit missing" >&2
- dpkg-query -W iio-sensor-proxy libssc2 hexagonrpcd || true
-root=/usr/share/qcom/sdm845/OnePlus/oneplus6
-for dir in "$root/sensors/registry" "$root/dsp/sdsp"; do
-  if test -d "$dir"; then
-    find "$dir" -type f | head -20
-  else
-    echo "WARNING: missing OnePlus sensor firmware directory: $dir" >&2
-  fi
-done
+test -x /usr/bin/hexagonrpcd
+test -f /usr/lib/systemd/system/hexagonrpcd.service
+dpkg-query -W iio-sensor-proxy libssc2 hexagonrpcd
+# Verify the actual packaged contract; the proprietary sensor files are
+# extracted into /var from the phone only on first boot, not in this chroot.
+grep -Fx 'ExecStart=/usr/bin/hexagonrpcd' /usr/lib/systemd/system/hexagonrpcd.service
+grep -Fq '/dev/fastrpc-sdsp' /usr/bin/hexagonrpcd
+grep -Fq 'hexagonrpcd_dsp=${hexagonrpcd_dsp:-"sdsp"}' /usr/bin/hexagonrpcd
+grep -Fq '/var/lib/droid-juicer/sensors/' /usr/bin/hexagonrpcd
+config=/usr/share/droid-juicer/configs/oneplus,enchilada.toml
+grep -Fq 'destination = "/var/lib/droid-juicer/sensors/dsp"' "$config"
+grep -Fq '{ name = "sdsp" }' "$config"
+grep -Fq 'destination = "/var/lib/droid-juicer/sensors/sensors"' "$config"
+grep -Fq '{ name = "sensors/registry/registry" }' "$config"
+grep -aq 'ssc-accel' /usr/libexec/iio-sensor-proxy
+grep -Fq 'ENV{IIO_SENSOR_PROXY_TYPE}+="ssc-accel"' /usr/lib/udev/rules.d/81-libssc-oneplus-enchilada.rules
+echo 'OnePlus 6: Debian board wrapper, persistent Droid Juicer sensor paths and opt-in SSC accelerometer verified; device test required.'
 CHECK
 chmod 755 "$device/mkosi.postinst.d/096-tuxphone-sensors.chroot"
 if [[ "$control" == true ]]; then
@@ -143,9 +153,13 @@ echo "$expected_kernel: BengalOS kernel, firmware and droid-juicer verified ($ve
 CHECK
   chmod 755 "$hook"
 fi
-# Matrix from postmarketOS device-oneplus-enchilada (MR 4050).
+# This SDM845 profile contains only OnePlus 6. Keep the known Nura/
+# postmarketOS mount matrix (MR 4050), but apply it to its actual sensor DSP.
+# iio-sensor-proxy 3.9 ships SSC accel disabled by default; activate only
+# the known OnePlus 6 sensor path. Do not opt into proximity or other DSPs.
+# Let udev request the daemon if the device appears after the early boot job.
 cat >"$device/mkosi.extra/usr/lib/udev/rules.d/81-libssc-oneplus-enchilada.rules" <<'RULE'
-SUBSYSTEM=="misc", KERNEL=="fastrpc-*", ENV{ACCEL_MOUNT_MATRIX}+="-1, 0, 0; 0, -1, 0; 0, 0, -1"
+ACTION!="remove", SUBSYSTEM=="misc", KERNEL=="fastrpc-sdsp", ENV{ACCEL_MOUNT_MATRIX}="-1, 0, 0; 0, -1, 0; 0, 0, -1", ENV{IIO_SENSOR_PROXY_TYPE}+="ssc-accel", TAG+="systemd", ENV{SYSTEMD_WANTS}+="hexagonrpcd.service"
 RULE
 
 sed -i -e 's/ImageId=BengalOS/ImageId=Tuxphone/' -e '/^RootPassword=/d' -e 's/bengalos-splash/tuxphone/' -e '/^        bengalos-base$/a\        waydroid' mkosi.conf
@@ -265,19 +279,18 @@ replace(p, "        bengalos-firmware-qcom\n        bengalos-hw-support-qcom\n",
 """)
 replace(p, "        bengalos-firmware-qcom\n        bengalos-hw-support-qcom-initramfs\n", "        bengalos-firmware-qcom\n        systemd-container\n")
 PYTHON
-# Keep the existing nested-GPT discovery rule while systemd issue 42667 remains
-# unverified on real hardware. No firmware symlinks.
-for tree in mkosi.extra mkosi.initrd.conf/mkosi.extra; do
-  install -d "$tree/usr/lib/udev/rules.d"
-  cat >"$tree/usr/lib/udev/rules.d/98-mark-subpartitions-workaround.rules" <<'RULE'
-# Existing Android subpartition discovery compatibility (systemd issue 42667).
-SUBSYSTEM=="block", ENV{ID_CDROM}!="1", ENV{ID_PART_GPT_AUTO_ROOT_DISK_NEEDS_LOOP}=="1", ENV{SYSTEMD_WANTS}+="systemd-loop@.service"
-RULE
-done
+# Debian systemd 263-1 includes upstream nested-GPT partition discovery.
+# Verify the actual target /usr and UKI initrd rules in the final image audit;
+# do not ship the broader historical compatibility rule in either tree.
 # Preserve the previous zram settings as local configuration.
 install -d mkosi.extra/usr/lib/systemd/zram-generator.conf.d
 printf '[zram0]\nzram-fraction = 2.0\nmax-zram-size = none\n' >mkosi.extra/usr/lib/systemd/zram-generator.conf.d/90-tuxphone.conf
 fi
+# Both root and initrd can inherit the obsolete rule from the retained
+# Qualcomm initramfs support package. Retire that exact file at build time.
+for hooks in mkosi.postinst.d mkosi.initrd.conf/mkosi.postinst.d; do
+  install -Dm755 "$mobile/retire-nested-gpt.chroot" "$hooks/099-tuxphone-nested-gpt.chroot"
+done
 rm mkosi.sandbox/etc/apt/preferences.d/00-phosh-priority
 cp -a mkosi.profiles/phosh mkosi.profiles/tuxphone
 cd mkosi.profiles/tuxphone
@@ -431,15 +444,6 @@ install -Dm644 "$mobile/timezone.rules" mkosi.extra/usr/share/polkit-1/rules.d/1
 install -Dm644 "$mobile/update.rules" mkosi.extra/usr/share/polkit-1/rules.d/20-tuxphone-update.rules
 install -Dm755 "$mobile/update_authorization.py" "$lib/tuxphone/update_authorization.py"
 install -Dm755 "$mobile/ota_sleep_guard.py" "$lib/tuxphone/ota_sleep_guard.py"
-install -Dm644 "$mobile/boot_menu.py" "$lib/tuxphone/boot_menu.py"
-install -Dm644 "$mobile/tuxphone-boot-menu.service" "$lib/systemd/system/tuxphone-boot-menu.service"
-# A regular vendor drop-in survives mkosi's extra-tree staging and OTA.
-# Pull in the migration even on an existing ESP with old writable /etc.
-install -d "$lib/systemd/system/multi-user.target.d"
-cat >"$lib/systemd/system/multi-user.target.d/90-tuxphone-boot-menu.conf" <<'UNIT'
-[Unit]
-Wants=tuxphone-boot-menu.service
-UNIT
 install -Dm644 "$mobile/tuxphone-ota-sleep-guard.service" "$lib/systemd/system/tuxphone-ota-sleep-guard.service"
 install -Dm644 "$mobile/sysupdated-sleep-guard.conf" "$lib/systemd/system/systemd-sysupdated.service.d/20-tuxphone-sleep-guard.conf"
 cat >mkosi.extra/etc/xdg/kscreenlockerrc <<'LOCK'

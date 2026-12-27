@@ -81,7 +81,7 @@ with socket.socket(socket.AF_UNIX) as client:
                 break
 """
 
-CHECK = """
+CHECK = r"""
 set -e
 . /usr/lib/os-release
 test "$ID" = tuxphone
@@ -113,25 +113,18 @@ test -n "$mobile_settings_desktop"
 test -f "$mobile_settings_desktop"
 ! grep -qx 'Hidden=true' "$mobile_settings_desktop"
 python3 -I - <<'PYSETTINGS'
-import sys
 from pathlib import Path
-sys.path.insert(0, "/usr/lib/tuxphone")
-import settings_launchers as settings
 source=Path("/usr/share/applications")
-overrides=Path("/usr/lib/tuxphone/desktop-data/applications")
-launchers=[p for p in source.glob("*.desktop")
-           if settings.is_desktop_launcher(p.name,p.read_text())]
+ids=("systemsettings.desktop","kdesystemsettings.desktop","systemsettings6.desktop",
+     "org.kde.systemsettings.desktop","org.kde.systemsettings6.desktop")
+launchers=[source / name for name in ids if (source / name).is_file()]
 assert launchers
-for source_entry in launchers:
-    item=overrides/source_entry.name
-    original=settings.entry(source_entry.read_text())
-    if original.get("Hidden") == "true" and (not original.get("Name") or not original.get("Exec")):
-        continue
-    assert item.is_file(),item
-    fields=settings.entry(item.read_text())
-    assert fields.get("NoDisplay") == "true" and fields.get("Hidden") != "true",item
-    assert fields.get("Name") == original.get("Name") and fields.get("Exec") == original.get("Exec"),item
-assert not any(overrides.glob("kcm_*.desktop"))
+for item in launchers:
+    primary=item.read_text().split("[Desktop Entry]",1)[1].split("\n[",1)[0]
+    assert "Hidden=true" in primary.splitlines(),item
+assert not Path("/usr/lib/tuxphone/settings_launchers.py").exists()
+overrides=Path("/usr/lib/tuxphone/desktop-data/applications")
+assert not any((overrides/name).exists() for name in ids)
 PYSETTINGS
 test -x /usr/lib/tuxphone/qa/tuxphone-settings-menu
 # Plasma Mobile games must not be preinstalled; users may add games later.
@@ -198,7 +191,9 @@ def ready(path, diagnose=False):
         sock.settimeout(20)
         sock.connect(path)
         with sock.makefile("rwb") as stream:
-            pid = call(stream, "guest-exec", path="/bin/sh", arg=["-c", CHECK])["pid"]
+            pid = call(stream, "guest-exec", path="/bin/sh",
+                       arg=["-c", ("set -x\n" if diagnose else "") + CHECK],
+                       **({"capture-output": True} if diagnose else {}))["pid"]
             for _ in range(20):
                 result = call(stream, "guest-exec-status", pid=pid)
                 if result["exited"]:
@@ -216,6 +211,9 @@ def ready(path, diagnose=False):
                                           15: "Guest entered emergency mode",
                                           16: "Direct Plasma login service is not masked"}[code])
                     if diagnose:
+                        for key in ("out-data", "err-data"):
+                            if result.get(key):
+                                print(base64.b64decode(result[key]).decode(errors="replace"), flush=True)
                         report(stream, """
                         systemctl --no-pager --failed
                         systemctl --no-pager status greetd.service home.mount plasma-mobile.service
@@ -339,11 +337,22 @@ def enter_setup(path, pin=None, old_pin=None):
 
         def check_avatar_size(ui):
             width, height = ui["avatarViewport"]
-            expected = min(4.3 * ui["avatarGridUnit"], height * 0.125, width * 0.28)
-            assert expected > 0
+            expected = 7 * ui["avatarGridUnit"]
+            frame = expected + 2 * ui["avatarFramePadding"]
+            assert ui["setupAvatarSquare"] and ui["loginAvatarSquare"]
             assert math.isclose(ui["setupAvatarDiameter"], expected), ui["setupAvatarDiameter"]
             assert math.isclose(ui["loginAvatarDiameter"], expected), ui["loginAvatarDiameter"]
-            print(f"Compact avatar: {width}×{height}, {expected:.2f} logical px", flush=True)
+            assert math.isclose(ui["setupAvatarFrameExtent"], frame)
+            assert math.isclose(ui["loginAvatarFrameExtent"], frame)
+            print(f"Native profile portrait: {width}×{height}, {expected:.2f} logical px, frame {frame:.2f}", flush=True)
+
+        def open_avatar():
+            ui = state(step=0)
+            if not ui["setupAvatarTouchable"]:
+                top, bottom = ui["setupFormTop"], ui["setupFormBottom"]
+                swipe(stream, 0.10, top + (bottom-top)*0.20, bottom - (bottom-top)*0.15)
+                ui = state(setupAvatarTouchable=True)
+            tap(stream, *ui["avatarChooser"])
 
         def select_row(picker, value):
             time.sleep(0.5)
@@ -404,7 +413,7 @@ def enter_setup(path, pin=None, old_pin=None):
             ui = state(step=0, setupKeyboardVisible=True)
             diameter = ui["setupAvatarDiameter"]
             check_avatar_size(ui)
-            tap(stream, *ui["avatarChooser"])
+            open_avatar()
             ui = state(avatarOpen=True, avatarPickerFits=True, setupKeyboardVisible=False,
                        setupAvatarDiameter=diameter)
             if not ui["avatarChoices"]:
@@ -423,23 +432,23 @@ def enter_setup(path, pin=None, old_pin=None):
                 # Return to the first row by reopening, using the actual back control.
                 tap(stream, *scrolled["closeAvatar"])
                 state(avatarOpen=False, avatarSelected=False)
-                tap(stream, *ui["avatarChooser"])
+                open_avatar()
                 ui=state(avatarOpen=True, avatarPickerFits=True)
             chosen = next(iter(ui["avatarChoices"]))
             if not re.fullmatch(r"[a-f0-9]{20}", chosen):
                 raise SystemExit("Invalid packaged avatar ID")
             tap(stream, *ui["avatarChoices"][chosen])
             ui = state(avatarOpen=False, avatarSelected=True)
-            tap(stream, *ui["avatarChooser"])
+            open_avatar()
             ui = state(avatarOpen=True)
             tap(stream, *ui["defaultAvatar"])
             ui = state(avatarOpen=False, avatarSelected=False)
-            tap(stream, *ui["avatarChooser"])
+            open_avatar()
             ui = state(avatarOpen=True)
             tap(stream, *ui["avatarChoices"][chosen])
             state(avatarOpen=False, avatarSelected=True)
             show_keyboard(0)
-            state(step=0, setupKeyboardVisible=True, setupAvatarDiameter=diameter)
+            state(step=0, setupKeyboardVisible=True, setupAvatarDiameter=diameter, setupInputVisible=True)
             print("Setup avatar retains its diameter through keyboard and picture selection", flush=True)
             capture("name")
             type_keys("y")
@@ -705,20 +714,9 @@ printf '%s\n' "$modules" | grep -q '^kcm_mobile_wifi '
 if printf '%s\n' "$modules" | grep -Eq '^kcm_(users|updates) '; then exit 1; fi
 """
     if phase != "fresh":
+        # Existing personal files stay byte-identical; no login migration.
         script += r"""
-session sh -ec '
-path="${XDG_DATA_HOME:-$HOME/.local/share}/applications/systemsettings.desktop"
-grep -qx "NoDisplay=true" "$path"
-grep -qx "X-Tuxphone-QA-Marker=preserved" "$path"
-'
-"""
-    if phase == "ota":
-        script += r"""
-session sh -ec '
-path="${XDG_DATA_HOME:-$HOME/.local/share}/applications/systemsettings6.desktop"
-grep -qx "NoDisplay=true" "$path"
-grep -qx "X-Tuxphone-QA-Marker=preserved" "$path"
-'
+sha256sum -c /var/lib/tuxphone/qa-existing-settings.sha256
 """
     output = {}
     if not guest_check(agent, script, timeout=150, output=output):
@@ -753,9 +751,18 @@ with tempfile.TemporaryDirectory() as tmp:
     override = high/"applications"/name
     override.write_text("[Desktop Entry]\nType=Application\nHidden=true\nNoDisplay=true\n")
     assert visible(), "Could not reproduce old KService Hidden tombstone failure"
-    override.write_text(original+"NoDisplay=true\n")
-    assert not visible(), "Valid NoDisplay override failed"
-    print("Reproduced invalid Hidden tombstone on native KService; complete NoDisplay override removes the launcher.")
+    override.unlink()
+    # Direct Hidden on the package-owned file avoids a lower visible entry.
+    (low/"applications"/name).write_text(original+"Hidden=true\n")
+    assert not visible(), "Canonical Hidden entry did not suppress launcher"
+    # A deliberately visible user entry has standard XDG precedence.
+    (home/"applications").mkdir()
+    user=home/"applications"/name
+    user.write_text(original)
+    assert visible(), "Native KService did not reproduce user override precedence"
+    user.write_text(original+"NoDisplay=true\n")
+    assert not visible(), "Previously hidden user entry became visible"
+    print("Native KService: canonical Hidden suppresses the package launcher; explicit visible user override takes precedence; existing hidden entry stays hidden.")
 PYREPRO
 """
         if not guest_check(agent, reproduction, timeout=120, output=output):
@@ -764,13 +771,9 @@ PYREPRO
         print(output, flush=True)
 
 
-def seed_stale_settings_override(agent, alias="systemsettings.desktop"):
-    # Simulate a homescreen menu editor saving an older, visible copy in
-    # encrypted home. Rebuild the actual KDE cache so the before/after
-    # regression is exercised even when both OTA images have the new code.
+def seed_existing_settings_override(agent, alias="systemsettings.desktop"):
+    """Fixture only: retain an already-hidden personal entry and its exact bytes."""
     assert alias in {"systemsettings.desktop", "systemsettings6.desktop"}
-    # Use a separate, newly created alias before OTA, rather than overwriting
-    # the earlier already migrated file and relying on a cache mtime change.
     script = SETTINGS_SESSION + f"\nalias={alias}\n" + r"""
 session python3 -I - "$alias" <<'PYSEED'
 import os, sys
@@ -780,36 +783,21 @@ lines = source.splitlines()
 start = lines.index("[Desktop Entry]")
 end = next((i for i in range(start+1,len(lines)) if lines[i].startswith("[")),len(lines))
 group = [line for line in lines[start+1:end] if not line.startswith(("Hidden=","NoDisplay=","X-Tuxphone-QA-Marker="))]
-group.extend(("NoDisplay=false","X-Tuxphone-QA-Marker=preserved"))
+group.extend(("NoDisplay=true","X-Tuxphone-QA-Marker=preserved"))
 data = Path(os.environ.get("XDG_DATA_HOME") or Path.home()/".local/share")
 path = data/"applications"/sys.argv[1]
 path.parent.mkdir(parents=True,exist_ok=True)
 path.write_text("\n".join(lines[:start+1]+group+lines[end:])+"\n")
 PYSEED
-echo "Seeded legacy launcher: $alias"
-session sh -ec 'printf "Native Plasma menu prefix: %s\n" "$XDG_MENU_PREFIX"'
-if ! session kbuildsycoca6 --noincremental; then
-    echo "Native KDE cache rebuild failed for $alias" >&2
-    exit 1
-fi
-# A real native menu query must see this exact conflicting launcher now,
-# while all required mobile apps still exist. The QA binary checks them
-# before returning the desktop visibility error. Print all native output.
-status=0
-session /usr/lib/tuxphone/qa/tuxphone-settings-menu >/tmp/qa-settings-before 2>&1 || status=$?
-cat /tmp/qa-settings-before
-if test "$status" -ne 1; then
-    echo "Could not confirm seeded stale desktop launcher: native status $status" >&2
-    exit 1
-fi
-grep -F "Required mobile Settings, Angelfish and Tuxupdate are visible." /tmp/qa-settings-before
-grep -F "Desktop System Settings is still visible in the native Folio menu: \"$alias\"" /tmp/qa-settings-before
+path=$(session sh -ec 'printf "%s/applications/%s\n" "${XDG_DATA_HOME:-$HOME/.local/share}" "$1"' settings "$alias")
+sha256sum "$path" >>/var/lib/tuxphone/qa-existing-settings.sha256
+session /usr/lib/tuxphone/qa/tuxphone-settings-menu
 """
     output = {}
     if not guest_check(agent, script, timeout=120, output=output):
         print(output, flush=True)
-        raise SystemExit("Could not seed the native stale Settings launcher/cache")
-    print("Seeded real stale desktop Settings launcher and cache:", output, flush=True)
+        raise SystemExit("Could not seed existing hidden Settings launcher")
+    print("Existing hidden user launcher retained; native mobile menu remains correct:", output, flush=True)
 
 
 def check_plasma(path, phase="fresh"):
@@ -843,7 +831,7 @@ def check_plasma(path, phase="fresh"):
     pgrep -u user -fx '(/usr/bin/)?plasma-keyboard( .*)?' >/dev/null || exit 25
     datadirs=$(tr '\\000' '\\n' <"/proc/$pid/environ" | sed -n 's/^XDG_DATA_DIRS=//p' | head -1)
     case ":$datadirs:" in *:/usr/lib/tuxphone/desktop-data:*) ;; *) exit 35 ;; esac
-    test -s /home/user/.cache/tuxphone/settings-menu-v2 || exit 35
+    test ! -e /usr/lib/tuxphone/settings_launchers.py || exit 35
     """
     last = None
     deadline = time.monotonic() + 840
@@ -1767,7 +1755,7 @@ def change_language(path, pin, old_pin=None):
         sock.settimeout(45)
         sock.connect(path)
         with sock.makefile("rwb") as agent:
-            seed_stale_settings_override(agent)
+            seed_existing_settings_override(agent)
             if not guest_check(agent, """
                 set -eu
                 grep -qx de_CH /var/lib/tuxphone/locale
@@ -1892,19 +1880,21 @@ def ota_update(path, pin, vm):
         sock.settimeout(40)
         sock.connect(path)
         with sock.makefile("rwb") as agent:
-            seed_stale_settings_override(agent, "systemsettings6.desktop")
+            seed_existing_settings_override(agent, "systemsettings6.desktop")
             stage = r'''
                 exec >/dev/ttyAMA0 2>&1
                 set -eux
                 . /usr/lib/os-release
                 test "$VERSION_ID" = "$1"
-                # Simulate an old installation that received only OTA updates,
-                # retaining the exact original one-second ESP template.
-                systemctl show -p Wants --value multi-user.target | tr ' ' '\n' | grep -Fxq tuxphone-boot-menu.service
-                test -f /var/lib/tuxphone/boot-menu-default-v1
-                printf '# Wait a bit so we can select debug entries\ntimeout 1\n' >/boot/loader/loader.conf
-                rm /var/lib/tuxphone/boot-menu-default-v1
-                grep -qx 'timeout 1' /boot/loader/loader.conf
+                # The old migration is retired. An existing installation can
+                # retain a custom timeout or the original one-second default.
+                # Exercise an actual custom ESP plus a historical marker on a
+                # signed legacy-home OTA, and verify byte-for-byte preservation.
+                printf '# User-selected boot menu\ntimeout 7\neditor no\n' >/boot/loader/loader.conf
+                sha256sum /boot/loader/loader.conf >/var/lib/tuxphone/boot-menu-config.sha256
+                printf 'old shipped default migrated to five seconds\n' >/var/lib/tuxphone/boot-menu-default-v1
+                sha256sum /var/lib/tuxphone/boot-menu-default-v1 >/var/lib/tuxphone/boot-menu-marker.sha256
+                grep -qx 'timeout 7' /boot/loader/loader.conf
                 setpriv --reuid=user --regid=user --init-groups sh -ec '
                     printf "%s\n" "$1" >/home/user/ota-test-marker
                 ' marker "$1"
@@ -1989,15 +1979,16 @@ else:
                 test "$(sed -n 's/^VERSION_ID=//p' /usr/lib/os-release | tr -d '"')" = "$1"
                 owner /usr/bin/env SYSTEMD_BUS_TIMEOUT=2min /usr/bin/updatectl check | grep -F -- "$2"
                 owner /usr/bin/updatectl update
-                # Model an existing KDE user's config and reminder dismissal on
-                # the old slot; the signed OTA must mask only the stock module.
+                # Model existing current reminder state and obsolete KDE date
+                # keys. The signed OTA must preserve state and mask only the stock module.
                 owner systemctl --user stop tuxphone-donation.timer tuxphone-donation.service
                 owner --expand-environment=no /bin/sh -ec '
                     mkdir -p "$HOME/.config" "$HOME/.local/state"
                     printf "\n[Module-donationmessage]\nautoload=true\n[TuxphoneDonationQA]\nKeep=yes\n" >>"$HOME/.config/kded5rc"
                     kwriteconfig6 --file "$HOME/.local/state/plasmashellstaterc" --group General --key SystemInstallDate "$(date -d "-60 days" +%F)"
                     kwriteconfig6 --file "$HOME/.local/state/plasmashellstaterc" --group ShowDonationMessage --key yearLastSuppressedOrDonated "$(date +%Y)"
-                    rm -f "$HOME/.local/state/tuxphone/donation.json"
+                    mkdir -p "$HOME/.local/state/tuxphone"
+                    printf "{\"first_seen\":\"%s\",\"last_shown\":\"%s\",\"last_year\":%s}\n" "$(date -d "-60 days" +%F)" "$(date +%F)" "$(date +%Y)" >"$HOME/.local/state/tuxphone/donation.json"
                 '
                 systemctl is-active tuxupdate-provider.socket
                 test -z "$(find /home/user/.cache/tuxupdate -name 'ota-*.part' -print -quit 2>/dev/null)"
@@ -2067,7 +2058,9 @@ else:
                 ("persisted terminal color scheme", "grep -qx colorScheme=BreezeModified /home/user/.config/qmlkonsolerc"),
                 ("sudoers syntax", "visudo -c"),
                 ("previous boot entry", f"bootctl list --no-pager | grep -Fq Tuxphone_{old_version}"),
-                ("boot menu legacy ESP migrated", "grep -qx \'timeout 5\' /boot/loader/loader.conf && test -f /var/lib/tuxphone/boot-menu-default-v1"),
+                ("custom boot menu ESP preserved", "sha256sum -c /var/lib/tuxphone/boot-menu-config.sha256 && grep -qx 'timeout 7' /boot/loader/loader.conf"),
+                ("historical bookkeeping marker preserved", "sha256sum -c /var/lib/tuxphone/boot-menu-marker.sha256"),
+                ("obsolete boot menu service absent", "test ! -e /usr/lib/tuxphone/boot_menu.py && test ! -e /usr/lib/systemd/system/tuxphone-boot-menu.service && test ! -e /usr/lib/systemd/system/multi-user.target.d/90-tuxphone-boot-menu.conf && wants=$(systemctl show -p Wants --value multi-user.target) && test -n \"$wants\" && ! printf '%s\\n' \"$wants\" | tr ' ' '\\n' | grep -Fxq tuxphone-boot-menu.service"),
                 ("updated /usr mount", "findmnt --nofsroot -n -M /usr -o SOURCE"),
             )
             failed = []
@@ -2099,6 +2092,222 @@ else:
     print(f"Verified signed OTA {old_version} -> {new_version}, existing PIN login and home data.", flush=True)
 
 
+def delete_fixture_backend(stream, timeout=60):
+    """Wait for QEMU's asynchronous PCI unplug to release this QA node."""
+    node = "qa-nested-gpt"
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            call(stream, "blockdev-del", **{"node-name": node})
+            return
+        except RuntimeError as error:
+            # A guest's partition links disappear before QEMU finishes the
+            # device deletion. Retrying this exact transient is safe; every
+            # other QMP error and a backend that never detaches fail the test.
+            if error.args != ({"class": "GenericError", "desc": "Node qa-nested-gpt is in use"},):
+                raise
+            if time.monotonic() >= deadline:
+                raise SystemExit("Disposable nested GPT backend remained in use after unplug")
+            time.sleep(0.5)
+
+
+def check_nested_gpt(path):
+    """Exercise the actual upstream udev rule on a real guest partition.
+
+    The extra disk is not the boot disk. Inject only the QA-specific
+    boot-UUID-derived flag after the native blkid probe has determined the
+    sector-size mismatch. The installed 99-systemd.rules must trigger the
+    real loop service and expose both inner GPT partitions. Physical boot
+    still verifies the genuine EFI boot-UUID discovery path.
+    """
+    from nested_gpt import create, OUTER_UUID
+    disk = Path(path).with_name("nested-gpt.raw")
+    create(disk)
+    rule = ('SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", '
+            'ENV{ID_PART_ENTRY_UUID}=="' + OUTER_UUID + '", '
+            'ENV{ID_PART_GPT_SECTOR_SIZE}=="4096", '
+            'ENV{ID_PART_GPT_AUTO_ROOT_DISK_NEEDS_LOOP}="1"')
+    setup = r"""
+set -eu
+test ! -e /usr/lib/udev/rules.d/98-mark-subpartitions-workaround.rules
+test ! -e /run/udev/rules.d/97-tuxphone-qa-nested.rules
+mkdir -p /run/udev/rules.d
+printf '%s\n' """ + shlex.quote(rule) + r""" >/run/udev/rules.d/97-tuxphone-qa-nested.rules
+udevadm control --reload
+"""
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(60)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            if not guest_check(agent, setup):
+                raise SystemExit("Could not prepare isolated nested GPT test fixture")
+            attached = False
+            try:
+                with qmp_connection(path) as qmp:
+                    call(qmp, "blockdev-add", driver="raw", **{"node-name":"qa-nested-gpt",
+                         "file":{"driver":"file","filename":str(disk)}})
+                    call(qmp, "device_add", driver="virtio-blk-pci", id="qa-nested-gpt-device",
+                         drive="qa-nested-gpt", bus="qa-gpt-port", serial="tuxphone-qa-nested")
+                    attached = True
+                check = r"""
+set -eu
+outer=/dev/disk/by-partlabel/Tuxphone-QA-Android-userdata
+esp=/dev/disk/by-partlabel/Tuxphone-QA-Nested-ESP
+root=/dev/disk/by-partlabel/Tuxphone-QA-Nested-root
+for n in $(seq 1 60); do
+    if test -b "$outer" && test -b "$esp" && test -b "$root"; then break; fi
+    sleep 1
+done
+test -b "$outer" && test -b "$esp" && test -b "$root"
+outer=$(readlink -f "$outer")
+case "$outer" in /dev/vd*[0-9]) ;; *) exit 2;; esac
+udevadm info --query=property --name="$outer" >/tmp/qa-nested-properties
+grep -Fx 'DEVTYPE=partition' /tmp/qa-nested-properties
+grep -Fx 'ID_PART_GPT_SECTOR_SIZE=4096' /tmp/qa-nested-properties
+grep -Fx 'ID_PART_GPT_AUTO_ROOT_DISK_NEEDS_LOOP=1' /tmp/qa-nested-properties
+grep -E '^SYSTEMD_WANTS=.*systemd-loop@[^ ]*\.service' /tmp/qa-nested-properties
+esp=$(readlink -f "$esp")
+root=$(readlink -f "$root")
+case "$esp:$root" in /dev/loop*p*:/dev/loop*p*) ;; *) exit 3;; esac
+esp_loop=$(lsblk -dn -o PKNAME "$esp")
+root_loop=$(lsblk -dn -o PKNAME "$root")
+test -n "$esp_loop" && test "$esp_loop" = "$root_loop"
+test "$(cat "/sys/class/block/$esp_loop/queue/logical_block_size")" = 4096
+backing=$(cat "/sys/class/block/$esp_loop/loop/backing_file")
+test "$(readlink -f "$backing")" = "$outer"
+echo "Native upstream nested GPT rule attached actual partition and exposed 4096-byte ESP/root partitions"
+"""
+                output = {}
+                if not guest_check(agent, check, timeout=120, output=output):
+                    print(output, flush=True)
+                    report(agent, "lsblk -o NAME,TYPE,LOG-SEC,PARTLABEL; systemctl list-units 'systemd-loop@*'; journalctl -b --no-pager -g systemd-loop | tail -60")
+                    raise SystemExit("Native upstream nested GPT discovery failed")
+                print(output["out-data"], flush=True)
+            finally:
+                # Only the QA fixture. No product rule or user state is touched.
+                cleanup = r"""
+set -eu
+rm -f /run/udev/rules.d/97-tuxphone-qa-nested.rules
+udevadm control --reload
+outer=/dev/disk/by-partlabel/Tuxphone-QA-Android-userdata
+if test -b "$outer"; then
+    outer=$(readlink -f "$outer")
+    case "$outer" in /dev/vd*[0-9]) ;; *) exit 4;; esac
+    unit=$(systemd-escape --path --template=systemd-loop@.service "$outer")
+    if systemctl is-active --quiet "$unit"; then systemctl stop "$unit"; fi
+fi
+"""
+                if not guest_check(agent, cleanup, timeout=60):
+                    raise SystemExit("Could not remove disposable QA udev rule/loop device")
+                if attached:
+                    with qmp_connection(path) as qmp:
+                        call(qmp, "device_del", id="qa-nested-gpt-device")
+                    if not guest_check(agent, r"""
+for n in $(seq 1 30); do
+    test ! -e /dev/disk/by-partlabel/Tuxphone-QA-Android-userdata && exit 0
+    sleep 1
+done
+exit 1
+""", timeout=45):
+                        raise SystemExit("Disposable nested GPT disk did not detach")
+                    with qmp_connection(path) as qmp:
+                        delete_fixture_backend(qmp)
+                    print("Disposable nested GPT loop, guest disk and QMP backend detached.", flush=True)
+
+
+
+def capture_tuxupdate(path):
+    """Optional genuine portrait of the installed app; no simulated update."""
+    unit = "tuxphone-qa-tuxupdate-capture.service"
+    lock = Path(__file__).resolve().parents[1] / "mobile/update-app.lock"
+    version = next(line.split("=", 1)[1] for line in lock.read_text().splitlines() if line.startswith("version="))
+    with socket.socket(socket.AF_UNIX) as sock, qmp_connection(path) as qmp:
+        sock.settimeout(60)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            session = r'''
+set -eu
+runtime="/run/user/$(id -u user)"
+pid=$(pgrep -u user -x plasmashell | head -1)
+display=$(tr '\000' '\n' <"/proc/$pid/environ" | sed -n 's/^WAYLAND_DISPLAY=//p')
+test -n "$display"
+lang=$(tr '\000' '\n' <"/proc/$pid/environ" | sed -n 's/^LANG=//p')
+test -n "$lang"
+as_user() {
+    runuser -u user -- env XDG_RUNTIME_DIR="$runtime" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" WAYLAND_DISPLAY="$display" "$@"
+}
+'''
+            attempted = False
+            try:
+                before = screenshot(qmp, path)
+                attempted = True
+                if not guest_check(agent, session + "test \"$(dpkg-query -W -f='${Version}' tuxupdate)\" = " + shlex.quote(version) + r'''
+as_user systemd-run --user --unit=tuxphone-qa-tuxupdate-capture --collect \
+    --property=Type=exec --setenv=QT_QPA_PLATFORM=wayland \
+    --setenv="WAYLAND_DISPLAY=$display" --setenv="LANG=$lang" --setenv=PLASMA_PLATFORM=phone:handset \
+    /usr/bin/tuxupdate
+'''):
+                    raise RuntimeError("Could not start installed Tuxupdate")
+                marker = "TUXPHONE-QA-TUXUPDATE-" + secrets.token_hex(8)
+                probe = r'''
+import dbus, os, sys, tempfile
+pid, marker = int(sys.argv[1]), sys.argv[2]
+source = """
+var matches = workspace.windowList().filter(function(w) {
+    return w.pid === %d && w.caption === "Tuxupdate";
+});
+if (matches.length === 1) {
+    workspace.activeWindow = matches[0];
+    if (workspace.activeWindow === matches[0])
+        print("%s");
+}
+""" % (pid, marker)
+bus = dbus.SessionBus()
+plugin = "tuxphone-qa-tuxupdate-" + str(os.getpid())
+with tempfile.NamedTemporaryFile(mode="w", suffix=".js", dir=os.environ["XDG_RUNTIME_DIR"]) as script:
+    script.write(source)
+    script.flush()
+    script_id = bus.call_blocking("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting",
+                                  "loadScript", "ss", (script.name, plugin), timeout=30)
+    assert int(script_id) >= 0
+    try:
+        bus.call_blocking("org.kde.KWin", "/Scripting/Script" + str(script_id),
+                          "org.kde.kwin.Script", "run", "", (), timeout=30)
+    finally:
+        bus.call_blocking("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting",
+                          "unloadScript", "s", (plugin,), timeout=30)
+'''
+                activation = session + '''
+pid=$(as_user systemctl --user show -p MainPID --value ''' + unit + ''')
+test "$pid" -gt 0
+for i in $(seq 1 5); do
+    as_user /usr/bin/python3 -I -c ''' + shlex.quote(probe) + ''' "$pid" ''' + shlex.quote(marker) + '''
+    if journalctl -b --no-pager _UID="$(id -u user)" -g ''' + shlex.quote(marker) + ''' | grep -Fq ''' + shlex.quote(marker) + '''; then exit 0; fi
+    sleep 2
+done
+exit 1
+'''
+                if not guest_check(agent, activation, timeout=120):
+                    raise RuntimeError("No confirmed active Tuxupdate window from its native process")
+                time.sleep(3)
+                width, height, pixels = screenshot(qmp, path)
+                if width >= height or pixels == before[2] or len(set(pixels[::3])) < 8:
+                    raise RuntimeError("Tuxupdate portrait frame not distinguishable")
+                folder = Path(os.environ.get("RUNNER_TEMP", tempfile.gettempdir())) / "greeter-screens"
+                folder.mkdir(exist_ok=True)
+                call(qmp, "screendump", filename=str(folder / "tuxupdate-native-portrait.png"), format="png")
+                print(f"Captured actual Tuxupdate {version} native portrait (no update data invented).", flush=True)
+            except (RuntimeError, SystemExit, OSError, ValueError) as error:
+                print("Optional Tuxupdate portrait not captured:", error, flush=True)
+            finally:
+                if attempted and not guest_check(agent, session +
+                    "if as_user systemctl --user is-active --quiet " + unit +
+                    "; then as_user systemctl --user stop " + unit + "; fi\n"
+                    "! as_user systemctl --user is-active --quiet " + unit):
+                    raise SystemExit("Could not safely close optional Tuxupdate QA window")
+
+
 def main():
     start_time = time.monotonic()
     with tempfile.TemporaryDirectory() as d:
@@ -2124,23 +2333,31 @@ def main():
                 time.sleep(5)
             else:
                 raise SystemExit("No confirmed graphical login within 510 seconds")
+            check_nested_gpt(path)
             test = (Path(__file__).resolve().parents[1] / 'tests/greeter.py').read_text()
             with socket.socket(socket.AF_UNIX) as sock:
                 sock.settimeout(60)
                 sock.connect(path)
                 with sock.makefile("rwb") as agent:
-                    if not guest_check(agent, "test -f /var/lib/tuxphone/boot-menu-default-v1 && "
-                                       "systemctl show -p Wants --value multi-user.target | tr ' ' '\\n' | grep -Fxq tuxphone-boot-menu.service"):
-                        report(agent, "systemctl status tuxphone-boot-menu.service --no-pager; "
-                                      "journalctl -b -u tuxphone-boot-menu.service --no-pager; "
+                    if not guest_check(agent, "grep -qx 'timeout 5' /boot/loader/loader.conf && "
+                                       "test \"$(grep -cE '^[[:space:]]*timeout[[:space:]]' /boot/loader/loader.conf)\" = 1 && "
+                                       "test ! -e /usr/lib/tuxphone/boot_menu.py && "
+                                       "test ! -e /usr/lib/systemd/system/tuxphone-boot-menu.service && "
+                                       "test ! -e /usr/lib/systemd/system/multi-user.target.d/90-tuxphone-boot-menu.conf && "
+                                       "test ! -e /var/lib/tuxphone/boot-menu-default-v1 && "
+                                       "wants=$(systemctl show -p Wants --value multi-user.target) && "
+                                       "test -n \"$wants\" && ! printf '%s\\n' \"$wants\" | tr ' ' '\\n' | grep -Fxq tuxphone-boot-menu.service"):
+                        report(agent, "cat /boot/loader/loader.conf; "
+                                      "systemctl show -p Wants multi-user.target; "
                                       "findmnt --target /boot/loader/loader.conf -o TARGET,FSTYPE,OPTIONS,MAJ:MIN; "
                                       "bootctl --print-esp-path")
-                        raise SystemExit("Boot menu migration service did not complete on the fresh image")
+                        raise SystemExit("Fresh five-second boot menu or retirement check failed")
+                    print("Fresh ESP timeout is five seconds; legacy service and marker absent.", flush=True)
                     command = "runuser -u _greetd -- python3 -I - <<'PY'\n" + test + "\nPY"
                     output = {}
-                    # The five real PySide windows run on emulated ARM with
+                    # The real PySide windows run on emulated ARM with
                     # software rendering; allow enough time without skipping checks.
-                    if not guest_check(agent, command, timeout=240, output=output):
+                    if not guest_check(agent, command, timeout=360, output=output):
                         print(output, flush=True)
                         raise SystemExit("Offscreen greeter test failed")
             login_time = time.monotonic()
@@ -2154,6 +2371,8 @@ def main():
                 verify_keyboard_idle_inhibition(path)
                 check_wizard(path)
                 check_keyboard(path)
+                if not os.environ.get("TUXPHONE_OTA_DISK"):
+                    capture_tuxupdate(path)
             check_owner(path, pin)
             check_flathub(path, "login")
             check_donation(path, "login")

@@ -68,24 +68,15 @@ def eligible(today, state):
     )
 
 
-def migrated_state(today, state, install_date=None, kde_suppressed_year=None):
-    """Carry only dates forward; never change KDE's state or automatic settings."""
+def normalized_state(today, state):
+    """Validate current reminder dates without importing another reminder's history."""
     result = state.copy()
     first = parse_date(result.get("first_seen"))
     if first is None or first > today or first.year < 2024:
-        first = parse_date(install_date)
-        if first is None or first > today or first.year < 2024:
-            first = today
-        result["first_seen"] = first.isoformat()
+        result["first_seen"] = today.isoformat()
     last = parse_date(result.get("last_shown"))
-    # The older Tuxphone draft used an annual state. If an existing user
-    # already dismissed/donated via KDE this year, do not ask again immediately.
-    year = str(today.year)
-    if ("last_shown" in result and last is None) or (last and last > today) or (
-        last is None and (str(result.get("last_year")) == year or str(kde_suppressed_year) == year)
-    ):
+    if ("last_shown" in result and last is None) or (last and last > today):
         result["last_shown"] = today.isoformat()
-    result.pop("last_year", None)
     return result
 
 
@@ -251,18 +242,13 @@ def main():
         state = load_state(path)
         if state.get("opt_out") is True:
             return
-        plasma = root / "plasmashellstaterc"
-        migrated = migrated_state(
-            today, state,
-            read_kconfig(plasma, "General", "SystemInstallDate"),
-            read_kconfig(plasma, "ShowDonationMessage", "yearLastSuppressedOrDonated"),
-        )
-        if migrated != state:
-            save_state(path, migrated)
-        if not eligible(today, migrated):
+        current = normalized_state(today, state)
+        if current != state:
+            save_state(path, current)
+        if not eligible(today, current):
             return
         DBusGMainLoop(set_as_default=True)
-        notify(path, migrated, today, dbus.SessionBus())
+        notify(path, current, today, dbus.SessionBus())
 
 
 if __name__ == "__main__":

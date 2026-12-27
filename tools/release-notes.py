@@ -54,7 +54,7 @@ def render(repo, tag, head, tags):
 
 # The public notes are written for people, not as a list of commit messages.
 # Keep the old render() for the narrowly scoped legacy refresh workflow.
-LANGUAGES = ("fr", "it", "es", "nl", "pt", "ja", "de", "en")
+LANGUAGES = ("de", "en", "fr", "it", "es", "nl", "pt", "ja")
 NOTE_DIR = "tools/release-notes.d/"
 
 
@@ -189,9 +189,9 @@ def render_preview(repo, tag, head, tags):
         raise ValueError("Incomplete public release-note language templates")
     check_release(previous, head)
     changes = user_changes(previous, head)
-    # Preserve the German and English headings the existing installer parses.
-    # Place other languages and technical details before those two sections,
-    # so older installers never display an unrelated language in their pane.
+    # German and English come first, followed by the remaining six locales.
+    # Installer alpha.25 recognizes every heading independently; earlier
+    # published notes are left intact for the legacy binary's two-language parser.
     sections = []
     for lang in LANGUAGES:
         title, heading, update, fallback, ota, flash, thanks = data[lang]
