@@ -14,6 +14,9 @@ kcmutils_add_qml_kcm(kcm_tuxphone_profile)
 target_sources(kcm_tuxphone_profile PRIVATE users.cpp)
 target_link_libraries(kcm_tuxphone_profile PRIVATE Qt6::Quick Qt6::Concurrent KF6::CoreAddons KF6::KCMUtils KF6::I18n PkgConfig::SYSTEMD)
 ki18n_install(po)
+# One native UI control is shared by this KCM and the pre-session greeter.
+install(FILES portrait/qmldir portrait/ProfilePortrait.qml
+        DESTINATION "${KDE_INSTALL_QMLDIR}/org/spacefun/tuxphone")
 
 option(TUXPHONE_KCM_QA "Build the isolated installed-guest lifecycle probe" OFF)
 if(TUXPHONE_KCM_QA)

@@ -81,7 +81,31 @@ def partitions(f):
     return result
 
 
+def audit_boot_menu(esp):
+    """Verify the actual fresh FAT ESP, not only the source template."""
+    path = esp / "loader" / "loader.conf"
+    if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
+        raise ValueError("Missing regular loader configuration in fresh ESP")
+    # Exactly one timeout directive, the verified five-second default.
+    lines = [line for line in path.read_bytes().splitlines()
+             if re.match(rb"^[ \t]*timeout(?:[ \t]|$)", line)]
+    if lines != [b"timeout 5"]:
+        raise ValueError(f"Unexpected fresh ESP boot menu timeout: {lines!r}")
+
+
+def audit_retired_boot_menu(usr):
+    """No old timeout-writing service or helper may ship in immutable /usr."""
+    files = ("lib/tuxphone/boot_menu.py",
+             "lib/systemd/system/tuxphone-boot-menu.service",
+             "lib/systemd/system/multi-user.target.d/90-tuxphone-boot-menu.conf")
+    for name in files:
+        path = usr / name
+        if path.exists() or path.is_symlink():
+            raise ValueError(f"Retired boot menu migration still shipped: {name}")
+
+
 def audit(raw):
+    from audit_nested_gpt import audit_root, audit_uki
     usr = raw.with_suffix(".usr.raw")
     efi = raw.with_suffix(".efi")
     with raw.open("rb") as disk, tempfile.TemporaryDirectory() as tmp:
@@ -116,14 +140,21 @@ def audit(raw):
             try:
                 root = Path(tmp)
                 scan(root)
+                if fs == "erofs":
+                    audit_retired_boot_menu(root)
+                    audit_root(root / "lib/udev/rules.d")
                 if fs == "vfat":
+                    audit_boot_menu(root)
                     kernels = list((root / "EFI/Linux").glob("*.efi"))
                     if len(kernels) != 1:
                         raise ValueError("Expected one UKI")
                     subprocess.run(["cmp", kernels[0], efi], check=True)
             finally:
                 subprocess.run(["umount", tmp], check=True)
+    audit_uki(efi)
     print("SSH audit passed:", raw)
+    print("Fresh FAT ESP timeout 5 and retired boot-menu service absence verified:", raw)
+    print("Upstream nested GPT rules and absence of local workaround verified in /usr and UKI initrd:", raw)
 
 
 if __name__ == "__main__":

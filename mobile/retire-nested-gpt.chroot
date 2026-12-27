@@ -1,0 +1,21 @@
+#!/bin/sh
+# Build-only: BengalOS still ships this compatibility rule in its initramfs
+# support package, also installed in the SDM670/SC7280 final userspace.
+# Removal is safe only after verifying the upstream replacement is installed.
+set -eu
+rules=/usr/lib/udev/rules.d
+legacy=$rules/98-mark-subpartitions-workaround.rules
+grep -Fxq 'ENV{ID_PART_GPT_AUTO_ROOT_DISK_NEEDS_LOOP}!="1", GOTO="systemd_boot_disk_loop_end"' "$rules/99-systemd.rules"
+grep -Fxq 'ENV{ID_CDROM}=="1", ENV{SYSTEMD_WANTS}+="systemd-loop@.service"' "$rules/99-systemd.rules"
+grep -Fxq 'KERNEL!="loop*", ENV{DEVTYPE}=="partition", ENV{SYSTEMD_WANTS}+="systemd-loop@.service"' "$rules/99-systemd.rules"
+grep -Fxq 'ENV{DEVTYPE}=="partition", ENV{ID_PART_GPT_AUTO_ROOT_DISK_NEEDS_LOOP}=""' "$rules/60-persistent-storage.rules"
+if [ -e "$legacy" ] || [ -L "$legacy" ]; then
+    test -f "$legacy"
+    test ! -L "$legacy"
+    dpkg-query -S "$legacy" | grep -Fxq "bengalos-hw-support-qcom-initramfs: $legacy"
+    expected='SUBSYSTEM=="block", ENV{ID_CDROM}!="1", ENV{ID_PART_GPT_AUTO_ROOT_DISK_NEEDS_LOOP}=="1", ENV{SYSTEMD_WANTS}+="systemd-loop@.service"'
+    test "$(grep -vE '^[[:space:]]*(#|$)' "$legacy")" = "$expected"
+    rm -- "$legacy"
+    echo 'Retired obsolete BengalOS nested-GPT compatibility rule; upstream systemd verified.'
+fi
+test ! -e "$legacy" && test ! -L "$legacy"

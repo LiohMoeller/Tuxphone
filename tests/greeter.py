@@ -104,7 +104,8 @@ assert rendered.pixelColor(20,64).alpha() == 0
 assert rendered.pixelColor(0,0).alpha() == 0
 print("Opaque alpha PNGs fill all four circular edges; centred landscape/portrait crop and transparent artwork verified.",flush=True)
 
-for user, light, w, h in [('', False, 360, 640), ('', True, 412, 915), ('test', False, 360, 640), ('test', True, 412, 915),
+for user, light, w, h in [('', False, 320, 568), ('', False, 360, 640), ('', True, 412, 915),
+                          ('test', False, 320, 568), ('test', False, 360, 640), ('test', True, 412, 915),
                           ('test', False, 800, 400)]:
     login = Login()
     catalogue = avatars.catalogue() if not user else {}
@@ -142,8 +143,20 @@ for user, light, w, h in [('', False, 360, 640), ('', True, 412, 915), ('test', 
         window.advance()
         app.processEvents()
         diameter = json.loads(window.snapshot())['setupAvatarDiameter']
-        expected = min(4.3 * window.property('unit'), h * 0.125, w * 0.28)
-        assert math.isclose(diameter, expected) and diameter == window.property('setupAvatarExtent')
+        expected = 7 * window.property('unit')
+        state = json.loads(window.snapshot())
+        assert math.isclose(diameter, expected), state
+        assert state["setupAvatarSquare"] and state["loginAvatarSquare"]
+        assert math.isclose(state["setupAvatarFrameExtent"], expected + 2 * state["avatarFramePadding"])
+        assert math.isclose(state["setupAvatarFrameExtent"], state["loginAvatarFrameExtent"])
+        # Translated labels can wrap, but the native portrait itself never resizes.
+        for language in ("de_DE", "en_US", "fr_FR", "it_IT", "es_ES", "nl_NL", "pt_BR", "ja_JP"):
+            window.setProperty("language", language)
+            app.processEvents()
+            localized = json.loads(window.snapshot())
+            assert math.isclose(localized["setupAvatarDiameter"], expected), (language, localized)
+        window.setProperty("language", "de_CH")
+        app.processEvents()
         window.openPictureChooser()
         state = wait_snapshot(window, lambda s: s['avatarOpen'] and s['avatarPickerFits'] and s['avatarChoices'],
                               "Picture dialog did not open fully")
@@ -174,10 +187,22 @@ for user, light, w, h in [('', False, 360, 640), ('', True, 412, 915), ('test', 
         snapshot = wait_snapshot(window,lambda s:s["avatarLoaded"],"Returning owner avatar did not appear")
         assert snapshot['profileStacked']
         assert snapshot['avatarSize'] >= (3 if h > w else 2)
-        expected = min(4.3 * window.property('unit'), h * 0.125, w * 0.28)
+        expected = 7 * window.property('unit')
         assert math.isclose(snapshot['loginAvatarDiameter'], expected)
         assert math.isclose(snapshot['loginAvatarDiameter'], snapshot['setupAvatarDiameter'])
-    print(f'Compact avatar verified: {w}×{h}, {snapshot["loginAvatarDiameter"]:.2f} logical px ({"login" if user else "setup"})', flush=True)
+        assert snapshot["setupAvatarSquare"] and snapshot["loginAvatarSquare"]
+        assert math.isclose(snapshot["loginAvatarFrameExtent"], expected + 2 * snapshot["avatarFramePadding"])
+        assert math.isclose(snapshot["setupAvatarFrameExtent"], snapshot["loginAvatarFrameExtent"])
+        assert not window.findChild(QObject, "loginPortrait").property("interactive")
+        for language in ("de_DE", "en_US", "fr_FR", "it_IT", "es_ES", "nl_NL", "pt_BR", "ja_JP"):
+            window.setProperty("language", language)
+            app.processEvents()
+            localized = json.loads(window.snapshot())
+            assert localized["profileStacked"] and math.isclose(localized["loginAvatarDiameter"], expected), (language, localized)
+            assert len(localized["buttons"]) == 12 and all(0 < n < 1 for xy in localized["buttons"].values() for n in xy)
+        window.setProperty("language", "de_CH")
+        app.processEvents()
+    print(f'Native profile avatar frame: {w}×{h}, {snapshot["loginAvatarDiameter"]:.2f} logical px, frame {snapshot["loginAvatarFrameExtent"]:.2f} ({"login" if user else "setup"})', flush=True)
     keys = snapshot['buttons']
     assert len(keys) == 12 and all(0 < n < 1 for xy in keys.values() for n in xy)
     for step in ([4] if user else [2, 3]):

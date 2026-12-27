@@ -25,36 +25,36 @@ class DonationTests(unittest.TestCase):
         state["opt_out"] = True
         self.assertFalse(donation.eligible(self.today + dt.timedelta(days=3000), state))
 
-    def test_existing_install_and_annual_dismissal(self):
-        new = donation.migrated_state(self.today, {}, self.old)
-        self.assertEqual(new, {"first_seen": self.old})
-        self.assertTrue(donation.eligible(self.today, new))
-        old = {"first_seen": self.old, "last_year": 2026}
-        migrated = donation.migrated_state(self.today, old, self.old)
-        self.assertFalse(donation.eligible(self.today, migrated))
-        self.assertEqual(migrated["last_shown"], self.today.isoformat())
-        self.assertNotIn("last_year", migrated)
-        self.assertIn("last_year", old)  # input is not edited
-        dismissed = donation.migrated_state(self.today, {}, self.old, "2026")
-        self.assertFalse(donation.eligible(self.today, dismissed))
-        self.assertTrue(donation.eligible(self.today + dt.timedelta(days=30), dismissed))
-        # Do not reinterpret a stale annual KDE dismissal after the new year.
-        historical = donation.migrated_state(self.today, {}, self.old, "2025")
-        self.assertTrue(donation.eligible(self.today, historical))
-        # Do not keep postponing when a prior own prompt is already recorded.
-        repeat = donation.migrated_state(self.today + dt.timedelta(days=30), dismissed, self.old, "2026")
-        self.assertEqual(repeat, dismissed)
+    def test_current_history_unchanged_and_obsolete_keys_ignored(self):
+        current = {"first_seen": self.old, "last_shown": self.today.isoformat(), "opt_out": True}
+        self.assertEqual(donation.normalized_state(self.today, current), current)
+        self.assertFalse(donation.eligible(self.today, current))
+        current = {"first_seen": self.old, "last_shown": self.today.isoformat(), "last_year": 2026}
+        self.assertEqual(donation.normalized_state(self.today, current), current)
+        self.assertFalse(donation.eligible(self.today, current))
+        legacy_only = {"last_year": 2026}
+        fresh = donation.normalized_state(self.today, legacy_only)
+        self.assertEqual(fresh, {"last_year": 2026, "first_seen": self.today.isoformat()})
+        self.assertFalse(donation.eligible(self.today, fresh))
+        # Historical annual keys do not postpone or suppress a due current reminder.
+        due = {"first_seen": self.old, "last_year": 2026}
+        self.assertEqual(donation.normalized_state(self.today, due), due)
+        self.assertTrue(donation.eligible(self.today, due))
+        self.assertEqual(legacy_only, {"last_year": 2026})
 
     def test_fresh_install_bad_clock_or_dates(self):
-        fresh = donation.migrated_state(self.today, {}, "broken")
+        fresh = donation.normalized_state(self.today, {})
         self.assertEqual(fresh["first_seen"], self.today.isoformat())
         self.assertFalse(donation.eligible(self.today, fresh))
         self.assertFalse(donation.eligible(dt.date(2020, 12, 1), fresh))
         for stamp in ("2027-01-01", "bad"):
             state = {"first_seen": self.old, "last_shown": stamp}
-            repaired = donation.migrated_state(self.today, state, self.old)
+            repaired = donation.normalized_state(self.today, state)
             self.assertFalse(donation.eligible(self.today, repaired))
             self.assertEqual(repaired["last_shown"], self.today.isoformat())
+        for first in ("2027-01-01", "bad", "2023-01-01"):
+            self.assertEqual(donation.normalized_state(self.today, {"first_seen": first}),
+                             {"first_seen": self.today.isoformat()})
 
     def test_state_persistence_and_invalid_state(self):
         with tempfile.TemporaryDirectory() as root:

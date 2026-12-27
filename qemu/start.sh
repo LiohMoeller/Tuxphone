@@ -53,6 +53,7 @@ case "${1:-}" in
     # Exercise Linux evdev keycodes directly, including KEY_POWER.
     args+=(-device virtio-keyboard-pci -display none -serial stdio -nic none -device virtio-multitouch-pci
            -qmp "unix:$QGA_SOCKET.qmp,server=on,wait=off"
+           -device pcie-root-port,id=qa-gpt-port,chassis=42,slot=15
            -device virtio-serial-pci -chardev "socket,id=qga,path=$QGA_SOCKET,server=on,wait=off"
            -device "virtserialport,chardev=qga,name=org.qemu.guest_agent.0")
     if [[ -n ${TUXPHONE_OTA_DISK:-} ]]; then

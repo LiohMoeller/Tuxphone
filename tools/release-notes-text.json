@@ -1,4 +1,22 @@
 {
+  "de": [
+    "Deutsch",
+    "Änderungen",
+    "Aktualisieren oder neu installieren?",
+    "Für diese Version sind keine weiteren Änderungen für dich beschrieben. Die technische Entwicklung findest du oben.",
+    "Du nutzt Tuxphone bereits? Öffne Tuxupdate und prüfe, ob ein Update für dein Gerät angeboten wird. Sobald es verfügbar ist, kannst du es installieren, ohne deine persönlichen Dateien zu löschen.",
+    "Du möchtest Tuxphone zum ersten Mal installieren? Verwende Tuxphone Installer. Beim Flashen werden alle Daten auf deinem Telefon gelöscht. Sichere sie vorher auf einem anderen Gerät.",
+    "Tuxphone ist noch in der Preview-Phase. Danke, dass du es ausprobierst und mit uns weiterentwickelst!"
+  ],
+  "en": [
+    "English",
+    "Changes",
+    "Update or install?",
+    "No additional user-facing changes are listed for this build. You can find the technical history above.",
+    "Already using Tuxphone? Open Tuxupdate and check for an update for your device. When an update is offered, you can install it without erasing your personal files.",
+    "Installing Tuxphone for the first time? Use Tuxphone Installer. Flashing erases all data on your phone. Back up your files to another device first.",
+    "Tuxphone is still a preview. Thank you for trying it and helping us improve it!"
+  ],
   "fr": [
     "Français",
     "Nouveautés",
@@ -52,23 +70,5 @@
     "すでにTuxphoneをお使いですか？ Tuxupdateで、お使いの端末向けの更新があるか確認してください。更新が表示されたら、個人ファイルを消去せずにインストールできます。",
     "初めてインストールする場合はTuxphone Installerを使用してください。イメージの書き込みは電話内のすべてのデータを消去します。事前に別の端末へバックアップしてください。",
     "Tuxphoneはまだプレビュー版です。試していただき、改善にご協力くださりありがとうございます！"
-  ],
-  "de": [
-    "Deutsch",
-    "Änderungen",
-    "Aktualisieren oder neu installieren?",
-    "Für diese Version sind keine weiteren Änderungen für dich beschrieben. Die technische Entwicklung findest du oben.",
-    "Du nutzt Tuxphone bereits? Öffne Tuxupdate und prüfe, ob ein Update für dein Gerät angeboten wird. Sobald es verfügbar ist, kannst du es installieren, ohne deine persönlichen Dateien zu löschen.",
-    "Du möchtest Tuxphone zum ersten Mal installieren? Verwende Tuxphone Installer. Beim Flashen werden alle Daten auf deinem Telefon gelöscht. Sichere sie vorher auf einem anderen Gerät.",
-    "Tuxphone ist noch in der Preview-Phase. Danke, dass du es ausprobierst und mit uns weiterentwickelst!"
-  ],
-  "en": [
-    "English",
-    "Changes",
-    "Update or install?",
-    "No additional user-facing changes are listed for this build. You can find the technical history above.",
-    "Already using Tuxphone? Open Tuxupdate and check for an update for your device. When an update is offered, you can install it without erasing your personal files.",
-    "Installing Tuxphone for the first time? Use Tuxphone Installer. Flashing erases all data on your phone. Back up your files to another device first.",
-    "Tuxphone is still a preview. Thank you for trying it and helping us improve it!"
   ]
 }

@@ -58,7 +58,7 @@ assert "last_shown" not in s and not s.get("opt_out"), s
 PY
         ;;
     ota)
-        stage "checking preserved legacy configuration and migrated state"
+        stage "checking preserved current reminder state and unrelated KDE configuration"
         grep -Fx 'autoload=true' "${XDG_CONFIG_HOME:-$HOME/.config}/kded5rc"
         grep -Fx 'Keep=yes' "${XDG_CONFIG_HOME:-$HOME/.config}/kded5rc"
         # The timer was verified active above. Stop it before deliberately
@@ -75,12 +75,13 @@ today = datetime.date.today()
 assert (today-datetime.date.fromisoformat(s["first_seen"])).days >= 59, s
 assert s["last_shown"] == today.isoformat(), s
 assert not s.get("opt_out"), s
+assert str(s.get("last_year")) == str(today.year), s
 # For this disposable VM, make the next reminder due to exercise the
 # actual native notification path without changing the system clock.
 s["last_shown"] = (today-datetime.timedelta(days=31)).isoformat()
 p.write_text(json.dumps(s))
 PY
-        stage "legacy migration verified; observing native notification"
+        stage "current reminder state preserved; observing native notification"
         log=$(mktemp)
         dbus-monitor --session "type='method_call',interface='org.freedesktop.Notifications',member='Notify'" >"$log" 2>&1 &
         monitor=$!

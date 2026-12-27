@@ -20,67 +20,63 @@ KCM = DESKTOP.replace("Exec=systemsettings %u", "Exec=systemsettings kcm_users")
 
 
 class SettingsLauncherTests(unittest.TestCase):
-    def test_only_desktop_app_not_other_kcms(self):
-        self.assertTrue(settings.is_desktop_launcher("systemsettings.desktop", DESKTOP))
-        self.assertTrue(settings.is_desktop_launcher("kdesystemsettings.desktop", DESKTOP))
-        self.assertTrue(settings.is_desktop_launcher("old-copy.desktop", DESKTOP))
-        self.assertFalse(settings.is_desktop_launcher(settings.MOBILE_ID, MOBILE))
-        self.assertFalse(settings.is_desktop_launcher("kcm_users.desktop", KCM))
-        self.assertFalse(settings.is_desktop_launcher("kcm_tuxphone_backup.desktop", KCM))
-        self.assertFalse(settings.is_desktop_launcher("other.desktop", MOBILE + "\nTryExec=systemsettings"))
-
-    def test_valid_complete_overrides_keep_originals(self):
-        with tempfile.TemporaryDirectory() as temp:
-            source, destination = Path(temp) / "source", Path(temp) / "override"
-            source.mkdir()
-            for name, body in (("systemsettings.desktop", DESKTOP), ("kdesystemsettings.desktop", DESKTOP),
-                               (settings.MOBILE_ID, MOBILE), ("kcm_users.desktop", KCM),
-                               ("kcm_tuxphone_profile.desktop", KCM)):
-                (source / name).write_text(body)
-            self.assertEqual(settings.install_overrides(source, destination),
-                             ["kdesystemsettings.desktop", "systemsettings.desktop"])
-            for path in destination.iterdir():
-                data = path.read_text()
-                self.assertEqual(settings.entry(data)["NoDisplay"], "true")
-                self.assertNotEqual(settings.entry(data).get("Hidden"), "true")
-                self.assertIn("Name[de]=Systemeinstellungen", data)
-                self.assertIn("[Desktop Action Example]", data)
-                self.assertIn("Exec=systemsettings kcm_users", data)
-                self.assertEqual((source / path.name).read_text(), DESKTOP)
-
-    def test_old_user_override_preserves_metadata_and_other_apps(self):
-        with tempfile.TemporaryDirectory() as temp:
-            data = Path(temp)
-            path = data / "systemsettings.desktop"
-            other = data / "kcm_tuxphone_backup.desktop"
-            path.write_text(DESKTOP)
-            other.write_text(KCM)
-            self.assertTrue(settings.migrate_user_overrides(data))
-            self.assertEqual(path.read_text(), DESKTOP.replace("NoDisplay=false", "NoDisplay=true"))
-            self.assertEqual(other.read_text(), KCM)
-            self.assertFalse(settings.migrate_user_overrides(data))
-
-    def test_existing_symlink_target_is_never_modified(self):
+    def test_canonical_static_hidden_preserves_every_other_byte(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            source = root / "source.desktop"
-            source.write_text(DESKTOP)
-            apps = root / "applications"
+            apps = root / "system-applications"
+            home = root / "user-applications"
             apps.mkdir()
-            path = apps / "systemsettings.desktop"
-            path.symlink_to(source)
-            self.assertTrue(settings.migrate_user_overrides(apps))
-            self.assertFalse(path.is_symlink())
-            self.assertTrue(path.with_name(path.name + ".tuxphone-original").is_symlink())
-            self.assertEqual(source.read_text(), DESKTOP)
-            self.assertEqual(settings.entry(path.read_text())["NoDisplay"], "true")
+            home.mkdir()
+            untouched = {settings.MOBILE_ID: MOBILE, "kcm_users.desktop": KCM,
+                         "kcm_tuxphone_profile.desktop": KCM, "my-copy.desktop": DESKTOP}
+            desktop_ids = ["systemsettings.desktop", "kdesystemsettings.desktop"]
+            for name, body in {**untouched, **dict.fromkeys(desktop_ids, DESKTOP)}.items():
+                (apps / name).write_text(body)
+            # A personal copy, even with the same canonical ID, is untouched.
+            (home / desktop_ids[0]).write_text(DESKTOP)
+            self.assertEqual(settings.install_hidden(apps), sorted(desktop_ids))
+            expected = DESKTOP.replace("[Desktop Entry]\n", "[Desktop Entry]\nHidden=true\n", 1)
+            for name in desktop_ids:
+                self.assertEqual((apps / name).read_text(), expected)
+            for name, body in untouched.items():
+                self.assertEqual((apps / name).read_text(), body)
+            self.assertEqual((home / desktop_ids[0]).read_text(), DESKTOP)
+            self.assertEqual(settings.install_hidden(apps), sorted(desktop_ids))
+            self.assertEqual((apps / desktop_ids[0]).read_text(), expected)
 
-    def test_valid_override_not_hidden_tombstone(self):
-        data = settings.no_display(DESKTOP.replace("NoDisplay=false", "Hidden=true"), valid_override=True)
-        fields = settings.entry(data)
-        self.assertEqual(fields["NoDisplay"], "true")
-        self.assertEqual(fields["Hidden"], "false")
-        self.assertEqual(fields["Exec"], "systemsettings %u")
+    def test_existing_flags_and_line_endings(self):
+        original = DESKTOP.replace("NoDisplay=false", "NoDisplay=false\nHidden=false")
+        self.assertEqual(settings.hidden(original), original.replace("Hidden=false","Hidden=true"))
+        crlf = DESKTOP.replace("\n", "\r\n")
+        self.assertEqual(settings.hidden(crlf), crlf.replace("[Desktop Entry]\r\n", "[Desktop Entry]\r\nHidden=true\r\n", 1))
+        self.assertEqual(settings.hidden("[Desktop Entry]\nHidden=true\n"), "[Desktop Entry]\nHidden=true\n")
+        with self.assertRaises(ValueError):
+            settings.hidden("[Desktop Entry]\nType=Directory\n")
+
+    def test_alias_within_exact_ids_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "systemsettings.desktop"
+            source.write_text(DESKTOP)
+            alias = root / "kdesystemsettings.desktop"
+            alias.symlink_to(source.name)
+            self.assertEqual(settings.install_hidden(root), [alias.name, source.name])
+            self.assertEqual(settings.entry(source.read_text())["Hidden"], "true")
+            self.assertTrue(alias.is_symlink())
+            alias.unlink()
+            mobile = root / settings.MOBILE_ID
+            mobile.write_text(MOBILE)
+            alias.symlink_to(mobile.name)
+            with self.assertRaises(ValueError):
+                settings.install_hidden(root)
+            self.assertEqual(mobile.read_text(), MOBILE)
+
+    def test_no_canonical_launcher_fails_closed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / settings.MOBILE_ID).write_text(MOBILE)
+            with self.assertRaises(ValueError):
+                settings.install_hidden(root)
 
 
 if __name__ == "__main__":

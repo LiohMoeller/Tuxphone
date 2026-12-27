@@ -40,3 +40,9 @@ all eight languages with both LF and CRLF. Before uploading a release the
 publication job also checks the actual generated Markdown through that parser.
 A missing translation, missing entry, broken heading or parser mismatch stops
 publication; a truly note-less maintenance build has neutral, factual text.
+
+For future Preview releases, Deutsch and English must appear first, followed by
+Français, Italiano, Español, Nederlands, Português (Brasil) and 日本語. The
+language navigation uses the same order. Installer alpha.25 and later
+understand all eight headings; leave the order of older published Preview
+notes unchanged to keep the older bilingual parser working.

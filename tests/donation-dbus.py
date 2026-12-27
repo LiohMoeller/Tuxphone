@@ -165,16 +165,26 @@ def main():
         run_child(env, server)
         assert json.loads(p.read_text())["first_seen"] == TODAY.isoformat()
         assert not link.exists()
-        # Existing KDE annual dismissal/donation is conservatively respected.
+        # Old KDE date keys are ignored, not deleted or imported. A missing
+        # current Tuxphone state begins the normal fresh grace period.
         p.unlink()
-        plasma.write_text(f"[General]\nSystemInstallDate={OLD}\n[ShowDonationMessage]\nyearLastSuppressedOrDonated={TODAY.year}\n")
+        prior_plasma = f"[General]\nSystemInstallDate={OLD}\n[ShowDonationMessage]\nyearLastSuppressedOrDonated={TODAY.year}\n"
+        plasma.write_text(prior_plasma)
         run_child(env, server)
-        assert json.loads(p.read_text())["last_shown"] == TODAY.isoformat()
+        assert json.loads(p.read_text()) == {"first_seen": TODAY.isoformat()}
+        assert plasma.read_text() == prior_plasma
         assert not link.exists()
-        # A legacy profile with the KDE module unexpectedly running must never
-        # receive a second simultaneous notification.
-        p.unlink()
-        plasma.write_text(f"[General]\nSystemInstallDate={OLD}\n")
+        # Existing current valid history and explicit opt-out are preserved.
+        current = {"first_seen": OLD, "last_shown": TODAY.isoformat(), "opt_out": True}
+        p.write_text(json.dumps(current))
+        prior_state = p.read_bytes()
+        run_child(env, server)
+        assert p.read_bytes() == prior_state
+        # If the native KDE module is unexpectedly running, a due current
+        # reminder must never display a second simultaneous notification.
+        def due():
+            p.write_text(json.dumps({"first_seen": OLD}))
+        due()
         daemon.modules.append("donationmessage")
         run_child(env, server)
         assert "last_shown" not in json.loads(p.read_text())
@@ -194,7 +204,7 @@ def main():
             "ja": ("Tuxphone を支援する", "支援する", "今後表示しない"),
         }
         for lang, (title, support, never) in labels.items():
-            p.unlink(missing_ok=True)
+            due()
             link.unlink(missing_ok=True)
             env["LANGUAGE"] = lang
             call = run_child(env, server, "support", parallel=lang == "de")
@@ -211,21 +221,22 @@ def main():
             link.unlink()
             run_child(env, server)  # immediate restart cannot spam
             assert not link.exists()
-        p.unlink()
+        due()
         run_child(env, server, "default")
         assert json.loads(link.read_text())[-1].endswith("/ja/#support")
         link.unlink()
-        p.unlink()
+        due()
         run_child(env, server, "never")
         assert json.loads(p.read_text())["opt_out"] is True
         assert not link.exists()
         run_child(env, server)
-        p.unlink()
+        due()
         run_child(env, server, "closed")
         assert json.loads(p.read_text())["last_shown"] == TODAY.isoformat()
         assert not link.exists()
         run_child(env, server)
         assert user_config.read_text() == prior
+        assert plasma.read_text() == prior_plasma
         assert read("kded5rc", "Module-networkmanagement", "autoload", "false") == "true"
         print("Native KConfig old-user precedence, all 8 localized Notify payloads, real session D-Bus actions, opt-out, monthly guard, and duplicate lock passed.")
 

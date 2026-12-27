@@ -92,16 +92,16 @@ def test_notes():
             assert "Make Tuxphone your own" in friendly
             assert "Flashing erases all data" in friendly
             assert "Beim Flashen werden alle Daten" in friendly
-            assert friendly.index("<details>") < friendly.index("## Français")
+            assert friendly.index("<details>") < friendly.index("## Deutsch")
+            expected_order = ["Deutsch", "English", "Français", "Italiano", "Español",
+                              "Nederlands", "Português (Brasil)", "日本語"]
+            assert re.findall(r"^## (.+)$", friendly, re.M) == expected_order
+            navigation = friendly.splitlines()[0]
+            assert re.findall(r"\[([^\]]+)\]\(", navigation) == expected_order
+            # Test the actual alpha.25 parser, which recognizes all eight
+            # sections regardless of order; no compatibility-breaking edit
+            # to any previously published Preview.
             check_parser(friendly)
-            # Mirror the shipping installer's exact split contract.
-            blocks = re.split(r"^## (Deutsch|English)\s*$", friendly, flags=re.M)
-            for lang, heading, phrase in (("Deutsch", "Änderungen", "Dein Tuxphone"),
-                                           ("English", "Changes", "Make Tuxphone")):
-                local = blocks[blocks.index(lang) + 1]
-                pane = re.split(r"^### (?:Änderungen|Changes)\s*$", local, flags=re.M | re.I)[1]
-                assert phrase in pane and heading not in pane.splitlines()[0]
-                assert not re.search(r"^## ", pane, flags=re.M) and "<details>" not in pane
             run("git", "tag", draft_tag)
             run("git", "commit", "--allow-empty", "-m", "Later maintenance")
             later = notes["render_preview"](repo, "oneplus6-preview-13-1", "HEAD", tags+[draft_tag])
