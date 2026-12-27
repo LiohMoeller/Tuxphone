@@ -72,15 +72,19 @@ cat >"$device/mkosi.conf.d/90-tuxphone-sensors.conf" <<'SENSORS'
 [Content]
 Packages=hexagonrpcd
 SENSORS
-# Configure the packaged SDSP daemon with the OnePlus sensor registry root.
+# Use Debian's packaged board-aware /usr/bin/hexagonrpcd wrapper.
+# It selects fastrpc-sdsp, -d sdsp and Droid Juicer's persistent root on SDM845.
+# Sensor files are extracted from this phone, not bundled in the immutable image.
+# Do not override ExecStart or the packaged unprivileged service sandbox.
 mkdir -p "$device/mkosi.extra/usr/lib/systemd/system/hexagonrpcd.service.d" "$device/mkosi.extra/usr/lib/systemd/system/iio-sensor-proxy.service.d"
 cat >"$device/mkosi.extra/usr/lib/systemd/system/hexagonrpcd.service.d/90-tuxphone.conf" <<'UNIT'
 [Unit]
+After=droid-juicer.service
+RequiresMountsFor=/var/lib/droid-juicer/sensors
 ConditionPathExists=/dev/fastrpc-sdsp
-ConditionPathExists=/usr/share/qcom/sdm845/OnePlus/oneplus6/sensors/registry
+ConditionPathIsDirectory=/var/lib/droid-juicer/sensors/sensors/registry
+ConditionPathIsDirectory=/var/lib/droid-juicer/sensors/dsp/sdsp
 [Service]
-ExecStart=
-ExecStart=/usr/bin/hexagonrpcd -f /dev/fastrpc-sdsp -s -R /usr/share/qcom/sdm845/OnePlus/oneplus6
 Restart=on-failure
 RestartSec=3s
 UNIT
@@ -95,17 +99,23 @@ mkdir -p "$device/mkosi.postinst.d"
 cat >"$device/mkosi.postinst.d/096-tuxphone-sensors.chroot" <<'CHECK'
 #!/bin/sh
 set -eu
-test -x /usr/bin/hexagonrpcd || echo "WARNING: hexagonrpcd executable missing" >&2
-test -f /usr/lib/systemd/system/hexagonrpcd.service || echo "WARNING: hexagonrpcd unit missing" >&2
- dpkg-query -W iio-sensor-proxy libssc2 hexagonrpcd || true
-root=/usr/share/qcom/sdm845/OnePlus/oneplus6
-for dir in "$root/sensors/registry" "$root/dsp/sdsp"; do
-  if test -d "$dir"; then
-    find "$dir" -type f | head -20
-  else
-    echo "WARNING: missing OnePlus sensor firmware directory: $dir" >&2
-  fi
-done
+test -x /usr/bin/hexagonrpcd
+test -f /usr/lib/systemd/system/hexagonrpcd.service
+dpkg-query -W iio-sensor-proxy libssc2 hexagonrpcd
+# Verify the actual packaged contract; the proprietary sensor files are
+# extracted into /var from the phone only on first boot, not in this chroot.
+grep -Fx 'ExecStart=/usr/bin/hexagonrpcd' /usr/lib/systemd/system/hexagonrpcd.service
+grep -Fq '/dev/fastrpc-sdsp' /usr/bin/hexagonrpcd
+grep -Fq 'hexagonrpcd_dsp=${hexagonrpcd_dsp:-"sdsp"}' /usr/bin/hexagonrpcd
+grep -Fq '/var/lib/droid-juicer/sensors/' /usr/bin/hexagonrpcd
+config=/usr/share/droid-juicer/configs/oneplus,enchilada.toml
+grep -Fq 'destination = "/var/lib/droid-juicer/sensors/dsp"' "$config"
+grep -Fq '{ name = "sdsp" }' "$config"
+grep -Fq 'destination = "/var/lib/droid-juicer/sensors/sensors"' "$config"
+grep -Fq '{ name = "sensors/registry/registry" }' "$config"
+grep -aq 'ssc-accel' /usr/libexec/iio-sensor-proxy
+grep -Fq 'ENV{IIO_SENSOR_PROXY_TYPE}+="ssc-accel"' /usr/lib/udev/rules.d/81-libssc-oneplus-enchilada.rules
+echo 'OnePlus 6: Debian board wrapper, persistent Droid Juicer sensor paths and opt-in SSC accelerometer verified; device test required.'
 CHECK
 chmod 755 "$device/mkosi.postinst.d/096-tuxphone-sensors.chroot"
 if [[ "$control" == true ]]; then
@@ -143,9 +153,13 @@ echo "$expected_kernel: BengalOS kernel, firmware and droid-juicer verified ($ve
 CHECK
   chmod 755 "$hook"
 fi
-# Matrix from postmarketOS device-oneplus-enchilada (MR 4050).
+# This SDM845 profile contains only OnePlus 6. Keep the known Nura/
+# postmarketOS mount matrix (MR 4050), but apply it to its actual sensor DSP.
+# iio-sensor-proxy 3.9 ships SSC accel disabled by default; activate only
+# the known OnePlus 6 sensor path. Do not opt into proximity or other DSPs.
+# Let udev request the daemon if the device appears after the early boot job.
 cat >"$device/mkosi.extra/usr/lib/udev/rules.d/81-libssc-oneplus-enchilada.rules" <<'RULE'
-SUBSYSTEM=="misc", KERNEL=="fastrpc-*", ENV{ACCEL_MOUNT_MATRIX}+="-1, 0, 0; 0, -1, 0; 0, 0, -1"
+ACTION!="remove", SUBSYSTEM=="misc", KERNEL=="fastrpc-sdsp", ENV{ACCEL_MOUNT_MATRIX}="-1, 0, 0; 0, -1, 0; 0, 0, -1", ENV{IIO_SENSOR_PROXY_TYPE}+="ssc-accel", TAG+="systemd", ENV{SYSTEMD_WANTS}+="hexagonrpcd.service"
 RULE
 
 sed -i -e 's/ImageId=BengalOS/ImageId=Tuxphone/' -e '/^RootPassword=/d' -e 's/bengalos-splash/tuxphone/' -e '/^        bengalos-base$/a\        waydroid' mkosi.conf
