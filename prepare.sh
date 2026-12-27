@@ -274,9 +274,8 @@ for tree in mkosi.extra mkosi.initrd.conf/mkosi.extra; do
 SUBSYSTEM=="block", ENV{ID_CDROM}!="1", ENV{ID_PART_GPT_AUTO_ROOT_DISK_NEEDS_LOOP}=="1", ENV{SYSTEMD_WANTS}+="systemd-loop@.service"
 RULE
 done
-# Preserve the previous homed filesystem and zram settings as local configuration.
-install -d mkosi.extra/usr/lib/systemd/homed.conf.d mkosi.extra/usr/lib/systemd/zram-generator.conf.d
-printf '[Home]\nDefaultFileSystemType=ext4\n' >mkosi.extra/usr/lib/systemd/homed.conf.d/90-tuxphone.conf
+# Preserve the previous zram settings as local configuration.
+install -d mkosi.extra/usr/lib/systemd/zram-generator.conf.d
 printf '[zram0]\nzram-fraction = 2.0\nmax-zram-size = none\n' >mkosi.extra/usr/lib/systemd/zram-generator.conf.d/90-tuxphone.conf
 fi
 rm mkosi.sandbox/etc/apt/preferences.d/00-phosh-priority
@@ -376,6 +375,10 @@ share=mkosi.extra/usr/share/tuxphone
 lib=mkosi.extra/usr/lib
 units=$lib/systemd/user
 mkdir -p "$share" "$units/graphical-session.target.wants" "$lib/tuxphone" "$lib/systemd/system"
+# The inner filesystem default belongs to every phone profile. Existing
+# homed identities explicitly retain their recorded filesystem and policy.
+install -d "$lib/systemd/homed.conf.d"
+printf '[Home]\nDefaultFileSystemType=btrfs\n' >"$lib/systemd/homed.conf.d/90-tuxphone.conf"
 # Ship the verified remote descriptor so first-run registration is offline.
 curl -fsSL --retry 3 https://dl.flathub.org/repo/flathub.flatpakrepo -o "$share/flathub.flatpakrepo"
 echo "3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a  $share/flathub.flatpakrepo" | sha256sum -c -

@@ -86,12 +86,38 @@ PY
             exit "$status"
         }
         trap cleanup EXIT
-        sleep 2
-        systemctl --user start tuxphone-donation.service
+        # dbus-monitor receives NameLost after successfully entering monitor
+        # mode; wait for that native handshake, not an arbitrary sleep.
+        monitor_ready=false
         for i in $(seq 1 30); do
-            if grep -Fq 'string "Soutenir Tuxphone"' "$log" && grep -Fq 'string "Ne plus afficher"' "$log"; then break; fi
+            if grep -Fq 'member=NameLost' "$log"; then monitor_ready=true; break; fi
+            kill -0 "$monitor"
             sleep 1
         done
+        test "$monitor_ready" = true
+        systemctl --user start tuxphone-donation.service
+        # Type=simple start returns before Python imports or the KDE D-Bus
+        # checks. TCG may schedule those well after the former 30s bound.
+        # Never retry or synthesize Notify: this is one real service start.
+        notification_ready=false
+        for i in $(seq 1 120); do
+            if grep -Fq 'string "Soutenir Tuxphone"' "$log" && grep -Fq 'string "Ne plus afficher"' "$log"; then
+                notification_ready=true; break
+            fi
+            kill -0 "$monitor"
+            case "$(systemctl --user show -p ActiveState --value tuxphone-donation.service)" in
+                inactive|failed)
+                    echo "Donation service ended before native notification" >&2
+                    systemctl --user status tuxphone-donation.service >&2 || true
+                    exit 1;;
+            esac
+            sleep 1
+        done
+        if test "$notification_ready" != true; then
+            systemctl --user status tuxphone-donation.service >&2 || true
+            echo "Native donation notification not received within 120s" >&2
+            exit 1
+        fi
         grep -F 'string "Tuxphone"' "$log"
         grep -F 'string "tuxphone"' "$log"
         grep -F 'string "Soutenir Tuxphone"' "$log"

@@ -10,6 +10,21 @@ export XDG_DATA_DIRS="/usr/lib/tuxphone/desktop-data:${XDG_DATA_DIRS:-/usr/local
 # Keep startup diagnostics out of the visible VT while Plasma initializes.
 exec >>"$XDG_RUNTIME_DIR/tuxphone-session.log" 2>&1
 
+# Do not launch a graphical session using homed's unavailable-home fallback
+# (HOME=/, fallback shell). Allow both previous ext4 and new Btrfs LUKS homes.
+home_unavailable() {
+    echo 'Refusing graphical session: encrypted home unavailable' >&2
+    exit 1
+}
+test "${HOME:-}" = /home/user || home_unavailable
+case "$(findmnt -rnM /home/user -o FSTYPE)" in
+    ext4|btrfs) ;;
+    *) home_unavailable;;
+esac
+home_source=$(findmnt --nofsroot -rnM /home/user -o SOURCE) || home_unavailable
+home_device=$(readlink -f "$home_source") || home_unavailable
+grep -q '^CRYPT-LUKS2-' "/sys/class/block/${home_device##*/}/dm/uuid" || home_unavailable
+
 # Seed Plasma's own locale file from the setup choice on the account.
 config_dir=${XDG_CONFIG_HOME:-"$HOME/.config"}
 # Initialise before KWin, the virtual keyboard and the wizard read their palettes.

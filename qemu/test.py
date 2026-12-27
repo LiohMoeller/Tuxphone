@@ -1638,6 +1638,23 @@ def verify_language(path):
                 raise SystemExit("Changed translation language lost after login")
 
 
+def check_home_storage(path, phase, fs):
+    assert phase in ("initial", "relogin", "ota") and fs in ("ext4", "btrfs")
+    script = (Path(__file__).resolve().parents[1] / "tests/home-storage.py").read_text()
+    command = f"/usr/bin/python3 -I - {phase} {fs} <<'PY'\n" + script + "\nPY"
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(45)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            output = {}
+            if not guest_check(agent, command, timeout=420, output=output):
+                print(output, flush=True)
+                report(agent, "findmnt -M /home; findmnt -M /home/user; "
+                              "journalctl -b -u systemd-homed --no-pager -n 50")
+                raise SystemExit("Native encrypted-home storage check failed: " + phase)
+            print(output["out-data"], flush=True)
+
+
 def check_donation(path, phase):
     assert phase in ("login", "ota")
     script = (Path(__file__).resolve().parents[1] / "tests/donation-session.sh").read_text()
@@ -1645,7 +1662,7 @@ def check_donation(path, phase):
     # OTA checks involve several consecutive native KDED/systemd operations
     # and bounded waits in the ARM TCG guest. Give only this disposable QA
     # unit an explicit runtime budget; do not change the product service.
-    guest_budget, host_budget = (300, 420) if phase == "ota" else (120, 180)
+    guest_budget, host_budget = (420, 540) if phase == "ota" else (120, 180)
     unit = "tuxphone-donation-qa-" + phase
     log = "/run/tuxphone-qa/donation-" + phase + ".log"
     command = (
@@ -1861,6 +1878,7 @@ else:
                 raise SystemExit("Greeter lost Light Mode on OTA")
     enter_setup(path, pin)
     check_plasma(path, "ota")
+    check_home_storage(path, "ota", "ext4")
     verify_language(path)
     check_flathub(path, "removed")
     check_donation(path, "ota")
@@ -1956,6 +1974,8 @@ def main():
             pin, chosen_avatar = enter_setup(path)
             check_plasma(path)
             check_initial_avatar(path, chosen_avatar)
+            home_fs = "ext4" if os.environ.get("TUXPHONE_OTA_DISK") else "btrfs"
+            check_home_storage(path, "initial", home_fs)
             print(f"First graphical login: {time.monotonic() - login_time:.1f}s", flush=True)
             check_wizard(path)
             check_keyboard(path)
@@ -1965,6 +1985,7 @@ def main():
             old_pin = pin
             pin = check_profile(path, pin)
             change_language(path, pin, old_pin)
+            check_home_storage(path, "relogin", home_fs)
             check_flathub(path, "relogin")
             if os.environ.get("TUXPHONE_OTA_DISK"):
                 ota_time = time.monotonic()
