@@ -43,24 +43,17 @@ engine = QQmlApplicationEngine()
 engine.addImportPath(str(temp / "imports"))
 engine.rootContext().setContextProperty("profileUrl", QUrl.fromLocalFile(str(root / "mobile/profile-kcm/ui/main.qml")))
 engine.rootContext().setContextProperty("portraitUrl", QUrl.fromLocalFile(str(temp / "portrait.png")))
-engine.loadData(b"""import QtQuick
+# Loading Qt/KDE types synchronously through PySide on Sid can deadlock
+# the QQmlThread. Use the same asynchronous QML-only fixture pattern as
+# backup_help.py; all actual product controls and reference remain real.
+fixtureQml = temp / "PortraitFixture.qml"
+fixtureQml.write_text("""import QtQuick
 import QtQuick.Controls as QQC
 import org.kde.kirigami as Kirigami
 import org.spacefun.tuxphone as Tuxphone
-QQC.ApplicationWindow {
-    id: host
-    visible: true
-    width: 360
-    height: 640
-    color: Kirigami.Theme.backgroundColor
-    property int mode: 0
-    property bool captureDone: false
-    readonly property var overlay: QQC.Overlay.overlay
-    function applicationWindow() { return host }
-    function capture(item, filename) {
-        captureDone = false
-        item.grabToImage(function(result) { captureDone = result.saveToFile(filename) })
-    }
+Item {
+    id: fixture
+    Rectangle { anchors.fill: parent; color: Kirigami.Theme.backgroundColor }
     Loader {
         anchors.fill: parent
         asynchronous: true
@@ -115,6 +108,32 @@ QQC.ApplicationWindow {
     }
 }
 """)
+engine.rootContext().setContextProperty("fixtureUrl", QUrl.fromLocalFile(str(fixtureQml)))
+engine.loadData(b"""import QtQuick
+import QtQuick.Controls as QQC
+QQC.ApplicationWindow {
+    id: host
+    visible: true
+    width: 360
+    height: 640
+    property int mode: 0
+    property bool captureDone: false
+    readonly property var overlay: QQC.Overlay.overlay
+    function applicationWindow() { return host }
+    function capture(item, filename) {
+        captureDone = false
+        item.grabToImage(function(result) { captureDone = result.saveToFile(filename) })
+    }
+    Loader {
+        anchors.fill: parent
+        asynchronous: true
+        property var host: hostWindow
+        source: fixtureUrl
+    }
+    property var hostWindow: host
+}
+""")
+print("Native profile QML host loaded", flush=True)
 assert engine.rootObjects(), "Native profile host failed to load"
 window = engine.rootObjects()[0]
 
