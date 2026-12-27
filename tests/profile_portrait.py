@@ -64,7 +64,7 @@ Item {
             property var avatars: [portraitUrl]
             property bool busy: false
             property string error: ""
-            function name(user, value) {}
+            property string name: "Profile"
             function avatar(user, value) {}
             function password(user, oldPin, newPin) {}
         }
@@ -188,11 +188,11 @@ for w, h in ((320, 568), (360, 640), (412, 915)):
     unit = profile.property("frameGridUnit")
     padding = profile.property("framePadding")
     for item in (profile, setup, login):
-        assert abs(item.width() - (7*unit + 2*padding)) < 0.1
-        assert item.width() == item.height()
+        assert abs(item.property("width") - (7*unit + 2*padding)) < 0.1
+        assert item.property("width") == item.property("height")
         assert abs(item.property("avatarDiameter") - 7*unit) < 0.1
         assert item.property("avatarDiameter") == item.property("avatarHeight")
-    assert profile.width() == original.width() and profile.height() == original.height()
+    assert profile.property("width") == original.property("width") and profile.property("height") == original.property("height")
     assert not login.property("interactive")
     if w == 360 and os.environ.get("PORTRAIT_SCREENSHOT_DIR"):
         folder = Path(os.environ["PORTRAIT_SCREENSHOT_DIR"])
@@ -213,7 +213,7 @@ for w, h in ((320, 568), (360, 640), (412, 915)):
     if w == 360 and os.environ.get("PORTRAIT_SCREENSHOT_DIR"):
         assert setup_photo.save(str(folder / "setup-frame-360.png"))
         assert login_photo.save(str(folder / "login-frame-360.png"))
-    print(f"Actual KCM and native reference/setup/login frames match: {w}×{h}; {7*unit:g} avatar, {profile.width():g} frame", flush=True)
+    print(f"Actual KCM and native reference/setup/login frames match: {w}×{h}; {7*unit:g} avatar, {profile.property('width'):g} frame", flush=True)
 
 window.close()
 print("PASS: native profile, first-run and login portrait component geometry and rendered frame match", flush=True)
