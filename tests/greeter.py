@@ -1,5 +1,6 @@
 """Exercise the installed mobile views in a disposable offscreen process."""
 import json
+import math
 import os
 from pathlib import Path
 import secrets
@@ -141,7 +142,8 @@ for user, light, w, h in [('', False, 360, 640), ('', True, 412, 915), ('test', 
         window.advance()
         app.processEvents()
         diameter = json.loads(window.snapshot())['setupAvatarDiameter']
-        assert diameter > 0 and diameter == window.property('setupAvatarExtent')
+        expected = min(4.3 * window.property('unit'), h * 0.125, w * 0.28)
+        assert math.isclose(diameter, expected) and diameter == window.property('setupAvatarExtent')
         window.openPictureChooser()
         state = wait_snapshot(window, lambda s: s['avatarOpen'] and s['avatarPickerFits'] and s['avatarChoices'],
                               "Picture dialog did not open fully")
@@ -172,6 +174,10 @@ for user, light, w, h in [('', False, 360, 640), ('', True, 412, 915), ('test', 
         snapshot = wait_snapshot(window,lambda s:s["avatarLoaded"],"Returning owner avatar did not appear")
         assert snapshot['profileStacked']
         assert snapshot['avatarSize'] >= (3 if h > w else 2)
+        expected = min(4.3 * window.property('unit'), h * 0.125, w * 0.28)
+        assert math.isclose(snapshot['loginAvatarDiameter'], expected)
+        assert math.isclose(snapshot['loginAvatarDiameter'], snapshot['setupAvatarDiameter'])
+    print(f'Compact avatar verified: {w}×{h}, {snapshot["loginAvatarDiameter"]:.2f} logical px ({"login" if user else "setup"})', flush=True)
     keys = snapshot['buttons']
     assert len(keys) == 12 and all(0 < n < 1 for xy in keys.values() for n in xy)
     for step in ([4] if user else [2, 3]):

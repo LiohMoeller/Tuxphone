@@ -1,6 +1,7 @@
 """Check the actual QCOW2 in a disposable QEMU snapshot with no network."""
 import base64
 import json
+import math
 import os
 import re
 import secrets
@@ -336,6 +337,14 @@ def enter_setup(path, pin=None, old_pin=None):
             print("Greeter confirmed", expected, flush=True)
             return last
 
+        def check_avatar_size(ui):
+            width, height = ui["avatarViewport"]
+            expected = min(4.3 * ui["avatarGridUnit"], height * 0.125, width * 0.28)
+            assert expected > 0
+            assert math.isclose(ui["setupAvatarDiameter"], expected), ui["setupAvatarDiameter"]
+            assert math.isclose(ui["loginAvatarDiameter"], expected), ui["loginAvatarDiameter"]
+            print(f"Compact avatar: {width}×{height}, {expected:.2f} logical px", flush=True)
+
         def select_row(picker, value):
             time.sleep(0.5)
             ui = state(**{picker + "Open": True})
@@ -394,7 +403,7 @@ def enter_setup(path, pin=None, old_pin=None):
             show_keyboard(0)
             ui = state(step=0, setupKeyboardVisible=True)
             diameter = ui["setupAvatarDiameter"]
-            assert diameter > 0
+            check_avatar_size(ui)
             tap(stream, *ui["avatarChooser"])
             ui = state(avatarOpen=True, avatarPickerFits=True, setupKeyboardVisible=False,
                        setupAvatarDiameter=diameter)
@@ -453,6 +462,7 @@ def enter_setup(path, pin=None, old_pin=None):
             tap(stream, *ui["buttons"]["E"])
         else:
             ui = state(step=4, language="fr_CH", action="Connexion", focus=True, profileVisible=True, profileStacked=True, pinMessageVisible=True)
+            check_avatar_size(ui)
             if old_pin is not None:
                 state(avatarLoaded=True)
             capture("greetd-light" if ui["light"] else "greetd-dark")

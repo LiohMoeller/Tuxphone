@@ -19,9 +19,9 @@ Window {
     property string realName: ""
     property string selectedAvatar: ""
     readonly property string selectedAvatarUrl: avatarUrl(selectedAvatar)
-    // The form already scrolls around the keyboard. Keep the larger portrait
-    // stable when the input method opens/closes or the chooser takes focus.
-    readonly property real setupAvatarExtent: Math.min(5.5 * unit, height * 0.15, width * 0.28)
+    // Use the original compact portrait in both setup and login. The form
+    // scrolls around the keyboard without changing the portrait diameter.
+    readonly property real setupAvatarExtent: Math.min(4.3 * unit, height * 0.125, width * 0.28)
     property int step: accountName.length ? 4 : -1
     property string value: ""
     property string previous: ""
@@ -112,6 +112,7 @@ Window {
                         Math.abs(center(avatarFrame)[0] - 0.5) < 0.01 &&
                         Math.abs(center(profileName)[0] - 0.5) < 0.01,
         avatarSize: avatarFrame.width / unit,
+        loginAvatarDiameter: avatarFrame.width, avatarGridUnit: unit, avatarViewport: [width, height],
         pinMessageVisible: withinScreen(pad.pinDescription) && pad.pinDescription.opacity > 0.5 &&
                            pad.pinDescription.text === pinState.pinLabel,
         pinLabel: pinState.pinLabel, languageRows: choices(languagePicker), keyboardRows: choices(keyboardPicker),
@@ -526,7 +527,7 @@ Window {
             id: profileColumn
             // Visual reference: KDE Plasma Workspace UserDelegate (Plasma Login Manager).
             // Keep its circular profile and breathing room, adapted to a phone keypad.
-            readonly property real avatarExtent: Math.min(7 * unit, win.height * 0.16, win.width * 0.30)
+            readonly property real avatarExtent: win.setupAvatarExtent
             readonly property real gap: unit / 2
             y: Math.max(status.height, pad.y - height - gap)
             anchors.horizontalCenter: parent.horizontalCenter
