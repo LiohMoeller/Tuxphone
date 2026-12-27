@@ -138,7 +138,7 @@ Kopiere diesen Block ins Terminal. Er lädt das QEMU-Image aus dem [aktuellen Re
   set -euo pipefail
   repo=LiohMoeller/Tuxphone
   tag=$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest" |
-    sed -nE 's/^[[:space:]]*"tag_name":[[:space:]]*"(oneplus6-test-[0-9]+-[0-9]+)".*/\1/p')
+    sed -nE 's/^[[:space:]]*"tag_name":[[:space:]]*"(oneplus6-preview-[0-9]+-[0-9]+)".*/\1/p')
   [[ -n "$tag" ]] || { echo 'No Tuxphone release found.' >&2; exit 1; }
   launcher=$(mktemp)
   trap 'rm -f -- "$launcher"' EXIT
