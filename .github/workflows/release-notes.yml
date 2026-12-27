@@ -1,0 +1,27 @@
+name: Release notes
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require reviewed notes for exact change set
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: python3 tools/release-notes.py --check-range "$BASE" "$GITHUB_SHA"
+      - name: Require notes across exact preceding published Preview interval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release-notes.py --check-release "$GITHUB_SHA"
+      - name: Exercise generation, mutations and the actual Installer parser
+        run: bash tools/test-release-notes-contract.sh --test
