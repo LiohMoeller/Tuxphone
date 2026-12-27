@@ -53,6 +53,7 @@ import org.kde.kirigami as Kirigami
 import org.spacefun.tuxphone as Tuxphone
 Item {
     id: fixture
+    objectName: "portraitFixture"
     Rectangle { anchors.fill: parent; color: Kirigami.Theme.backgroundColor }
     Loader {
         anchors.fill: parent
@@ -197,7 +198,8 @@ for w, h in ((320, 568), (360, 640), (412, 915)):
     if w == 360 and os.environ.get("PORTRAIT_SCREENSHOT_DIR"):
         folder = Path(os.environ["PORTRAIT_SCREENSHOT_DIR"])
         folder.mkdir(parents=True, exist_ok=True)
-        assert window.grabWindow().save(str(folder / "profile-kcm-360.png"))
+        window.capture(find("portraitFixture"), str(folder / "profile-kcm-360.png"))
+        wait(lambda: window.property("captureDone"), "Native full KCM screenshot did not complete")
         assert profile_photo.save(str(folder / "profile-frame-360.png"))
     expected = image(original, temp / "original.png", 1)
     setup_photo = image(setup, temp / "setup.png", 2)
