@@ -40,6 +40,8 @@ with sync_playwright() as pw:
     page.goto(url+'de-AT/?test=1#devices')
     page.wait_for_url(url+'de/?test=1#devices')
     assert page.locator('#language-menu button').count()==8
+    hero = json.loads(Path('website/hero.json').read_text())
+    metadata = {row.split('|')[0]: row.split('|')[1:4] for row in Path('website/text.tsv').read_text().splitlines()}
     programmes = json.loads(Path('website/programmes.json').read_text())
     kde_connect = json.loads(Path('website/kde-connect.json').read_text())
     viewer_titles = {'de':'Screenshot ansehen', 'en':'View screenshot', 'fr':'Voir la capture d’écran',
@@ -130,6 +132,16 @@ with sync_playwright() as pw:
     for code in json.loads(Path('website/locales.json').read_text()):
         page.goto(url+code+'/')
         assert page.locator('html').get_attribute('lang')==code
+        first, last, intro = hero[code]
+        assert page.locator('#top h1').inner_text() == first + '\n' + last
+        assert page.locator('#top h1 em').inner_text() == last
+        assert page.locator('#top > div:first-child > p').inner_text() == intro
+        old_first, old_last, old_intro = metadata[code]
+        assert page.title() == f'Tuxphone · {old_first} {old_last}'
+        assert page.locator('meta[name="description"]').get_attribute('content') == old_intro
+        assert page.locator('meta[property="og:title"]').get_attribute('content') == f'Tuxphone · {old_first} {old_last}'
+        assert page.locator('meta[property="og:description"]').get_attribute('content') == old_intro
+        assert json.loads(page.locator('script[type="application/ld+json"]').text_content())['description'] == old_intro
         assert page.locator('.brand-credit').is_visible()
         assert page.locator('.brand-credit').inner_text() == {'de': 'Von Lioh Möller', 'en': 'By Lioh Möller', 'fr': 'Par Lioh Möller', 'it': 'Di Lioh Möller', 'es': 'De Lioh Möller', 'nl': 'Door Lioh Möller', 'pt': 'Por Lioh Möller', 'ja': '制作：Lioh Möller'}[code]
         tuxnews = page.locator('#tuxnews')
@@ -206,8 +218,12 @@ with sync_playwright() as pw:
             assert image.evaluate('img => img.parentElement.getAttribute("href")') == image.get_attribute('src')
             image.evaluate('async img => { img.loading="eager"; await img.decode() }')
             assert image.evaluate('img => img.naturalWidth > 0')
-        for width in [320,375,1280]:
+        for width in [320,375,390,1280]:
             page.set_viewport_size(dict(width=width,height=850))
+            page.evaluate("document.fonts.ready")
+            assert page.locator('#top > div:first-child').evaluate("""el => [...el.querySelectorAll('h1, p, .cta, .watch')].every(node => {
+                const r = node.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth + 1 && node.scrollWidth <= node.clientWidth + 1;
+            })"""), (code, width, "hero text or actions overflow")
             page.click('#language')
             menu = page.locator('#language-menu')
             assert menu.is_visible() and page.locator('#language').get_attribute('aria-expanded') == 'true'
