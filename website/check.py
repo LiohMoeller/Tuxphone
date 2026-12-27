@@ -130,6 +130,14 @@ with sync_playwright() as pw:
         assert page.locator('html').get_attribute('lang')==code
         assert page.locator('.brand-credit').is_visible()
         assert page.locator('.brand-credit').inner_text() == {'de': 'Von Lioh Möller', 'en': 'By Lioh Möller', 'fr': 'Par Lioh Möller', 'it': 'Di Lioh Möller', 'es': 'De Lioh Möller', 'nl': 'Door Lioh Möller', 'pt': 'Por Lioh Möller', 'ja': '制作：Lioh Möller'}[code]
+        tuxnews = page.locator('#tuxnews')
+        assert tuxnews.get_by_role('heading', level=2).inner_text() == 'TuxNews'
+        assert page.locator('nav a[href="#tuxnews"]').inner_text() == 'TuxNews'
+        tuxnews_link = tuxnews.locator('a.cta[href="https://www.patreon.com/tuxnews"]')
+        assert tuxnews_link.count() == 1 and tuxnews_link.is_visible()
+        assert tuxnews_link.inner_text() == {"de":"TuxNews auf Patreon ↗","en":"TuxNews on Patreon ↗","fr":"TuxNews sur Patreon ↗","it":"TuxNews su Patreon ↗","es":"TuxNews en Patreon ↗","nl":"TuxNews op Patreon ↗","pt":"TuxNews no Patreon ↗","ja":"Patreon で TuxNews を読む ↗"}[code]
+        assert tuxnews.locator('p').inner_text() == {"de":"Alle zwei Wochen Neuigkeiten aus der Entwicklung von Tuxphone und TuxOS, auf Deutsch und Englisch. Mit deiner Mitgliedschaft auf Patreon unterstützt du unsere Arbeit.","en":"Every two weeks, news from the development of Tuxphone and TuxOS, in German and English. Your Patreon membership helps support our work.","fr":"Toutes les deux semaines, des nouvelles du développement de Tuxphone et de TuxOS, en allemand et en anglais. Ton abonnement Patreon soutient notre travail.","it":"Ogni due settimane, notizie sullo sviluppo di Tuxphone e TuxOS, in tedesco e in inglese. Con il tuo abbonamento su Patreon sostieni il nostro lavoro.","es":"Cada dos semanas, novedades sobre el desarrollo de Tuxphone y TuxOS, en alemán e inglés. Con tu suscripción en Patreon apoyas nuestro trabajo.","nl":"Om de twee weken nieuws over de ontwikkeling van Tuxphone en TuxOS, in het Duits en Engels. Met je Patreon-lidmaatschap steun je ons werk.","pt":"A cada duas semanas, novidades sobre o desenvolvimento do Tuxphone e do TuxOS, em alemão e inglês. Com sua assinatura no Patreon, você apoia nosso trabalho.","ja":"Tuxphone と TuxOS の開発ニュースを、ドイツ語と英語で隔週お届けします。Patreon のメンバーシップを通じて開発を支援できます。"}[code]
+        assert all(x in tuxnews.inner_text() for x in ('Tuxphone','TuxOS','Patreon'))
         support = page.locator('#support')
         assert support.locator('a.cta[href="https://liberapay.com/Lioh/"]').count() == 1
         assert support.locator('a.cta[href="https://liberapay.com/Lioh/"]').inner_text() == {'de': 'Mit Liberapay spenden', 'en': 'Donate with Liberapay', 'fr': 'Faire un don via Liberapay', 'it': 'Dona con Liberapay', 'es': 'Dona con Liberapay', 'nl': 'Doneer met Liberapay', 'pt': 'Doe via Liberapay', 'ja': 'Liberapay で寄付'}[code]
@@ -203,6 +211,9 @@ with sync_playwright() as pw:
             page.keyboard.press('Escape')
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (code,width)
             assert images.evaluate_all("imgs => imgs.every(i => i.getBoundingClientRect().right <= innerWidth)")
+            assert tuxnews.locator('h2, p, a').evaluate_all(
+                "els => els.every(e => e.getBoundingClientRect().left >= 0 && e.getBoundingClientRect().right <= innerWidth)")
+            assert tuxnews_link.bounding_box()['height'] >= 44
             assert connection.locator('h2, p, a').evaluate_all(
                 "els => els.every(e => e.getBoundingClientRect().left >= 0 && e.getBoundingClientRect().right <= innerWidth)")
             assert section.locator('.programme-card, .programme-shot').evaluate_all(
