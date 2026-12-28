@@ -2735,6 +2735,14 @@ def main():
                     check_wizard(path)
                     check_keyboard(path)
             if fixed_large:
+                # The shared native relogin settings audit checks a pre-existing
+                # hidden user launcher and its saved hash. The normal path seeds
+                # this fixture in change_language(); this path stays in de_CH.
+                with socket.socket(socket.AF_UNIX) as sock:
+                    sock.settimeout(45)
+                    sock.connect(path)
+                    with sock.makefile("rwb") as agent:
+                        seed_existing_settings_override(agent)
                 # Actual graphical logout, encrypted deactivation and native login.
                 large_home_guest(path, "set -eu; sid=$(loginctl show-seat seat0 -p ActiveSession --value); test \"$(loginctl show-session \"$sid\" -p Name --value)\" = user; loginctl terminate-session \"$sid\"")
                 wait_for(lambda: ready(path), "No greeter after logout", duration=300)
