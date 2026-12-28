@@ -9,15 +9,20 @@ import time
 
 import dbus
 
-phase, expected_fs = sys.argv[1:]
+phase, expected_fs, expected_mode, installed_mode = sys.argv[1:]
 assert phase in ("initial", "relogin", "ota")
 assert expected_fs in ("btrfs", "ext4")
+assert expected_mode in ("fixed", "dynamic", "legacy")
+assert installed_mode in ("fixed", "dynamic", "legacy")
+assert (expected_mode == "legacy") == (expected_fs == "ext4")
 home = Path("/home/user")
 image = Path("/home/user.home")
 evidence = Path("/var/lib/tuxphone/qa-home-storage.json")
 data = home / ".qa-home-data"
 pressure = home / ".qa-home-pressure"
 seed = 2 * 1024**3
+reserve_min = 1024**3 + 1024**2
+precreate = Path("/var/lib/tuxphone/qa-home-precreate")
 
 def output(*command):
     return subprocess.check_output(command, text=True, timeout=45).strip()
@@ -50,9 +55,11 @@ def sample():
                    check=True, timeout=45)
     p = policy()
     assert p["storage"] == "luks" and p["fileSystemType"] == expected_fs, p
-    if expected_fs == "btrfs":
-        assert p == dict(storage="luks", fileSystemType="btrfs", autoResizeMode="shrink-and-grow",
-                         rebalanceWeight=100, luksDiscard=False, luksOfflineDiscard=True), p
+    if expected_mode in ("fixed", "dynamic"):
+        assert p == dict(storage="luks", fileSystemType="btrfs",
+                         autoResizeMode="off" if expected_mode == "fixed" else "shrink-and-grow",
+                         rebalanceWeight=0 if expected_mode == "fixed" else 100,
+                         luksDiscard=False, luksOfflineDiscard=True), p
     else:
         # The exact previous provisioning code created a fixed non-rebalanced home.
         assert p["autoResizeMode"] == "off" and p["rebalanceWeight"] == 0, p
@@ -60,6 +67,14 @@ def sample():
     free = os.statvfs("/home")
     backing_free = free.f_bavail * free.f_frsize
     assert backing_free > 1024**3, backing_free
+    if expected_mode == "fixed":
+        before = int(precreate.read_text())
+        target_reserve = max((before + 19) // 20, reserve_min)
+        target = (before - target_reserve) // 4096 * 4096
+        tolerance = 32 * 1024**2  # ext4 metadata/first-run writes, never capacity change
+        assert target - tolerance <= size.st_size <= target, (target, size.st_size)
+        assert backing_free >= target_reserve - tolerance, (target_reserve, backing_free)
+        assert backing_free > 1024**3
     assert size.st_blocks * 512 >= size.st_size, (size.st_blocks, size.st_size)
     print("Home storage", phase, expected_fs, "logical bytes", size.st_size,
           "allocated bytes", size.st_blocks*512, "outer ext4 free bytes", backing_free,
@@ -100,6 +115,17 @@ def wait_native_rebalance():
         time.sleep(30)
 
 
+def check_fixed_rebalance_is_inactive():
+    before = image.stat().st_size
+    for index in range(8):
+        subprocess.run(["homectl", "rebalance"], check=True, timeout=180,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        assert image.stat().st_size == before, "Fixed home changed during explicit rebalance"
+        outside, inside = storage_sample()
+        assert outside > 1024**3 and inside > 1024**3, (outside, inside)
+    print("QA_FIXED_HOMED_REBALANCE_NOOP", flush=True)
+
+
 def verify_guard():
     # A private mount namespace lets us exercise the actual installed mobile
     # session entry point with the home unavailable, without unmounting or
@@ -132,9 +158,13 @@ if default_fs == "btrfs":
     # when the existing home remains the old ext4 image after signed OTA.
     sys.path.insert(0, "/usr/lib/tuxphone")
     import account
-    assert account.home_storage_policy(64*1024**3) == dict(
-        diskSize=seed, storage="luks", fileSystemType="btrfs",
-        autoResizeMode="shrink-and-grow", rebalanceWeight=100,
+    available = 64*1024**3
+    expected_size = ((available - max((available + 19)//20, reserve_min))//4096*4096
+                     if installed_mode == "fixed" else seed)
+    assert account.home_storage_policy(available) == dict(
+        diskSize=expected_size, storage="luks", fileSystemType="btrfs",
+        autoResizeMode="off" if installed_mode == "fixed" else "shrink-and-grow",
+        rebalanceWeight=0 if installed_mode == "fixed" else 100,
         luksDiscard=False, luksOfflineDiscard=True,
     )
 
@@ -146,22 +176,24 @@ if phase == "initial":
     # owns resizing: no direct filesystem/image resize from QA.
     owner("sh", "-ec", 'umask 077; dd if=/dev/urandom of="$1" bs=1M count=32 status=none conv=fsync; fallocate -l 256M "$2"; sync',
           "data", str(data), str(pressure))
-    if expected_fs == "btrfs":
+    if expected_mode == "dynamic":
         wait_native_rebalance()
     p, size = sample()
-    if expected_fs == "btrfs":
+    if expected_mode == "dynamic":
         assert size > seed, "Fresh encrypted Btrfs home did not grow past its 2 GiB seed"
     assert data.stat().st_size == 32 * 1024**2 and pressure.stat().st_size == 256 * 1024**2
     digest = owner("sha256sum", str(data)).split()[0]
     evidence.write_text(json.dumps(dict(policy=p, logical_size=size, digest=digest)))
 else:
     expected = json.loads(evidence.read_text())
-    if expected_fs == "btrfs":
+    if expected_mode == "dynamic":
         wait_native_rebalance()
     p, size = sample()
+    if expected_mode == "fixed":
+        check_fixed_rebalance_is_inactive()
     assert p == expected["policy"], "Encrypted home policy was changed"
-    if expected_fs == "ext4":
-        assert size == expected["logical_size"], "Existing fixed ext4 home was resized"
+    if expected_mode != "dynamic":
+        assert size == expected["logical_size"], "Fixed encrypted home was resized"
     assert data.stat().st_size == 32 * 1024**2 and pressure.stat().st_size == 256 * 1024**2
     assert owner("sha256sum", str(data)).split()[0] == expected["digest"], "Encrypted data changed"
     print("Home record policy, persistent data checksum and allocation verified:", phase, flush=True)

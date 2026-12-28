@@ -15,17 +15,20 @@ import avatars
 OWNER = Path('/var/lib/tuxphone/owner')
 LOCALES = {item['id']: item['locale'] for item in json.loads(Path(__file__).with_name('languages.json').read_text())}
 
-# A new encrypted Btrfs home can use homed's native online growth and offline
-# compaction. Keep a bounded seed and spare space on the outer ext4.
-HOME_SEED = 2 * 1024**3
+# Tuxphone has a single owner. Allocate its encrypted Btrfs home once and
+# keep real space on the outer ext4 for systemd-homed metadata. Existing
+# signed records are never rewritten by this creation-only policy.
+HOME_MIN_SIZE = 2 * 1024**3
 HOME_RESERVE = 1024**3 + 1024**2
 
 
 def home_storage_policy(available):
-    if available < HOME_SEED + HOME_RESERVE:
+    reserve = max((available + 19) // 20, HOME_RESERVE)
+    size = (available - reserve) // 4096 * 4096
+    if size < HOME_MIN_SIZE:
         return None
-    return {'diskSize': HOME_SEED, 'autoResizeMode': 'shrink-and-grow',
-            'rebalanceWeight': 100, 'storage': 'luks', 'fileSystemType': 'btrfs',
+    return {'diskSize': size, 'autoResizeMode': 'off',
+            'rebalanceWeight': 0, 'storage': 'luks', 'fileSystemType': 'btrfs',
             'luksDiscard': False, 'luksOfflineDiscard': True}
 
 
