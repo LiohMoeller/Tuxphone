@@ -1,0 +1,34 @@
+{
+  "de": [
+    "Wenn Tuxupdate den nötigen Neustart bereits auf dem Bildschirm anzeigt, erscheint keine zusätzliche Benachrichtigung mehr. Läuft die Installation im Hintergrund, wirst du weiterhin benachrichtigt.",
+    "Beim Installieren zeigt Tuxupdate nun an, dass die Installation läuft, statt einen ungenauen Prozentwert vorzutäuschen. Der Download zeigt weiterhin den tatsächlichen Fortschritt."
+  ],
+  "en": [
+    "When Tuxupdate is already showing that a restart is needed, it no longer sends a duplicate notification. You will still be notified when installation finishes in the background.",
+    "During installation, Tuxupdate now shows that work is in progress rather than presenting an inaccurate percentage. Downloads still show their measured progress."
+  ],
+  "fr": [
+    "Lorsque Tuxupdate indique déjà à l’écran qu’un redémarrage est nécessaire, il n’envoie plus de notification supplémentaire. Tu restes averti lorsque l’installation se termine en arrière-plan.",
+    "Pendant l’installation, Tuxupdate affiche désormais une activité en cours plutôt qu’un pourcentage imprécis. Le téléchargement continue d’afficher sa progression réelle."
+  ],
+  "it": [
+    "Quando Tuxupdate mostra già che è necessario riavviare, non invia più una notifica aggiuntiva. Se l’installazione termina in background, riceverai ancora una notifica.",
+    "Durante l’installazione, Tuxupdate indica ora che l’operazione è in corso, anziché mostrare una percentuale imprecisa. Il download continua a mostrare l’avanzamento effettivo."
+  ],
+  "es": [
+    "Cuando Tuxupdate ya muestra que es necesario reiniciar, no envía una notificación adicional. Seguirás recibiendo un aviso cuando termine la instalación en segundo plano.",
+    "Durante la instalación, Tuxupdate indica ahora que el proceso está en curso en lugar de mostrar un porcentaje impreciso. La descarga sigue mostrando el progreso real."
+  ],
+  "nl": [
+    "Wanneer Tuxupdate al op het scherm laat zien dat opnieuw opstarten nodig is, verschijnt er geen extra melding meer. Je krijgt nog steeds een melding als de installatie op de achtergrond voltooid is.",
+    "Tijdens de installatie toont Tuxupdate nu dat het proces bezig is in plaats van een onnauwkeurig percentage. Bij downloads blijft de gemeten voortgang zichtbaar."
+  ],
+  "pt": [
+    "Quando o Tuxupdate já informa na tela que é necessário reiniciar, não envia mais uma notificação adicional. Você continua recebendo um aviso quando a instalação termina em segundo plano.",
+    "Durante a instalação, o Tuxupdate agora indica que o processo está em andamento, em vez de mostrar uma porcentagem imprecisa. O download continua exibindo o progresso real."
+  ],
+  "ja": [
+    "Tuxupdate の画面に再起動が必要であることがすでに表示されている場合、重複する通知は送信されなくなりました。バックグラウンドでインストールが完了した場合は引き続き通知されます。",
+    "インストール中は、不正確なパーセント表示の代わりに処理が進行中であることを表示します。ダウンロード時は引き続き実際の進捗が表示されます。"
+  ]
+}

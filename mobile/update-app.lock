@@ -1,5 +1,5 @@
-# Tuxupdate alpha19: serialize repeated searches through asynchronous metadata checks.
-version=0.1.0~alpha19
+# Tuxupdate alpha20: foreground restart notification and truthful installation progress.
+version=0.1.0~alpha20
 repository=https://github.com/LiohMoeller/Tuxupdate
-commit=695e31c7c0b941e28395f174010b06295786f175
-release_tag=v0.1.0-alpha19
+commit=6e92245883c89d18f8e652e67636263859da855e
+release_tag=v0.1.0-alpha20

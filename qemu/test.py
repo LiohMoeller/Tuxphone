@@ -302,7 +302,7 @@ def swipe(stream, x, start_y, end_y):
     time.sleep(.65)
 
 
-def enter_setup(path, pin=None, old_pin=None):
+def enter_setup(path, pin=None, old_pin=None, *, login_language="fr_CH"):
     # Send real guest touch events. The PIN is generated for this snapshot only.
     with qmp_connection(path) as stream:
         def capture(name):
@@ -473,7 +473,14 @@ def enter_setup(path, pin=None, old_pin=None):
             state(step=3, complete=True, valid=True)
             tap(stream, *ui["buttons"]["E"])
         else:
-            ui = state(step=4, language="fr_CH", action="Connexion", focus=True, profileVisible=True, profileStacked=True, pinMessageVisible=True)
+            # All callers except the direct large-home relogin have explicitly
+            # switched to French in change_language(). Match the expected
+            # product locale and messages without accepting an arbitrary UI state.
+            login_action, wrong_pin_label = {
+                "fr_CH": ("Connexion", "Code «\u00a0PIN\u00a0» incorrect"),
+                "de_CH": ("Anmelden", "Falsche PIN"),
+            }[login_language]
+            ui = state(step=4, language=login_language, action=login_action, focus=True, profileVisible=True, profileStacked=True, pinMessageVisible=True)
             check_avatar_size(ui)
             if old_pin is not None:
                 state(avatarLoaded=True)
@@ -567,7 +574,7 @@ def enter_setup(path, pin=None, old_pin=None):
                 state(complete=True)
                 type_keys(["ret"])
                 state(step=4, busy=False, failed=True, empty=True, focus=True,
-                      profileStacked=True, pinMessageVisible=True, pinLabel="Code «\u00a0PIN\u00a0» incorrect")
+                      profileStacked=True, pinMessageVisible=True, pinLabel=wrong_pin_label)
                 capture("wrong-pin")
             type_keys(pin)
             state(complete=True, valid=True, failed=False)
@@ -1813,10 +1820,10 @@ def verify_language(path):
                 raise SystemExit("Changed translation language lost after login")
 
 
-def check_home_storage(path, phase, fs, log_diagnostics=True):
+def check_home_storage(path, phase, fs, mode, installed_mode, log_diagnostics=True):
     assert phase in ("initial", "relogin", "ota") and fs in ("ext4", "btrfs")
     script = (Path(__file__).resolve().parents[1] / "tests/home-storage.py").read_text()
-    command = f"/usr/bin/python3 -I - {phase} {fs} <<'PY'\n" + script + "\nPY"
+    command = f"/usr/bin/python3 -I - {phase} {fs} {mode} {installed_mode} <<'PY'\n" + script + "\nPY"
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(45)
         sock.connect(path)
@@ -1889,7 +1896,7 @@ def check_donation(path, phase):
     print(output["out-data"], flush=True)
 
 
-def ota_update(path, pin, vm):
+def ota_update(path, pin, vm, home_mode, installed_mode):
     old_version = Path("version.txt").read_text().strip()
     new_version = Path("ota-version.txt").read_text().strip()
     assert old_version.isdecimal() and new_version.isdecimal() and new_version > old_version
@@ -2059,7 +2066,7 @@ else:
                 raise SystemExit("Greeter lost Light Mode on OTA")
     enter_setup(path, pin)
     check_plasma(path, "ota")
-    check_home_storage(path, "ota", "ext4")
+    check_home_storage(path, "ota", "ext4" if home_mode == "legacy" else "btrfs", home_mode, installed_mode)
     verify_language(path)
     check_flathub(path, "removed")
     check_donation(path, "ota")
@@ -2455,11 +2462,16 @@ def large_home_boot_dir(enabled):
     digest = hashlib.sha256(manifest.read_bytes()).digest()
     subprocess.run(["sha256sum", "-c", "SHA256SUMS"], cwd=original, check=True)
     try:
-        if shutil.disk_usage(original).free < LARGE_HOME_MIN_HOST_FREE:
+        # The signed source artifact is deliberately read-only. Put the
+        # disposable overlay and snapshot on a separate capacity-checked path.
+        scratch = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()).resolve(strict=True)
+        if scratch == original or original in scratch.parents:
+            raise RuntimeError("Large-home QA scratch must be outside the signed source artifact")
+        if shutil.disk_usage(scratch).free < LARGE_HOME_MIN_HOST_FREE:
             raise RuntimeError("Host lacks 12 GiB free for large sparse QA overlay")
         source = (original / "Tuxphone-qemu-arm64.qcow2").resolve(strict=True)
         assert not (original / "Tuxphone-qemu-arm64.qcow2").is_symlink()
-        with tempfile.TemporaryDirectory(prefix=".large-home-qa-", dir=original) as temp:
+        with tempfile.TemporaryDirectory(prefix=".large-home-qa-", dir=scratch) as temp:
             target = Path(temp)
             overlay = target / source.name
             subprocess.run(["qemu-img", "create", "-f", "qcow2", "-F", "qcow2", "-b",
@@ -2535,7 +2547,7 @@ def start_large_home_observer(path):
     print("QA_LARGE_HOME_OBSERVER_STARTED_BEFORE_LOGIN", flush=True)
 
 
-def validate_large_home_samples(samples):
+def validate_large_home_samples(samples, fixed=False):
     assert samples and not samples[0]["mounted"], "Missing pre-activation sample"
     assert all(sample["outer_total"] >= 90 * GIB for sample in samples), "Guest backing is smaller than 90GiB"
     assert all(a["second"] <= b["second"] for a, b in zip(samples, samples[1:])), "Unordered samples"
@@ -2550,10 +2562,16 @@ def validate_large_home_samples(samples):
     assert len(epochs) >= 2, "Actual encrypted home reactivation not observed"
     for epoch in epochs[-2:]:
         assert any(s["outer_free"] > GIB and s["inner_free"] > GIB for s in epoch), "Reserve not observed"
+    if fixed:
+        assert all(s["outer_free"] > GIB for s in samples), "Fixed home exhausted backing"
+        sizes = {s["logical"] for s in samples if s["mounted"]}
+        assert len(sizes) == 1 and min(sizes) > 80 * GIB, sizes
+        assert all(s["inner_free"] > GIB for s in samples if s["mounted"]), "Fixed home unexpectedly full"
+        print("QA_FIXED_HOME_MIN_BACKING_FREE", min(s["outer_free"] for s in samples), flush=True)
     print("QA_LARGE_HOME_OBSERVED_REACTIVATION", len(epochs), flush=True)
 
 
-def finish_large_home_observer(path, require_success):
+def finish_large_home_observer(path, require_success, fixed=False):
     text = large_home_guest(path, "set -eu\n"
                            "systemctl show --property=ActiveState --value " + LARGE_HOME_UNIT + "\n"
                            "systemctl stop " + LARGE_HOME_UNIT + "\n"
@@ -2564,7 +2582,7 @@ def finish_large_home_observer(path, require_success):
         print("Large-home early sample", json.dumps(sample, sort_keys=True), flush=True)
     if require_success:
         assert state == "active", "Guest storage observer failed before completion"
-        validate_large_home_samples(samples)
+        validate_large_home_samples(samples, fixed)
 
 
 def check_repeated_home_rebalance(path):
@@ -2582,10 +2600,68 @@ def check_repeated_home_rebalance(path):
                 raise SystemExit("Repeated native rebalance diagnostic failed")
 
 
+def prepare_prior_btrfs_fixture(path):
+    # Companion QA only: the signed legacy-ext4 VM image remains read-only.
+    # Temporarily expose the actual prior Btrfs provisioning code to its
+    # real account socket before creating the one disposable QA account.
+    source = "c7314a0b2041b561394ac464cf2dd74c5176cd87"
+    repo = Path(__file__).resolve().parents[1]
+    previous = subprocess.check_output(["git", "-C", str(repo), "show", source + ":mobile/account.py"])
+    blob = hashlib.sha1(b"blob " + str(len(previous)).encode() + b"\x00" + previous).hexdigest()
+    assert blob == "f3b5b5d2dd840316ca3643657d408829587270c6", "Prior provisioning blob changed"
+    prepare = subprocess.check_output(["git", "-C", str(repo), "show", source + ":prepare.sh"]).decode()
+    assert "DefaultFileSystemType=btrfs" in prepare
+    # A private throwaway QEMU guest, not the host/product image. Bind only
+    # the precise two files; no writable /usr, identity edits, or auth bypass.
+    command = (
+        "set -eu\n"
+        "test ! -e /var/lib/tuxphone/owner\n"
+        "test ! -e /home/user.home\n"
+        "test ! -d /home/user\n"
+        "python3 -c 'import dbus; b=dbus.SystemBus(); o=b.get_object(\"org.freedesktop.home1\",\"/org/freedesktop/home1\"); assert not dbus.Interface(o,\"org.freedesktop.home1.Manager\").ListHomes()'\n"
+        "install -d -m700 /run/tuxphone-qa/prior-btrfs\n"
+        "printf %s " + shlex.quote(base64.b64encode(previous).decode()) +
+        " | base64 -d >/run/tuxphone-qa/prior-btrfs/account.py\n"
+        "printf '[Home]\\nDefaultFileSystemType=btrfs\\n' >/run/tuxphone-qa/prior-btrfs/homed.conf\n"
+        "chmod 644 /run/tuxphone-qa/prior-btrfs/account.py /run/tuxphone-qa/prior-btrfs/homed.conf\n"
+        "sha256sum /usr/lib/tuxphone/account.py /usr/lib/systemd/homed.conf.d/90-tuxphone.conf >/run/tuxphone-qa/prior-btrfs/base.sha256\n"
+        "mount --bind /run/tuxphone-qa/prior-btrfs/account.py /usr/lib/tuxphone/account.py\n"
+        "mount -o remount,bind,ro /usr/lib/tuxphone/account.py\n"
+        "mount --bind /run/tuxphone-qa/prior-btrfs/homed.conf /usr/lib/systemd/homed.conf.d/90-tuxphone.conf\n"
+        "mount -o remount,bind,ro /usr/lib/systemd/homed.conf.d/90-tuxphone.conf\n"
+        "systemctl restart systemd-homed.service\n"
+        "grep -F 'DefaultFileSystemType=btrfs' /usr/lib/systemd/homed.conf.d/90-tuxphone.conf\n"
+    )
+    large_home_guest(path, command, timeout=90)
+    print("QA_PRIOR_BTRFS_EXACT_PROVISIONING_BLOB", blob, flush=True)
+
+
+def finish_prior_btrfs_fixture(path):
+    large_home_guest(path, "set -eu; umount /usr/lib/tuxphone/account.py; "
+                           "umount /usr/lib/systemd/homed.conf.d/90-tuxphone.conf; "
+                           "sha256sum -c /run/tuxphone-qa/prior-btrfs/base.sha256; "
+                           "grep -F DefaultFileSystemType=ext4 /usr/lib/systemd/homed.conf.d/90-tuxphone.conf",
+                     timeout=90)
+    print("QA_PRIOR_BTRFS_SIGNED_BASE_RESTORED", flush=True)
+
+
 def main():
     start_time = time.monotonic()
-    large = large_home_retest()
+    old_large = large_home_retest()
+    fixed_large = os.environ.get("TUXPHONE_QA_FIXED_LARGE") == "1"
+    large = old_large or fixed_large
     repeat = large_home_retest(LARGE_HOME_REPEAT_SOURCE)
+    ota = bool(os.environ.get("TUXPHONE_OTA_DISK"))
+    assert not (fixed_large and (ota or old_large)), "Fixed large test requires a fresh image"
+    prior_btrfs = os.environ.get("TUXPHONE_QA_PRIOR_BTRFS") == "1"
+    home_mode = ("dynamic" if old_large else "fixed") if not ota else ("dynamic" if prior_btrfs else "legacy")
+    # Old explicitly trusted test-only retests also preserve their OTA payload policy.
+    old_source = False
+    if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+        inputs = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text()).get("inputs", {})
+        old_source = str(inputs.get("retest_run_id", "")) in (LARGE_HOME_SOURCE, LARGE_HOME_REPEAT_SOURCE)
+    installed_mode = "dynamic" if old_source else "fixed"
+    home_fs = "ext4" if home_mode == "legacy" else "btrfs"
     with large_home_boot_dir(large) as (boot_dir, extra_env), tempfile.TemporaryDirectory() as d:
         path = str(Path(d) / "guest.sock")
         vm = subprocess.Popen(["bash", "start.sh", "--test"], cwd=boot_dir,
@@ -2642,33 +2718,62 @@ def main():
                     if not guest_check(agent, command, timeout=360, output=output):
                         print(output, flush=True)
                         raise SystemExit("Offscreen greeter test failed")
+            if prior_btrfs:
+                assert ota and not old_source, "Prior Btrfs companion requires candidate OTA"
+                prepare_prior_btrfs_fixture(path)
+            if home_mode == "fixed":
+                large_home_guest(path, "set -eu; /usr/bin/python3 -c 'import os; s=os.statvfs(\"/home\"); print(s.f_bavail*s.f_frsize)' > /var/lib/tuxphone/qa-home-precreate")
             login_time = time.monotonic()
             pin, chosen_avatar = enter_setup(path)
             with keyboard_idle_guard(path):
                 check_plasma(path)
                 check_initial_avatar(path, chosen_avatar)
-                home_fs = "ext4" if os.environ.get("TUXPHONE_OTA_DISK") else "btrfs"
-                check_home_storage(path, "initial", home_fs)
+                check_home_storage(path, "initial", home_fs, home_mode, home_mode)
                 print(f"First graphical login: {time.monotonic() - login_time:.1f}s", flush=True)
-                verify_keyboard_idle_inhibition(path)
-                check_wizard(path)
-                check_keyboard(path)
+                if not fixed_large:
+                    verify_keyboard_idle_inhibition(path)
+                    check_wizard(path)
+                    check_keyboard(path)
+            if fixed_large:
+                # The shared native relogin settings audit checks a pre-existing
+                # hidden user launcher and its saved hash. The normal path seeds
+                # this fixture in change_language(); this path stays in de_CH.
+                with socket.socket(socket.AF_UNIX) as sock:
+                    sock.settimeout(45)
+                    sock.connect(path)
+                    with sock.makefile("rwb") as agent:
+                        seed_existing_settings_override(agent)
+                # Actual graphical logout, encrypted deactivation and native login.
+                large_home_guest(path, "set -eu; sid=$(loginctl show-seat seat0 -p ActiveSession --value); test \"$(loginctl show-session \"$sid\" -p Name --value)\" = user; loginctl terminate-session \"$sid\"")
+                wait_for(lambda: ready(path), "No greeter after logout", duration=300)
+                large_home_guest(path, "if mountpoint -q /home/user; then loginctl terminate-user user || ! mountpoint -q /home/user; fi", timeout=90)
+                wait_for(lambda: large_home_guest(path, "mountpoint -q /home/user && echo active || echo inactive").strip() == "inactive", "Encrypted home did not deactivate", duration=180)
+                print("QA_HOMED_ACTUALLY_DEACTIVATED", flush=True)
+                enter_setup(path, pin, login_language="de_CH")
+                check_plasma(path, "relogin")
+                check_home_storage(path, "relogin", home_fs, home_mode, home_mode)
+                finish_large_home_observer(path, require_success=True, fixed=True)
+                observer_started = False
+                print("QA_FIXED_LARGE_HOME_COMPLETE", flush=True)
+                return
             check_owner(path, pin)
             check_flathub(path, "login")
             check_donation(path, "login")
             old_pin = pin
             pin = check_profile(path, pin)
             change_language(path, pin, old_pin)
-            check_home_storage(path, "relogin", home_fs)
+            check_home_storage(path, "relogin", home_fs, home_mode, home_mode)
             check_flathub(path, "relogin")
             if os.environ.get("TUXPHONE_OTA_DISK"):
+                if prior_btrfs:
+                    finish_prior_btrfs_fixture(path)
                 ota_time = time.monotonic()
-                ota_update(path, pin, vm)
+                ota_update(path, pin, vm, home_mode, installed_mode)
                 print(f"Signed OTA and post-update checks: {time.monotonic() - ota_time:.1f}s", flush=True)
                 capture_tuxupdate_ota(path)
             if repeat:
                 check_repeated_home_rebalance(path)
-                check_home_storage(path, "relogin", home_fs, log_diagnostics=False)
+                check_home_storage(path, "relogin", home_fs, home_mode, home_mode, log_diagnostics=False)
             if observer_started:
                 finish_large_home_observer(path, require_success=True)
                 observer_started = False
