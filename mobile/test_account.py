@@ -40,7 +40,7 @@ class HomeStorageTests(unittest.TestCase):
                  patch.object(account.grp, 'getgrnam', side_effect=KeyError), \
                  patch.object(account.pwd, 'getpwall', return_value=[]), \
                  patch.object(account.subprocess, 'run', return_value=SimpleNamespace(stdout='$y$fixture')), \
-                 patch.object(account.os, 'statvfs', return_value=SimpleNamespace(f_bavail=64*1024**2, f_frsize=4096)), \
+                 patch.object(account.os, 'statvfs', return_value=SimpleNamespace(f_bavail=64*1024**3//4096, f_frsize=4096)), \
                  patch.object(account.regional, 'save'), patch.dict('sys.modules', {'dbus': bus}):
                 self.assertEqual(account.create('user', '1234', 'de_CH', 'Test Owner'), 'ok')
                 manager.CreateHome.assert_called_once()
