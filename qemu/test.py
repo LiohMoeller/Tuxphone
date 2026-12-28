@@ -1,5 +1,8 @@
 """Check the actual QCOW2 in a disposable QEMU snapshot with no network."""
 import base64
+import hashlib
+import shutil
+import threading
 import json
 import math
 import os
@@ -2319,12 +2322,162 @@ exit 1
                     raise SystemExit("Could not safely close optional Tuxupdate QA window")
 
 
+GIB = 1024**3
+LARGE_HOME_SOURCE = "52172841080"
+LARGE_HOME_VIRTUAL_SIZE = 110 * GIB
+LARGE_HOME_MIN_HOST_FREE = 12 * GIB
+LARGE_HOME_ABORT_HOST_FREE = 2 * GIB
+LARGE_HOME_UNIT = "tuxphone-qa-large-home-observer.service"
+LARGE_HOME_LOG = "/run/tuxphone-qa/large-home.jsonl"
+
+
+def large_home_retest():
+    """Run only on an explicit exact-source diagnostic dispatch, never a build."""
+    if os.environ.get("TUXPHONE_OTA_DISK"):
+        return False
+    if os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch" or os.environ.get("GITHUB_REF") != "refs/heads/main":
+        return False
+    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+    inputs = event.get("inputs", {})
+    return (str(inputs.get("retest_run_id", "")) == LARGE_HOME_SOURCE
+            and inputs.get("mode") == "qemu"
+            and not inputs.get("run_id") and not inputs.get("validation_run_id"))
+
+
+@contextmanager
+def large_home_boot_dir(enabled):
+    original = Path.cwd().resolve()
+    if not enabled:
+        yield original, {}
+        return
+    # The existing strict reused-image gate has already identified the
+    # exact source artifact. Check all original files again, even on failure.
+    manifest = original / "SHA256SUMS"
+    digest = hashlib.sha256(manifest.read_bytes()).digest()
+    subprocess.run(["sha256sum", "-c", "SHA256SUMS"], cwd=original, check=True)
+    try:
+        if shutil.disk_usage(original).free < LARGE_HOME_MIN_HOST_FREE:
+            raise RuntimeError("Host lacks 12 GiB free for large sparse QA overlay")
+        source = (original / "Tuxphone-qemu-arm64.qcow2").resolve(strict=True)
+        assert not (original / "Tuxphone-qemu-arm64.qcow2").is_symlink()
+        with tempfile.TemporaryDirectory(prefix=".large-home-qa-", dir=original) as temp:
+            target = Path(temp)
+            overlay = target / source.name
+            subprocess.run(["qemu-img", "create", "-f", "qcow2", "-F", "qcow2", "-b",
+                            str(source), str(overlay), str(LARGE_HOME_VIRTUAL_SIZE)], check=True)
+            info = json.loads(subprocess.check_output(["qemu-img", "info", "--output=json",
+                                                       str(overlay)], text=True))
+            assert info["format"] == "qcow2"
+            assert Path(info["full-backing-filename"]).resolve() == source
+            assert info["backing-filename-format"] == "qcow2"
+            assert info["virtual-size"] == LARGE_HOME_VIRTUAL_SIZE
+            assert info["actual-size"] < 256 * 1024**2, "Diagnostic overlay not sparse"
+            shutil.copy2(original / "start.sh", target / "start.sh")
+            assert (target / "start.sh").read_bytes() == (original / "start.sh").read_bytes()
+            print("QA_LARGE_HOME_SPARSE_DISK", info["virtual-size"], info["actual-size"], flush=True)
+            # start.sh keeps snapshot=on. Put transient QEMU snapshot files on
+            # the same capacity-checked filesystem as this disposable overlay.
+            yield target, {"TMPDIR": str(target)}
+    finally:
+        assert hashlib.sha256(manifest.read_bytes()).digest() == digest, "Source manifest changed"
+        subprocess.run(["sha256sum", "-c", "SHA256SUMS"], cwd=original, check=True)
+        print("QA_LARGE_HOME_ORIGINAL_UNCHANGED", flush=True)
+
+
+@contextmanager
+def large_home_capacity_guard(vm, directory, enabled):
+    if not enabled:
+        yield
+        return
+    stop = threading.Event()
+    exhausted = threading.Event()
+
+    def watch():
+        while not stop.wait(2):
+            if shutil.disk_usage(directory).free < LARGE_HOME_ABORT_HOST_FREE:
+                exhausted.set()
+                if vm.poll() is None:
+                    vm.terminate()  # only this disposable child process
+                return
+
+    monitor = threading.Thread(target=watch, name="large-home-host-free", daemon=True)
+    monitor.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        monitor.join(5)
+        assert not exhausted.is_set(), "Host capacity watchdog stopped large disposable VM"
+
+
+def large_home_guest(path, script, timeout=45):
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(45)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            output = {}
+            if not guest_check(agent, script, timeout=timeout, output=output):
+                print("Large-home observer:", output, flush=True)
+                raise SystemExit("Native large-home observer failed")
+            return output["out-data"]
+
+
+def start_large_home_observer(path):
+    script = (Path(__file__).resolve().parents[1] / "tests/home-large-disk.py").read_text()
+    large_home_guest(path, "set -eu\ninstall -d -m700 /run/tuxphone-qa\n"
+                     "test ! -e " + LARGE_HOME_LOG + "\n"
+                     "cat >/run/tuxphone-qa/large-home.py <<'PY'\n" + script + "PY\n"
+                     "systemd-run --quiet --unit=" + LARGE_HOME_UNIT +
+                     " --property=RuntimeMaxSec=6600s /usr/bin/python3 -I /run/tuxphone-qa/large-home.py\n"
+                     "for i in $(seq 1 30); do\n"
+                     "  systemctl is-active --quiet " + LARGE_HOME_UNIT + "\n"
+                     "  if test -s " + LARGE_HOME_LOG + "; then exit 0; fi\n"
+                     "  sleep 1\ndone\nexit 1", timeout=90)
+    print("QA_LARGE_HOME_OBSERVER_STARTED_BEFORE_LOGIN", flush=True)
+
+
+def validate_large_home_samples(samples):
+    assert samples and not samples[0]["mounted"], "Missing pre-activation sample"
+    assert all(sample["outer_total"] >= 90 * GIB for sample in samples), "Guest backing is smaller than 90GiB"
+    assert all(a["second"] <= b["second"] for a, b in zip(samples, samples[1:])), "Unordered samples"
+    epochs = []
+    previous = False
+    for sample in samples:
+        if sample["mounted"]:
+            if not epochs or not previous:
+                epochs.append([])
+            epochs[-1].append(sample)
+        previous = sample["mounted"]
+    assert len(epochs) >= 2, "Actual encrypted home reactivation not observed"
+    for epoch in epochs[-2:]:
+        assert any(s["outer_free"] > GIB and s["inner_free"] > GIB for s in epoch), "Reserve not observed"
+    print("QA_LARGE_HOME_OBSERVED_REACTIVATION", len(epochs), flush=True)
+
+
+def finish_large_home_observer(path, require_success):
+    text = large_home_guest(path, "set -eu\n"
+                           "systemctl show --property=ActiveState --value " + LARGE_HOME_UNIT + "\n"
+                           "systemctl stop " + LARGE_HOME_UNIT + "\n"
+                           "cat " + LARGE_HOME_LOG, timeout=90)
+    state, *lines = text.splitlines()
+    samples = [json.loads(line) for line in lines if line.strip()]
+    for sample in samples:
+        print("Large-home early sample", json.dumps(sample, sort_keys=True), flush=True)
+    if require_success:
+        assert state == "active", "Guest storage observer failed before completion"
+        validate_large_home_samples(samples)
+
+
 def main():
     start_time = time.monotonic()
-    with tempfile.TemporaryDirectory() as d:
+    large = large_home_retest()
+    with large_home_boot_dir(large) as (boot_dir, extra_env), tempfile.TemporaryDirectory() as d:
         path = str(Path(d) / "guest.sock")
-        vm = subprocess.Popen(["bash", "start.sh", "--test"],
-                              env=dict(os.environ, QGA_SOCKET=path))
+        vm = subprocess.Popen(["bash", "start.sh", "--test"], cwd=boot_dir,
+                              env=dict(os.environ, QGA_SOCKET=path, **extra_env))
+        observer_started = False
+        guard = large_home_capacity_guard(vm, boot_dir, large)
+        guard.__enter__()
         try:
             deadline = time.monotonic() + 510
             diagnose_at = time.monotonic() + 180
@@ -2344,6 +2497,9 @@ def main():
                 time.sleep(5)
             else:
                 raise SystemExit("No confirmed graphical login within 510 seconds")
+            if large:
+                start_large_home_observer(path)
+                observer_started = True
             check_nested_gpt(path)
             test = (Path(__file__).resolve().parents[1] / 'tests/greeter.py').read_text()
             with socket.socket(socket.AF_UNIX) as sock:
@@ -2396,14 +2552,23 @@ def main():
                 ota_time = time.monotonic()
                 ota_update(path, pin, vm)
                 print(f"Signed OTA and post-update checks: {time.monotonic() - ota_time:.1f}s", flush=True)
+            if observer_started:
+                finish_large_home_observer(path, require_success=True)
+                observer_started = False
             print(f"QEMU validation completed in {time.monotonic() - start_time:.1f}s", flush=True)
         finally:
+            if observer_started:
+                try:
+                    finish_large_home_observer(path, require_success=False)
+                except (Exception, SystemExit) as error:
+                    print("Could not recover additional observer diagnostics:", type(error).__name__, flush=True)
             vm.terminate()
             try:
                 vm.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 vm.kill()
                 vm.wait()
+            guard.__exit__(None, None, None)
 
 
 if __name__ == "__main__":
