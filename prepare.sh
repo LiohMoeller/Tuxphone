@@ -13,7 +13,7 @@ case "$target" in
   sdm670|sc7280) control=false ;;
   *) echo "Unknown preparation target: $target" >&2; exit 2 ;;
 esac
-pin=1362307d75a80e2bff03eb135e65ddabae152280
+pin=ae4df69b9933e105b9a57861303522320f7466d8
 mkdir -p work
 recipes=${RECIPES:-https://github.com/LiohMoeller/bengalos-recipes.git}
 # Use our GitHub mirror so builds do not depend on Salsa availability.
