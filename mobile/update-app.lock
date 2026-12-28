@@ -1,5 +1,5 @@
-# Tuxupdate alpha18: bounded validated Range retries, partial acquisition recovery and state reconciliation.
-version=0.1.0~alpha18
+# Tuxupdate alpha19: serialize repeated searches through asynchronous metadata checks.
+version=0.1.0~alpha19
 repository=https://github.com/LiohMoeller/Tuxupdate
-commit=065af3ceba16a28bb38cca49ef080ddb1ad9c53e
-release_tag=v0.1.0-alpha18
+commit=695e31c7c0b941e28395f174010b06295786f175
+release_tag=v0.1.0-alpha19

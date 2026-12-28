@@ -1,0 +1,26 @@
+{
+  "de": [
+    "Die Update-Suche in Tuxupdate bleibt jetzt auch dann aktiv, wenn noch Informationen zur gefundenen Version geladen werden. Mehrfaches Tippen startet keine parallelen Suchen. Schlägt eine Suche fehl, wird der Fehler weiterhin angezeigt und du kannst es erneut versuchen."
+  ],
+  "en": [
+    "Tuxupdate now keeps an update search active while information about the available version is being loaded. Repeated taps no longer start overlapping searches. If a search fails, the error is still shown and you can try again."
+  ],
+  "fr": [
+    "Dans Tuxupdate, la recherche de mises à jour reste maintenant active pendant le chargement des informations sur la version disponible. Plusieurs appuis ne lancent plus de recherches simultanées. En cas d’échec, le message d’erreur reste affiché et tu peux réessayer."
+  ],
+  "it": [
+    "In Tuxupdate la ricerca degli aggiornamenti ora rimane attiva anche durante il caricamento delle informazioni sulla versione disponibile. Toccare più volte il pulsante non avvia più ricerche simultanee. Se una ricerca non riesce, l’errore viene comunque mostrato e puoi riprovare."
+  ],
+  "es": [
+    "Tuxupdate mantiene ahora activa la búsqueda de actualizaciones mientras carga la información sobre la versión disponible. Pulsar varias veces no inicia búsquedas simultáneas. Si una búsqueda falla, el error sigue apareciendo y puedes volver a intentarlo."
+  ],
+  "nl": [
+    "Tuxupdate houdt het zoeken naar updates nu actief terwijl informatie over de beschikbare versie wordt opgehaald. Meerdere keren tikken start geen gelijktijdige zoekopdrachten meer. Als het zoeken mislukt, blijft de foutmelding zichtbaar en kun je het opnieuw proberen."
+  ],
+  "pt": [
+    "Agora o Tuxupdate mantém a busca por atualizações ativa enquanto carrega as informações sobre a versão disponível. Tocar várias vezes não inicia mais buscas simultâneas. Se uma busca falhar, o erro continua sendo exibido e você pode tentar novamente."
+  ],
+  "ja": [
+    "Tuxupdate では、利用可能なバージョンの情報を読み込んでいる間もアップデートの確認が続きます。ボタンを何度タップしても確認処理が重複することはありません。確認に失敗した場合はエラーが引き続き表示され、再度試すことができます。"
+  ]
+}

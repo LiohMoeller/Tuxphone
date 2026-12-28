@@ -2230,6 +2230,79 @@ exit 1
 
 
 
+def capture_tuxupdate_ota(path):
+    """Restore only the real signed QA feed after reboot, then capture the actual app."""
+    version = Path("ota-version.txt").read_text().strip()
+    assert version.isdecimal()
+    # This is the same read-only OTA disk, signed manifest and ResourceProvider
+    # used by the mandatory successful update. No invented update or product
+    # state; the app should show the newly installed system as up to date.
+    setup = r'''
+set -eu
+. /usr/lib/os-release
+test "$VERSION_ID" = "$1"
+mkdir -p /run/tuxphone-feed
+mount -o ro /dev/vdb /run/tuxphone-feed
+systemctl is-active tuxupdate-provider.socket
+grep -Fx 'http://127.0.0.1:8080' /usr/lib/tuxupdate/feed
+systemd-run --unit=tuxphone-test-feed --service-type=exec \
+    /usr/bin/python3 -m http.server --bind 127.0.0.1 --directory /run/tuxphone-feed 8080
+/usr/bin/python3 -c 'import time, urllib.request
+for i in range(30):
+    try:
+        urllib.request.urlopen("http://127.0.0.1:8080/SHA256SUMS", timeout=1).close()
+        break
+    except OSError:
+        time.sleep(1)
+else:
+    raise SystemExit("Local signed OTA feed did not restart")'
+owner() {
+    systemd-run --quiet --wait --pipe --user --machine=user@.host "$@"
+}
+target=/org/freedesktop/sysupdate1/target/host
+interface=org.freedesktop.sysupdate1.Target
+svc=org.freedesktop.sysupdate1
+local=$(owner busctl --timeout=2min call "$svc" "$target" "$interface" GetVersion)
+test "$local" = "s \"$1\""
+candidate=$(owner busctl --timeout=2min call "$svc" "$target" "$interface" CheckNew)
+test "$candidate" = 's ""' || test "$candidate" = "s \"$1\""
+'''
+    try:
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.settimeout(60)
+            sock.connect(path)
+            with sock.makefile("rwb") as agent:
+                output = {}
+                if not guest_check(agent, "/bin/sh -ec " + shlex.quote(setup) + " gallery " + version,
+                                   timeout=300, output=output):
+                    raise RuntimeError("Real signed OTA feed check failed: " + str(output))
+        print(f"Native signed feed confirms installed {version} and no newer candidate.", flush=True)
+        # Close the setup agent before opening the capture agent.
+        capture_tuxupdate(path)
+    except (RuntimeError, SystemExit, OSError, ValueError) as error:
+        print("Optional signed-feed Tuxupdate portrait not captured:", error, flush=True)
+    finally:
+        # This guest is discarded immediately after the gallery check.
+        # Stop and unmount our real test feed before guest shutdown.
+        try:
+            with socket.socket(socket.AF_UNIX) as sock:
+                sock.settimeout(60)
+                sock.connect(path)
+                with sock.makefile("rwb") as agent:
+                    if not guest_check(agent, r"""
+if systemctl is-active --quiet tuxphone-test-feed.service; then
+    systemctl stop tuxphone-test-feed.service || exit 1
+fi
+if mountpoint -q /run/tuxphone-feed; then umount /run/tuxphone-feed || exit 1; fi
+""", timeout=60):
+                        raise RuntimeError("Could not cleanly stop optional signed-feed QA context")
+        except (RuntimeError, OSError, ValueError) as error:
+            # Mandatory native checks have all completed. The existing main()
+            # finally always terminates this disposable VM; do not reject an
+            # otherwise qualified system because the optional gallery failed.
+            print("Optional gallery cleanup:", error, flush=True)
+
+
 def capture_tuxupdate(path):
     """Optional genuine portrait of the installed app; no simulated update."""
     unit = "tuxphone-qa-tuxupdate-capture.service"
@@ -2255,6 +2328,15 @@ as_user() {
             attempted = False
             try:
                 before = screenshot(qmp, path)
+                # Observe the app's real completed refresh, not a fixed pause
+                # during the asynchronous metadata/network check.
+                result = {}
+                if not guest_check(agent, r"""
+test ! -f /home/user/.config/Spacefun/Tuxupdate.conf ||
+    sed -n '/^lastCheck=/p' /home/user/.config/Spacefun/Tuxupdate.conf
+""", output=result):
+                    raise RuntimeError("Could not read initial Tuxupdate check timestamp")
+                previous_check = result["out-data"].strip()
                 attempted = True
                 if not guest_check(agent, session + "test \"$(dpkg-query -W -f='${Version}' tuxupdate)\" = " + shlex.quote(version) + r'''
 as_user systemd-run --user --unit=tuxphone-qa-tuxupdate-capture --collect \
@@ -2304,7 +2386,20 @@ exit 1
 '''
                 if not guest_check(agent, activation, timeout=120):
                     raise RuntimeError("No confirmed active Tuxupdate window from its native process")
-                time.sleep(3)
+                refresh = r"""
+set -eu
+previous="$1"
+for i in $(seq 1 90); do
+    now=$(sed -n '/^lastCheck=/p' /home/user/.config/Spacefun/Tuxupdate.conf 2>/dev/null || true)
+    test -n "$now" && test "$now" != "$previous" && exit 0
+    sleep 2
+done
+exit 1
+"""
+                if not guest_check(agent, "/bin/sh -ec " + shlex.quote(refresh) + " gallery " +
+                                   shlex.quote(previous_check), timeout=210):
+                    raise RuntimeError("No completed native Tuxupdate refresh; skipping gallery screenshot")
+                time.sleep(2)
                 width, height, pixels = screenshot(qmp, path)
                 if width >= height or pixels == before[2] or len(set(pixels[::3])) < 8:
                     raise RuntimeError("Tuxupdate portrait frame not distinguishable")
@@ -2538,8 +2633,6 @@ def main():
                 verify_keyboard_idle_inhibition(path)
                 check_wizard(path)
                 check_keyboard(path)
-                if not os.environ.get("TUXPHONE_OTA_DISK"):
-                    capture_tuxupdate(path)
             check_owner(path, pin)
             check_flathub(path, "login")
             check_donation(path, "login")
@@ -2552,6 +2645,7 @@ def main():
                 ota_time = time.monotonic()
                 ota_update(path, pin, vm)
                 print(f"Signed OTA and post-update checks: {time.monotonic() - ota_time:.1f}s", flush=True)
+                capture_tuxupdate_ota(path)
             if observer_started:
                 finish_large_home_observer(path, require_success=True)
                 observer_started = False
