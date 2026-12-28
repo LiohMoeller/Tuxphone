@@ -302,7 +302,7 @@ def swipe(stream, x, start_y, end_y):
     time.sleep(.65)
 
 
-def enter_setup(path, pin=None, old_pin=None):
+def enter_setup(path, pin=None, old_pin=None, *, login_language="fr_CH"):
     # Send real guest touch events. The PIN is generated for this snapshot only.
     with qmp_connection(path) as stream:
         def capture(name):
@@ -473,7 +473,14 @@ def enter_setup(path, pin=None, old_pin=None):
             state(step=3, complete=True, valid=True)
             tap(stream, *ui["buttons"]["E"])
         else:
-            ui = state(step=4, language="fr_CH", action="Connexion", focus=True, profileVisible=True, profileStacked=True, pinMessageVisible=True)
+            # All callers except the direct large-home relogin have explicitly
+            # switched to French in change_language(). Match the expected
+            # product locale and messages without accepting an arbitrary UI state.
+            login_action, wrong_pin_label = {
+                "fr_CH": ("Connexion", "Code «\u00a0PIN\u00a0» incorrect"),
+                "de_CH": ("Anmelden", "Falsche PIN"),
+            }[login_language]
+            ui = state(step=4, language=login_language, action=login_action, focus=True, profileVisible=True, profileStacked=True, pinMessageVisible=True)
             check_avatar_size(ui)
             if old_pin is not None:
                 state(avatarLoaded=True)
@@ -567,7 +574,7 @@ def enter_setup(path, pin=None, old_pin=None):
                 state(complete=True)
                 type_keys(["ret"])
                 state(step=4, busy=False, failed=True, empty=True, focus=True,
-                      profileStacked=True, pinMessageVisible=True, pinLabel="Code «\u00a0PIN\u00a0» incorrect")
+                      profileStacked=True, pinMessageVisible=True, pinLabel=wrong_pin_label)
                 capture("wrong-pin")
             type_keys(pin)
             state(complete=True, valid=True, failed=False)
@@ -2734,7 +2741,7 @@ def main():
                 large_home_guest(path, "if mountpoint -q /home/user; then loginctl terminate-user user || ! mountpoint -q /home/user; fi", timeout=90)
                 wait_for(lambda: large_home_guest(path, "mountpoint -q /home/user && echo active || echo inactive").strip() == "inactive", "Encrypted home did not deactivate", duration=180)
                 print("QA_HOMED_ACTUALLY_DEACTIVATED", flush=True)
-                enter_setup(path, pin)
+                enter_setup(path, pin, login_language="de_CH")
                 check_plasma(path, "relogin")
                 check_home_storage(path, "relogin", home_fs, home_mode, home_mode)
                 finish_large_home_observer(path, require_success=True, fixed=True)
