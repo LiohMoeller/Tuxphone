@@ -16,9 +16,12 @@ def measure(now):
     outside = outer.f_bavail * outer.f_frsize
     mounted = os.path.ismount(HOME)
     inside = None
+    inner_total = inner_bfree = None
     if mounted:
         inner = os.statvfs(HOME)
         inside = inner.f_bavail * inner.f_frsize
+        inner_total = inner.f_blocks * inner.f_frsize
+        inner_bfree = inner.f_bfree * inner.f_frsize
         if not os.path.ismount(HOME):
             return None  # a real logout raced this sample
     try:
@@ -28,13 +31,19 @@ def measure(now):
         logical = allocated = 0
     return dict(second=now, mounted=mounted, outer_total=total,
                 outer_free=outside, inner_free=inside,
+                outer_bfree=outer.f_bfree*outer.f_frsize,
+                inner_total=inner_total, inner_bfree=inner_bfree,
                 logical=logical, allocated=allocated)
 
 
 def changed(old, new):
     if old is None or old["mounted"] != new["mounted"] or new["second"] - old["second"] >= 30:
         return True
-    for key in ("outer_free", "inner_free", "logical", "allocated"):
+    if new["mounted"] and (new["inner_free"] == 0 or new["inner_free"] >= new["logical"]):
+        if old["inner_free"] != new["inner_free"]:
+            return True
+    for key in ("outer_free", "inner_free", "logical", "allocated",
+                "outer_bfree", "inner_total", "inner_bfree"):
         a, b = old[key], new[key]
         if a != b and (a is None or b is None or abs(a - b) >= 100 * 1024**2):
             return True
@@ -55,7 +64,7 @@ def main():
                 stream.flush()
                 assert sample["outer_total"] >= 90 * GIB, sample
                 last = sample
-            time.sleep(2)
+            time.sleep(0.25)
 
 
 if __name__ == "__main__":

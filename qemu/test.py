@@ -1813,7 +1813,7 @@ def verify_language(path):
                 raise SystemExit("Changed translation language lost after login")
 
 
-def check_home_storage(path, phase, fs):
+def check_home_storage(path, phase, fs, log_diagnostics=True):
     assert phase in ("initial", "relogin", "ota") and fs in ("ext4", "btrfs")
     script = (Path(__file__).resolve().parents[1] / "tests/home-storage.py").read_text()
     command = f"/usr/bin/python3 -I - {phase} {fs} <<'PY'\n" + script + "\nPY"
@@ -1824,8 +1824,11 @@ def check_home_storage(path, phase, fs):
             output = {}
             if not guest_check(agent, command, timeout=1200 if fs == "btrfs" else 420, output=output):
                 print(output, flush=True)
-                report(agent, "findmnt -M /home; findmnt -M /home/user; "
-                              "journalctl -b -u systemd-homed --no-pager -n 50")
+                if log_diagnostics:
+                    report(agent, "findmnt -M /home; findmnt -M /home/user; "
+                                  "journalctl -b -u systemd-homed --no-pager -n 50")
+                else:
+                    report(agent, "findmnt -M /home; findmnt -M /home/user")
                 raise SystemExit("Native encrypted-home storage check failed: " + phase)
             print(output["out-data"], flush=True)
 
@@ -2419,6 +2422,7 @@ exit 1
 
 GIB = 1024**3
 LARGE_HOME_SOURCE = "52172841080"
+LARGE_HOME_REPEAT_SOURCE = "52226490405"
 LARGE_HOME_VIRTUAL_SIZE = 110 * GIB
 LARGE_HOME_MIN_HOST_FREE = 12 * GIB
 LARGE_HOME_ABORT_HOST_FREE = 2 * GIB
@@ -2426,7 +2430,7 @@ LARGE_HOME_UNIT = "tuxphone-qa-large-home-observer.service"
 LARGE_HOME_LOG = "/run/tuxphone-qa/large-home.jsonl"
 
 
-def large_home_retest():
+def large_home_retest(source=None):
     """Run only on an explicit exact-source diagnostic dispatch, never a build."""
     if os.environ.get("TUXPHONE_OTA_DISK"):
         return False
@@ -2434,7 +2438,7 @@ def large_home_retest():
         return False
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
     inputs = event.get("inputs", {})
-    return (str(inputs.get("retest_run_id", "")) == LARGE_HOME_SOURCE
+    return (str(inputs.get("retest_run_id", "")) in ((source,) if source else (LARGE_HOME_SOURCE, LARGE_HOME_REPEAT_SOURCE))
             and inputs.get("mode") == "qemu"
             and not inputs.get("run_id") and not inputs.get("validation_run_id"))
 
@@ -2563,9 +2567,25 @@ def finish_large_home_observer(path, require_success):
         validate_large_home_samples(samples)
 
 
+def check_repeated_home_rebalance(path):
+    script = (Path(__file__).resolve().parents[1] / "tests/home-rebalance-repeat.py").read_text()
+    print("QA_REPEAT_DIAGNOSTIC_START", flush=True)
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(45)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            output = {}
+            ok = guest_check(agent, "/usr/bin/python3 -I - <<'PY'\n" + script + "\nPY", timeout=3000, output=output)
+            print(output.get("out-data", ""), flush=True)
+            if not ok:
+                # Do not emit arbitrary guest stderr or identity records.
+                raise SystemExit("Repeated native rebalance diagnostic failed")
+
+
 def main():
     start_time = time.monotonic()
     large = large_home_retest()
+    repeat = large_home_retest(LARGE_HOME_REPEAT_SOURCE)
     with large_home_boot_dir(large) as (boot_dir, extra_env), tempfile.TemporaryDirectory() as d:
         path = str(Path(d) / "guest.sock")
         vm = subprocess.Popen(["bash", "start.sh", "--test"], cwd=boot_dir,
@@ -2646,6 +2666,9 @@ def main():
                 ota_update(path, pin, vm)
                 print(f"Signed OTA and post-update checks: {time.monotonic() - ota_time:.1f}s", flush=True)
                 capture_tuxupdate_ota(path)
+            if repeat:
+                check_repeated_home_rebalance(path)
+                check_home_storage(path, "relogin", home_fs, log_diagnostics=False)
             if observer_started:
                 finish_large_home_observer(path, require_success=True)
                 observer_started = False

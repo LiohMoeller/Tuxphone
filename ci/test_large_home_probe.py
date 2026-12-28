@@ -39,6 +39,12 @@ class LargeHomeTests(unittest.TestCase):
             event.write_text(json.dumps(dict(inputs=accepted)))
             with patch.dict(os.environ, base, clear=True):
                 self.assertTrue(namespace["large_home_retest"]())
+                self.assertFalse(namespace["large_home_retest"]("52226490405"))
+            event.write_text(json.dumps(dict(inputs={**accepted, "retest_run_id": "52226490405"})))
+            with patch.dict(os.environ, base, clear=True):
+                self.assertTrue(namespace["large_home_retest"]())
+                self.assertTrue(namespace["large_home_retest"]("52226490405"))
+                self.assertFalse(namespace["large_home_retest"]("52172841080"))
             for extra in (dict(TUXPHONE_OTA_DISK="/tmp/feed"), dict(GITHUB_EVENT_NAME="push"),
                           dict(GITHUB_REF="refs/heads/qa")):
                 with patch.dict(os.environ, {**base, **extra}, clear=True):
