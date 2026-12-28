@@ -2455,11 +2455,16 @@ def large_home_boot_dir(enabled):
     digest = hashlib.sha256(manifest.read_bytes()).digest()
     subprocess.run(["sha256sum", "-c", "SHA256SUMS"], cwd=original, check=True)
     try:
-        if shutil.disk_usage(original).free < LARGE_HOME_MIN_HOST_FREE:
+        # The signed source artifact is deliberately read-only. Put the
+        # disposable overlay and snapshot on a separate capacity-checked path.
+        scratch = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()).resolve(strict=True)
+        if scratch == original or original in scratch.parents:
+            raise RuntimeError("Large-home QA scratch must be outside the signed source artifact")
+        if shutil.disk_usage(scratch).free < LARGE_HOME_MIN_HOST_FREE:
             raise RuntimeError("Host lacks 12 GiB free for large sparse QA overlay")
         source = (original / "Tuxphone-qemu-arm64.qcow2").resolve(strict=True)
         assert not (original / "Tuxphone-qemu-arm64.qcow2").is_symlink()
-        with tempfile.TemporaryDirectory(prefix=".large-home-qa-", dir=original) as temp:
+        with tempfile.TemporaryDirectory(prefix=".large-home-qa-", dir=scratch) as temp:
             target = Path(temp)
             overlay = target / source.name
             subprocess.run(["qemu-img", "create", "-f", "qcow2", "-F", "qcow2", "-b",
