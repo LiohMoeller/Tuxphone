@@ -5,6 +5,13 @@ const path = require("node:path");
 const { releaseNotes } = require(path.resolve(process.argv[2]));
 const templates = require("./release-notes-text.json");
 const body = fs.readFileSync(process.argv[3] || 0, "utf8").replace(/\r\n/g, "\n");
+// A qualified public Preview must start with its translated navigation, not
+// an unrelated warning prefixed by a workflow toggle. Localized flash/Preview
+// cautions remain in every language section below.
+const expectedNavigation = Object.values(templates).map(([title]) =>
+  `[${title}](#${title.toLowerCase().replaceAll(" ", "-").replaceAll("(", "").replaceAll(")", "")})`
+).join(" · ");
+assert.equal(body.split("\n")[0], expectedNavigation, "release notes must start with localized navigation");
 const entries = body.split(/^## ([^\n]+)$/m);
 const actual = Object.fromEntries(entries.slice(1).reduce((pairs, item, i, list) => {
   if (i % 2 === 0) pairs.push([item.trim(), list[i+1]]);

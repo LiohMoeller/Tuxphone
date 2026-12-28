@@ -102,6 +102,15 @@ def test_notes():
             # sections regardless of order; no compatibility-breaking edit
             # to any previously published Preview.
             check_parser(friendly)
+            parser = os.environ.get("TUXPHONE_INSTALLER_I18N")
+            if parser:
+                stale = "**Sid migration test only.** Do not use as an OTA.\n\n" + friendly
+                result = subprocess.run(
+                    ["node", ROOT / "test-release-notes-parser.cjs", parser],
+                    input=stale, text=True, capture_output=True,
+                )
+                assert result.returncode != 0
+                assert "release notes must start with localized navigation" in result.stderr
             run("git", "tag", draft_tag)
             run("git", "commit", "--allow-empty", "-m", "Later maintenance")
             later = notes["render_preview"](repo, "oneplus6-preview-13-1", "HEAD", tags+[draft_tag])
