@@ -74,7 +74,9 @@ def install_profiles(root):
 
 
 def main():
-    if Path(sys.argv[0]).suffix == ".chroot":
+    # mkosi 27.1 runs postinstall hooks as /work/postinst final.
+    # The temporary executable name does not retain the .chroot suffix.
+    if sys.argv[1:] == ["final"]:
         # Run after package installation, before the resulting /usr is signed.
         status = subprocess.check_output(
             ["dpkg-query", "-W", "-f=${db:Status-Status}", "libcamera-ipa"],

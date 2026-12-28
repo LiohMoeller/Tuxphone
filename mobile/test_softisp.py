@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import yaml
 
@@ -104,6 +105,38 @@ class SoftIspTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             softisp.install_profiles(self.root)
         self.assertEqual(list(self.dest.iterdir()), [generic])
+
+    def test_mkosi_renamed_postinstall_entry(self):
+        self.stage("sdm845")
+        generic = self.fallback()
+        original = generic.read_bytes()
+        hook = self.profile / softisp.HOOK
+        # mkosi mounts each .chroot hook as /work/postinst, not its source name.
+        postinst = self.profile / "work" / "postinst"
+        postinst.parent.mkdir()
+        postinst.write_bytes(hook.read_bytes())
+        import runpy
+
+        # Execute the actual staged script, renamed exactly as in mkosi.
+        # Only the absolute chroot root and package query are fixture-specific.
+        root = lambda path: self.root if path == "/" else Path(path)
+        with patch.object(sys, "argv", [str(postinst), "final"]), \
+                patch("pathlib.Path", side_effect=root), \
+                patch("subprocess.check_output", return_value="installed") as dpkg:
+            runpy.run_path(str(postinst), run_name="__main__")
+            dpkg.assert_called_once_with(
+                ["dpkg-query", "-W", "-f=${db:Status-Status}", "libcamera-ipa"],
+                text=True,
+            )
+        self.assertEqual(generic.read_bytes(), original)
+        self.assertFalse((self.root / softisp.STAGING).exists())
+        for name in softisp.PROFILES["sdm845"]:
+            softisp.checked_bytes(self.dest / name)
+        with patch.object(sys, "argv", [str(postinst), "unexpected"]), \
+                patch("subprocess.check_output") as dpkg:
+            with self.assertRaises(SystemExit):
+                runpy.run_path(str(postinst), run_name="__main__")
+            dpkg.assert_not_called()
 
     def test_missing_fallback_fails(self):
         self.stage("sdm670")
