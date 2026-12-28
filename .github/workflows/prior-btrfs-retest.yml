@@ -1,0 +1,81 @@
+name: Exact production prior-Btrfs QA
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  exact-prior-btrfs:
+    if: ${{ github.repository == 'LiohMoeller/Tuxphone' && github.ref == 'refs/heads/main' && github.actor_id == '1267594' && github.run_attempt == '1' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 140
+    env:
+      SOURCE_RUN: '52369002844'
+      SOURCE_SHA: '7855c7357d64cf936428e53f4460c086683a740f'
+      SOURCE_PIN: 'ae4df69b9933e105b9a57861303522320f7466d8'
+      SOURCE_ARTIFACT: '18083195520'
+      SOURCE_DIGEST: 'sha256:42b7cc51e1fb46b3d290e66f963c522ffcd74666a6c4ee77b961a7c31f9b3566'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 7855c7357d64cf936428e53f4460c086683a740f
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify the exact completed production source and reuse its signed artifact
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ $(git rev-parse HEAD) == "$SOURCE_SHA" ]]
+          [[ $(sed -n 's/^pin=//p' prepare.sh) == "$SOURCE_PIN" ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" |
+            jq -e --arg sha "$SOURCE_SHA" --arg source "$SOURCE_RUN" '
+              (.id | tostring) == $source and .head_sha == $sha and
+              .head_branch == "main" and .repository.id == 1493714087 and
+              .head_repository.id == 1493714087 and .event == "push" and
+              .workflow_id == 450930854 and .path == ".github/workflows/preview.yml" and
+              .run_attempt == 1 and .status == "completed" and .conclusion == "success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/jobs?per_page=100" |
+            jq -e '
+              .total_count == (.jobs | length) and
+              ([.jobs[] | select(.name == "qemu-ota / vm" and .conclusion == "success" and
+                any(.steps[]; .name == "Build and audit QEMU image" and .conclusion == "success") and
+                any(.steps[]; .name == "Boot a throwaway snapshot and check graphics and login services" and .conclusion == "success"))] | length) == 1 and
+              ([.jobs[] | select(.name == "release" and .conclusion == "success")] | length) == 1'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts?per_page=100" |
+            jq -e --arg id "$SOURCE_ARTIFACT" --arg digest "$SOURCE_DIGEST" --arg sha "$SOURCE_SHA" --arg source "$SOURCE_RUN" '
+              .total_count == (.artifacts | length) and
+              ([.artifacts[] | select(.name == "Tuxphone-qemu-ota-arm64" and .expired == false)] |
+                 length == 1 and (.[0] |
+                   (.id | tostring) == $id and .digest == $digest and .size_in_bytes > 0 and
+                   (.workflow_run.id | tostring) == $source and .workflow_run.head_sha == $sha and
+                   .workflow_run.head_branch == "main" and .workflow_run.repository_id == 1493714087 and
+                   .workflow_run.head_repository_id == 1493714087))'
+          echo "Exact QA source $SOURCE_RUN $SOURCE_SHA; artifact $SOURCE_ARTIFACT $SOURCE_DIGEST"
+          bash ci/reuse-qemu.sh ota "$SOURCE_PIN" Tuxphone-qemu-ota-arm64 "$SOURCE_RUN"
+      - name: Verify prior encrypted Btrfs account through the exact signed production OTA
+        env:
+          TUXPHONE_FAST_PREVIEW_TEST: '0'
+          TUXPHONE_QA_PRIOR_BTRFS: '1'
+          REUSED_RUN: ${{ steps.source.outputs.source-run }}
+          REUSED_ID: ${{ steps.source.outputs.artifact-id }}
+          REUSED_DIGEST: ${{ steps.source.outputs.artifact-digest }}
+        shell: bash
+        working-directory: out/qemu
+        run: |
+          set -euo pipefail
+          [[ "$REUSED_RUN" == "$SOURCE_RUN" && "$REUSED_ID" == "$SOURCE_ARTIFACT" && "$REUSED_DIGEST" == "$SOURCE_DIGEST" ]]
+          sha256sum -c SHA256SUMS
+          manifest=$(sha256sum SHA256SUMS)
+          trap '[[ "$(sha256sum SHA256SUMS)" == "$manifest" ]] && sha256sum -c SHA256SUMS' EXIT
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-arm qemu-efi-aarch64 qemu-system-gui
+          export TUXPHONE_OTA_DISK="$PWD/ota-feed.ext4"
+          time python3 ../../qemu/test.py
+          [[ "$(sha256sum SHA256SUMS)" == "$manifest" ]]
+          sha256sum -c SHA256SUMS
+          echo "QA_EXACT_PRODUCTION_PRIOR_BTRFS_COMPLETE $SOURCE_RUN $SOURCE_SHA $SOURCE_ARTIFACT $SOURCE_DIGEST"
