@@ -1,6 +1,12 @@
 name: Exact production prior-Btrfs QA
 on:
   workflow_dispatch:
+    inputs:
+      confirm_source:
+        description: Exact production source run (fixed to 52369002844)
+        type: string
+        required: true
+        default: '52369002844'
 
 permissions:
   contents: read
@@ -27,9 +33,11 @@ jobs:
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
+          CONFIRM_SOURCE: ${{ inputs.confirm_source }}
         shell: bash
         run: |
           set -euo pipefail
+          [[ "$CONFIRM_SOURCE" == "$SOURCE_RUN" ]]
           [[ $(git rev-parse HEAD) == "$SOURCE_SHA" ]]
           [[ $(sed -n 's/^pin=//p' prepare.sh) == "$SOURCE_PIN" ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" |
