@@ -17,6 +17,10 @@ on:
       reuse:
         type: boolean
         default: false
+    outputs:
+      prior_btrfs_passed:
+        description: Native prior-Btrfs signed OTA and final source checks passed
+        value: ${{ jobs.prior-btrfs.outputs.qualified }}
   workflow_dispatch:
     inputs:
       ota:
@@ -199,9 +203,13 @@ jobs:
     # vm, with the historical Btrfs account created only in a throwaway guest.
     # Keep the original ext4 VM gate and its existing provenance unchanged.
     needs: vm
-    if: ${{ inputs.ota && !inputs.reuse && needs.vm.result == 'success' }}
+    # A production caller intentionally skips its redundant preflight. The
+    # explicit status function avoids the implicit transitive success() check.
+    if: ${{ !cancelled() && inputs.ota && !inputs.reuse && needs.vm.result == 'success' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
+    outputs:
+      qualified: ${{ steps.verify.outputs.qualified }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -212,6 +220,7 @@ jobs:
           name: Tuxphone-qemu-ota-arm64
           path: out/qemu
       - name: Verify prior encrypted Btrfs account through the same signed OTA
+        id: verify
         working-directory: out/qemu
         env:
           TUXPHONE_FAST_PREVIEW_TEST: '0'
@@ -221,9 +230,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y qemu-system-arm qemu-efi-aarch64 qemu-system-gui
           sha256sum -c SHA256SUMS
+          manifest=$(sha256sum SHA256SUMS)
           export TUXPHONE_OTA_DISK="$PWD/ota-feed.ext4"
           time python3 ../../qemu/test.py
+          [[ "$(sha256sum SHA256SUMS)" == "$manifest" ]]
           sha256sum -c SHA256SUMS
+          echo 'qualified=true' >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v6
         if: always()
         with:
