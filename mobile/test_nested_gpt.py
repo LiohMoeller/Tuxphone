@@ -155,6 +155,32 @@ class NestedGPTTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unknown UKI"):
             audit.audit_uki(file)
 
+    def test_uki_spinner_required_and_wrong_theme_rejected(self):
+        files = dict(self.rules)
+        files["etc/plymouth/plymouthd.conf"] = b"[Daemon]\nTheme=spinner\n"
+        files[audit.SPINNER_DIR + "spinner.plymouth"] = b"[Plymouth Theme]\nModuleName=two-step\n"
+        for name in audit.SPINNER_FILES:
+            if name.endswith(".png"):
+                files[name] = b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", 144, 144)
+        file = self.path / "test.efi"
+        def verify(contents):
+            file.write_bytes(uki(compress(cpio(contents))))
+            audit.audit_uki(file, require_spinner=True)
+        verify(files)
+        for theme in (b"bengalos", b"phosh", b"ceratopsian"):
+            wrong = files | {"etc/plymouth/plymouthd.conf": b"[Daemon]\nTheme=" + theme + b"\n"}
+            with self.assertRaisesRegex(ValueError, "does not select"):
+                verify(wrong)
+        missing = dict(files)
+        missing.pop(audit.SPINNER_DIR + "throbber-0001.png")
+        with self.assertRaisesRegex(ValueError, "Missing Tuxphone spinner"):
+            verify(missing)
+        with self.assertRaisesRegex(ValueError, "Unexpected Tuxphone spinner frame"):
+            verify(files | {audit.SPINNER_DIR + "animation-0001.png": b"broken"})
+        file.write_bytes(uki(compress(cpio(files)) + cpio({"etc/plymouth/plymouthd.conf": b"[Daemon]\nTheme=bengalos\n"})))
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            audit.audit_uki(file, require_spinner=True)
+
     def test_nested_gpt_fixture_checksums(self):
         disk=self.path/"fixture.raw"
         fixture.create(disk)

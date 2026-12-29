@@ -1,4 +1,5 @@
 """Fail-closed audit for the exact root and UKI initrd nested-GPT rules."""
+import configparser
 import ctypes
 import io
 from pathlib import Path
@@ -19,6 +20,12 @@ REQUIRED = {
 }
 NEWC = (b"070701", b"070702")
 ZSTD = b"\x28\xb5\x2f\xfd"
+SPINNER_DIR = "usr/share/plymouth/themes/spinner/"
+SPINNER_FILES = {"etc/plymouth/plymouthd.conf", SPINNER_DIR + "spinner.plymouth"} | {
+    SPINNER_DIR + f"{prefix}-{i:04}.png"
+    for prefix, count in (("throbber", 30), ("animation", 36))
+    for i in range(1, count + 1)
+}
 
 
 def validate(rules):
@@ -48,7 +55,7 @@ def exact(stream, size):
     return data
 
 
-def scan_cpio(stream, rules, allow_next_frame=False):
+def scan_cpio(stream, rules, allow_next_frame=False, spinner=None):
     """Consume all newc archives and padding; reject duplicate rule paths."""
     archives = 0
     while True:
@@ -85,6 +92,10 @@ def scan_cpio(stream, rules, allow_next_frame=False):
                 if short in rules or size > 1024*1024:
                     raise ValueError(f"Duplicate or excessive initrd rule: {name}")
                 rules[short] = exact(stream, size)
+            elif spinner is not None and name in SPINNER_FILES:
+                if name in spinner or not 0 < size <= 1024*1024:
+                    raise ValueError(f"Duplicate or invalid spinner asset: {name}")
+                spinner[name] = exact(stream, size)
             else:
                 # Stream bytes rather than assuming an unchecked seek remained
                 # inside the archive, including a final file near EOF.
@@ -158,7 +169,7 @@ def zstd_frame(data, out):
     return length
 
 
-def initrd_rules(data):
+def initrd_rules(data, spinner=None):
     rules = {}
     while data:
         data = data.lstrip(b"\0")
@@ -169,20 +180,39 @@ def initrd_rules(data):
             with tempfile.SpooledTemporaryFile(max_size=1024*1024) as stream:
                 consumed = zstd_frame(data, stream)
                 stream.seek(0)
-                scan_cpio(stream, rules)
+                scan_cpio(stream, rules, spinner=spinner)
             data = data[consumed:]
         elif data[:6] in NEWC:
             # UKIs may have early raw CPIO archives before a compressed
             # frame, or appended raw archives after it. Audit them all.
             stream = io.BytesIO(data)
-            scan_cpio(stream, rules, allow_next_frame=True)
+            scan_cpio(stream, rules, allow_next_frame=True, spinner=spinner)
             data = data[stream.tell():]
         else:
             raise ValueError("Unknown UKI initrd archive format")
     return rules
 
 
-def audit_uki(image):
+def validate_spinner(files):
+    if set(files) != SPINNER_FILES:
+        raise ValueError("Missing Tuxphone spinner configuration or animation frames")
+    conf = files["etc/plymouth/plymouthd.conf"].decode()
+    settings = configparser.ConfigParser(interpolation=None)
+    settings.read_string(conf)
+    if (settings.get("Daemon", "Theme", fallback="") != "spinner"
+            or [line for line in conf.splitlines() if line.strip().lower().startswith("theme=")] != ["Theme=spinner"]):
+        raise ValueError("UKI initrd does not select the Tuxphone spinner")
+    theme = files[SPINNER_DIR + "spinner.plymouth"].splitlines()
+    if b"ModuleName=two-step" not in theme:
+        raise ValueError("Missing two-step Plymouth spinner theme")
+    for name, data in files.items():
+        if name.endswith(".png") and (data[:8] != b"\x89PNG\r\n\x1a\n"
+                                    or data[12:16] != b"IHDR"
+                                    or data[16:24] != struct.pack(">II", 144, 144)):
+            raise ValueError(f"Unexpected Tuxphone spinner frame: {name}")
+
+
+def audit_uki(image, require_spinner=False):
     data = image.read_bytes()
     if data[:2] != b"MZ":
         raise ValueError("Not a PE boot image")
@@ -201,4 +231,8 @@ def audit_uki(image):
             matches.append(data[offset:offset+vsize])
     if len(matches) != 1:
         raise ValueError("Missing or repeated UKI initrd")
-    validate(initrd_rules(matches[0]))
+    spinner = {} if require_spinner else None
+    validate(initrd_rules(matches[0], spinner=spinner))
+    if require_spinner:
+        validate_spinner(spinner)
+        print("Actual UKI: Tuxphone spinner theme and 66 custom-size animation frames verified")

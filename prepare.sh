@@ -171,7 +171,11 @@ cat >mkosi.postinst.d/005-motd.sh.chroot <<'MOTD'
 set -eu
 echo 'Tuxphone Preview' >/etc/motd
 MOTD
-sed -i 's/^Theme=phosh/Theme=spinner/' mkosi.extra/usr/share/plymouth/plymouthd.defaults mkosi.initrd.conf/mkosi.extra/etc/plymouth/plymouthd.conf
+# Upstream changed the initrd theme from phosh to bengalos. Debian Sid
+# provides neither custom theme; retain Tuxphone's intended packaged spinner.
+python3 "$project/ci/normalize_plymouth.py" \
+  mkosi.extra/usr/share/plymouth/plymouthd.defaults \
+  mkosi.initrd.conf/mkosi.extra/etc/plymouth/plymouthd.conf
 # Toolbx is optional for CLI development on the host. Keep Waydroid's LXC stack.
 immutable=mkosi.profiles/image-immutable/mkosi.conf
 grep -qx '        podman-toolbox' "$immutable"
@@ -211,6 +215,28 @@ echo "45fb299eed093c5eeb232e723221bc72fd5db989ac01a49274279b6d74332d0c  $mobile/
 for tree in mkosi.extra mkosi.initrd.conf/mkosi.extra; do
   python3 "$mobile/spinner.py" "$tree/usr/share/plymouth/themes/spinner"
 done
+# Verify the actual final initramfs tree, not merely the recipe template.
+# The generated PNG hashes must survive package installation and extra-tree merge.
+hook=mkosi.initrd.conf/mkosi.postinst.d/999-tuxphone-spinner.chroot
+mkdir -p "$(dirname "$hook")"
+test ! -e "$hook"
+{
+  cat <<'CHECK'
+#!/bin/sh
+set -eu
+conf=/etc/plymouth/plymouthd.conf
+test "$(grep -c '^Theme=' "$conf")" = 1
+grep -Fxq 'Theme=spinner' "$conf"
+grep -Fxq 'ModuleName=two-step' /usr/share/plymouth/themes/spinner/spinner.plymouth
+cd /
+sha256sum --strict -c - <<'SUMS'
+CHECK
+  ( cd mkosi.initrd.conf/mkosi.extra
+    sha256sum usr/share/plymouth/themes/spinner/{throbber,animation}-*.png
+  )
+  printf '%s\n' SUMS "echo 'Tuxphone initrd: spinner theme and custom frames verified'"
+} >"$hook"
+chmod 755 "$hook"
 if [[ "$control" == true ]]; then
 # Build 267 control policy: audited Debian userspace and BengalOS SDM845 kernel.
 # Retain the existing disk/boot recipe; replace the audited metapackage dependencies.

@@ -1,0 +1,26 @@
+{
+  "de": [
+    "Beim Start wird wieder der gewohnte Tuxphone-Spinner statt des Debian-Ersatzbilds ausgewählt."
+  ],
+  "en": [
+    "Startup selects the usual Tuxphone spinner again instead of the Debian fallback splash."
+  ],
+  "fr": [
+    "Au démarrage, l’animation Tuxphone habituelle est de nouveau sélectionnée à la place de l’écran Debian de secours."
+  ],
+  "it": [
+    "All’avvio viene nuovamente selezionata la consueta animazione Tuxphone al posto della schermata Debian di riserva."
+  ],
+  "es": [
+    "Al arrancar se selecciona de nuevo la animación habitual de Tuxphone en lugar de la pantalla de respaldo de Debian."
+  ],
+  "nl": [
+    "Bij het opstarten wordt weer de vertrouwde Tuxphone-spinner gekozen in plaats van het Debian-reservescherm."
+  ],
+  "pt": [
+    "Na inicialização, a animação habitual do Tuxphone volta a ser selecionada no lugar da tela alternativa do Debian."
+  ],
+  "ja": [
+    "起動時に Debian の代替画面ではなく、従来の Tuxphone スピナーが再び選択されるようになりました。"
+  ]
+}
