@@ -39,7 +39,7 @@ while IFS=$'\t' read -r soc id name; do
   test -f "mkosi.conf.d/mkosi.profiles/device-$soc/mkosi.conf"
   grep -Fq "($id)" "docs/devices/$soc.md"
 done < ../../devices.tsv
-curl -fsSL --retry 3 https://www.debian.org/logos/openlogo-nd.svg -o ../debian.svg
+curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 60 --retry-max-time 180 https://www.debian.org/logos/openlogo-nd.svg -o ../debian.svg
 echo '89a3ca1a1bc91610edcc637457e7275a159309f4621829b2a0170e28970cac20  ../debian.svg' | sha256sum -c -
 python3 -c "import cairosvg; cairosvg.svg2png(url='../debian.svg',write_to='../logo.png',output_height=240,unsafe=True)"
 convert ../logo.png -background black -gravity center -extent 360x360 -alpha remove -type TrueColor BMP3:splash/tuxphone.bmp
