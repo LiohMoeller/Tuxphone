@@ -9,6 +9,7 @@ QQC.Button {
     id: root
     property alias source: avatar.source
     property alias name: avatar.name
+    property alias portraitColor: avatar.color
     property bool interactive: true
     readonly property real avatarDiameter: avatar.width
     readonly property real avatarHeight: avatar.height

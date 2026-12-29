@@ -270,6 +270,31 @@ def screenshot(stream, path):
     return width, height, pixels
 
 
+def portrait_ring_counts(width, height, pixels, center, diameter, viewport, color):
+    """Count native screenshot pixels around the four quadrants of the ring."""
+    if len(pixels) != width * height * 3 or not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+        raise ValueError("Invalid portrait screenshot or colour")
+    sx, sy = width / viewport[0], height / viewport[1]
+    assert math.isclose(sx, sy, rel_tol=0.02), (width, height, viewport)
+    cx, cy = center[0] * width, center[1] * height
+    radius = diameter * sx / 2
+    tolerance = max(2.5, 3 * sx)
+    rgb = tuple(bytes.fromhex(color[1:]))
+    counts = [0] * 4
+    assert 0 < cx-radius-tolerance and cx+radius+tolerance < width
+    assert 0 < cy-radius-tolerance and cy+radius+tolerance < height
+    for y in range(int(cy-radius-tolerance), int(cy+radius+tolerance)+1):
+        for x in range(int(cx-radius-tolerance), int(cx+radius+tolerance)+1):
+            dx, dy = x + .5 - cx, y + .5 - cy
+            if abs(math.hypot(dx, dy) - radius) > tolerance:
+                continue
+            offset = (y*width + x)*3
+            if max(abs(a-b) for a,b in zip(pixels[offset:offset+3], rgb)) <= 45:
+                quadrant = int((math.atan2(dy, dx) + math.pi) / (math.pi / 2)) % 4
+                counts[quadrant] += 1
+    return counts
+
+
 def tap(stream, x, y):
     def event(kind, axis="x", value=0, tracking_id=1):
         return {"type": "mtt", "data": {"type": kind, "slot": 0,
@@ -348,6 +373,20 @@ def enter_setup(path, pin=None, old_pin=None, *, login_language="fr_CH"):
             assert math.isclose(ui["setupAvatarFrameExtent"], frame)
             assert math.isclose(ui["loginAvatarFrameExtent"], frame)
             print(f"Native profile portrait: {width}×{height}, {expected:.2f} logical px, frame {frame:.2f}", flush=True)
+
+        def check_setup_ring(ui):
+            expected = ui["setupAvatarThemeHighlight"]
+            assert ui["setupAvatarColor"] == expected, ui["setupAvatarColor"]
+            def rendered():
+                shot = screenshot(stream, path)
+                args = (*shot, ui["avatarChooser"], ui["setupAvatarDiameter"], ui["avatarViewport"])
+                counts = portrait_ring_counts(*args, expected)
+                pink = portrait_ring_counts(*args, "#e93a9a")
+                passed = min(counts) >= 5 and (expected.lower() == "#e93a9a" or min(pink) < 5)
+                if passed:
+                    print(f"Native setup portrait ring {expected}: quadrants {counts}; old pink {pink}", flush=True)
+                return passed
+            wait_for(rendered, "Setup portrait ring does not render the prior theme highlight", duration=30)
 
         def open_avatar():
             ui = state(step=0)
@@ -451,7 +490,8 @@ def enter_setup(path, pin=None, old_pin=None, *, login_language="fr_CH"):
             tap(stream, *ui["avatarChoices"][chosen])
             state(avatarOpen=False, avatarSelected=True)
             show_keyboard(0)
-            state(step=0, setupKeyboardVisible=True, setupAvatarDiameter=diameter, setupInputVisible=True)
+            ui = state(step=0, setupKeyboardVisible=True, setupAvatarDiameter=diameter, setupInputVisible=True)
+            check_setup_ring(ui)
             print("Setup avatar retains its diameter through keyboard and picture selection", flush=True)
             capture("name")
             type_keys("y")

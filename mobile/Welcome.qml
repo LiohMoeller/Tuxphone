@@ -145,6 +145,8 @@ Window {
         setupFormTop: center(form)[1] - form.height / (2 * height),
         setupFormBottom: center(form)[1] + form.height / (2 * height),
         setupAvatarDiameter: setupAvatar.avatarDiameter, setupKeyboardVisible: Qt.inputMethod.visible,
+        setupAvatarColor: setupAvatar.portraitColor.toString(),
+        setupAvatarThemeHighlight: Kirigami.Theme.highlightColor.toString(),
         avatarChoices: avatarChoices(), avatarSelected: selectedAvatar !== "",
         defaultAvatar: center(defaultAvatarButton), closeAvatar: center(closeAvatarButton),
         avatarPickerFits: pictureDialog.opened && withinScreen(avatarGrid) &&
@@ -362,6 +364,9 @@ Window {
                     Layout.alignment: Qt.AlignHCenter
                     text: trText("picture")
                     name: ""
+                    // Preserve the original setup circle accent; the native
+                    // Avatar otherwise derives pink from the empty name.
+                    portraitColor: Kirigami.Theme.highlightColor
                     source: win.selectedAvatarUrl
                     enabled: !busy
                     onClicked: win.openPictureChooser()

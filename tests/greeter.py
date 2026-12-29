@@ -147,6 +147,7 @@ for user, light, w, h in [('', False, 320, 568), ('', False, 360, 640), ('', Tru
         state = json.loads(window.snapshot())
         assert math.isclose(diameter, expected), state
         assert state["setupAvatarSquare"] and state["loginAvatarSquare"]
+        assert state["setupAvatarColor"] == state["setupAvatarThemeHighlight"], state
         assert math.isclose(state["setupAvatarFrameExtent"], expected + 2 * state["avatarFramePadding"])
         assert math.isclose(state["setupAvatarFrameExtent"], state["loginAvatarFrameExtent"])
         # Translated labels can wrap, but the native portrait itself never resizes.
@@ -167,6 +168,7 @@ for user, light, w, h in [('', False, 320, 568), ('', False, 360, 640), ('', Tru
         assert window.property('selectedAvatar') == pictures[0]["id"]
         state = wait_snapshot(window, lambda s: not s['avatarOpen'], "Picture dialog did not close")
         assert state['setupAvatarDiameter'] == diameter
+        assert state["setupAvatarColor"] == state["setupAvatarThemeHighlight"], state
         window.openPictureChooser()
         wait_snapshot(window, lambda s: s['avatarOpen'] and s['avatarPickerFits'] and s['avatarChoices'],
                       "Picture dialog did not reopen fully")
