@@ -151,7 +151,7 @@ def audit(raw):
                     subprocess.run(["cmp", kernels[0], efi], check=True)
             finally:
                 subprocess.run(["umount", tmp], check=True)
-    audit_uki(efi)
+    audit_uki(efi, require_spinner=True)
     print("SSH audit passed:", raw)
     print("Fresh FAT ESP timeout 5 and retired boot-menu service absence verified:", raw)
     print("Upstream nested GPT rules and absence of local workaround verified in /usr and UKI initrd:", raw)

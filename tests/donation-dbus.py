@@ -11,6 +11,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 
 import dbus
 import dbus.service
@@ -46,6 +47,7 @@ class Server(dbus.service.Object):
                          "/org/freedesktop/Notifications")
         self.calls = []
         self.closes = []
+        self.delay_next = 0
 
     @dbus.service.method(NOTIFICATIONS, in_signature="", out_signature="as")
     def GetCapabilities(self):
@@ -55,6 +57,9 @@ class Server(dbus.service.Object):
     def Notify(self, app, replaces, icon, summary, body, actions, hints, timeout):
         self.calls.append((str(app), int(replaces), str(icon), str(summary), str(body),
                            list(map(str, actions)), dict(hints), int(timeout)))
+        delay, self.delay_next = self.delay_next, 0
+        if delay:
+            time.sleep(delay)
         return len(self.calls)
 
     @dbus.service.method(NOTIFICATIONS, in_signature="u", out_signature="")
@@ -75,7 +80,7 @@ class Server(dbus.service.Object):
         pass
 
 
-def run_child(env, server, action=None, parallel=False):
+def run_child(env, server, action=None, parallel=False, deadline_seconds=15):
     previous = len(server.calls)
     p = subprocess.Popen(["/usr/bin/python3", "-I", str(ROOT / "mobile/donation.py")],
                          env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -116,7 +121,7 @@ def run_child(env, server, action=None, parallel=False):
         return False
 
     GLib.timeout_add(30, tick)
-    deadline = GLib.timeout_add_seconds(15, timeout)
+    deadline = GLib.timeout_add_seconds(deadline_seconds, timeout)
     loop.run()
     GLib.source_remove(deadline)
     stdout, stderr = p.communicate(timeout=3)
@@ -203,6 +208,18 @@ def main():
             "pt": ("Apoie o Tuxphone", "Apoiar", "Não mostrar mais"),
             "ja": ("Tuxphone を支援する", "支援する", "今後表示しない"),
         }
+        # Exercise a real delayed reply beyond dbus-python's default 25s.
+        # The service must keep waiting, record its acknowledged delivery,
+        # and preserve its duplicate guard without reissuing Notify.
+        due()
+        server.delay_next = 30
+        start = time.monotonic()
+        run_child(env, server, "closed", deadline_seconds=60)
+        assert time.monotonic() - start >= 30
+        assert json.loads(p.read_text())["last_shown"] == TODAY.isoformat()
+        run_child(env, server)
+        print("Slow native Notify reply acknowledged once; duplicate guard passed.")
+
         for lang, (title, support, never) in labels.items():
             due()
             link.unlink(missing_ok=True)

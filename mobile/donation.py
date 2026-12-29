@@ -210,6 +210,9 @@ def notify(path, state, today, bus):
         ["default", support, "support", support, "never", never],
         dbus.Dictionary({"urgency": dbus.Byte(1), "desktop-entry": DESKTOP_ENTRY}, signature="sv"),
         dbus.Int32(0),
+        # Slow sessions can take longer than dbus-python's default reply timeout.
+        # Keep one bounded call; do not mark delivery until Notify returns its ID.
+        timeout=90,
     )
     # Persist a successful delivery, regardless of clicking, ignoring, or closing.
     state["last_shown"] = today.isoformat()

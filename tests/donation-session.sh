@@ -138,11 +138,20 @@ PY
         grep -F 'string "Ne plus afficher"' "$log"
         grep -F 'string "ch.spacefun.tuxphone-donation"' "$log"
         stage "localized native notification and actions verified"
-        for i in $(seq 1 15); do
-            if grep -Fq "$(date +%F)" "$state"; then break; fi
+        # Notify can be visible on the bus before Plasma replies with its ID.
+        # Require the real successful acknowledgement and persisted state.
+        shown_pattern='"last_shown"[[:space:]]*:[[:space:]]*"'"$(date +%F)"'"'
+        for i in $(seq 1 120); do
+            if grep -Eq "$shown_pattern" "$state"; then break; fi
+            case "$(systemctl --user show -p ActiveState --value tuxphone-donation.service)" in
+                inactive|failed)
+                    echo "Donation service ended without confirmed delivery" >&2
+                    systemctl --user status tuxphone-donation.service >&2 || true
+                    exit 1;;
+            esac
             sleep 1
         done
-        grep -F "$(date +%F)" "$state"
+        grep -E "$shown_pattern" "$state"
         stage "checking monthly duplicate guard"
         systemctl --user stop tuxphone-donation.service
         systemctl --user start tuxphone-donation.service
