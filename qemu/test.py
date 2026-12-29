@@ -1084,8 +1084,8 @@ KEYBOARD_IDLE_LABEL = "Tuxphone-QA-keyboard"
 
 @contextmanager
 def keyboard_idle_guard(path):
-    unit = KEYBOARD_IDLE_GUARD
     label = KEYBOARD_IDLE_LABEL
+    reason = "Native-keyboard-QA"
     def check(script, timeout=45):
         with socket.socket(socket.AF_UNIX) as sock:
             sock.settimeout(45)
@@ -1096,39 +1096,115 @@ def keyboard_idle_guard(path):
                     print("Keyboard QA idle guard:", output, flush=True)
                     raise SystemExit("Keyboard QA idle guard failed")
                 return output["out-data"]
-    listed = ("busctl --system call org.freedesktop.login1 /org/freedesktop/login1 "
-              "org.freedesktop.login1.Manager ListInhibitors | grep -F "
-              + shlex.quote('"idle" "' + label + '"'))
-    check("if " + listed + "; then exit 1; fi")
-    try:
+    list_command = ("busctl --timeout=20s --system call org.freedesktop.login1 /org/freedesktop/login1 "
+                    "org.freedesktop.login1.Manager ListInhibitors")
+    token = shlex.quote('"' + label + '"')
+    exact = shlex.quote('"idle" "' + label + '" "' + reason + '" "block"')
+    # Never interpret a failed ListInhibitors as an absent inhibitor.
+    def count(expected):
+        return ("entries=$(" + list_command + ") || exit 1\n"
+                "test \"$(printf '%s\\n' \"$entries\" | grep -oF " + token
+                + " | wc -l)\" = " + str(expected)
+                + (" && printf '%s\\n' \"$entries\" | grep -F " + exact if expected else ""))
+
+    unit = KEYBOARD_IDLE_GUARD
+    attempted = False
+    def start():
         check("systemd-run --quiet --unit=" + unit + " --property=RuntimeMaxSec=2400s "
               + "/usr/bin/systemd-inhibit --what=idle --mode=block --who=" + label
-              + " --why=Native-keyboard-QA /usr/bin/sleep 2400")
-        check("for i in $(seq 1 30); do if " + listed
+              + " --why=" + reason + " /usr/bin/sleep 2400")
+        check("for i in $(seq 1 30); do if " + count(1)
               + "; then exit 0; fi; sleep 1; done; exit 1", timeout=90)
-        yield
+
+    def stop():
+        check("systemctl stop " + unit + "\nfor i in $(seq 1 30); do if "
+              + count(0) + "; then exit 0; fi; sleep 1; done; exit 1", timeout=90)
+
+    def refresh():
+        nonlocal unit, attempted
+        if attempted:
+            raise SystemExit("Keyboard QA idle inhibitor refresh already used")
+        attempted = True
+        stop()
+        # A distinct transient unit avoids a stale systemd unit name. Keep
+        # the exact same logind token; prove removal before reacquisition.
+        unit = KEYBOARD_IDLE_GUARD + "-retry"
+        start()
+        print("Reacquired only the scoped keyboard QA idle inhibitor.", flush=True)
+
+    check(count(0))
+    try:
+        start()
+        yield refresh
     finally:
-        check("systemctl stop " + unit + "\n! " + listed)
+        stop()
         print("Scoped keyboard QA idle inhibitor released; product display policy unchanged.", flush=True)
 
 
-def verify_keyboard_idle_inhibition(path):
-    # Verify real PowerDevil state, not just the existence of the logind command.
+def keyboard_idle_observed(output):
+    return bool(re.search(r'"(?:sleep:)?idle" "Tuxphone-QA-keyboard" "Native-keyboard-QA" "block" \d+(?=\s|$)',
+                          output))
+
+
+def await_keyboard_idle_inhibition(observe, refresh, wait=wait_for):
+    # PowerDevil initially queries logind asynchronously and enforces each
+    # inhibition on a 5s timer. If its first query raced startup, allow one
+    # real re-acquisition after it has proven readiness. Never fake its reply.
+    wait(lambda: observe()[0], "PowerDevil did not initialise its logind session integration", duration=180)
+    try:
+        wait(lambda: observe() == (True, True),
+             "PowerDevil did not recognise the scoped keyboard QA idle inhibitor", duration=120)
+    except SystemExit:
+        if not observe()[0]:
+            raise SystemExit("PowerDevil became unavailable before keyboard QA inhibitor refresh")
+        refresh()
+        wait(lambda: observe() == (True, True),
+             "PowerDevil did not recognise the refreshed scoped keyboard QA idle inhibitor", duration=120)
+
+
+def verify_keyboard_idle_inhibition(path, refresh):
+    # Prove readiness via a query to the actual session PolicyAgent plus
+    # its own power-key logind inhibitor from that same D-Bus owner PID.
+    # Capture the real reply or error (no successful grep of stale output).
     query = r"""
+        set -eu
         runtime="/run/user/$(id -u user)"
-        setpriv --reuid=user --regid=user --init-groups \
-            busctl --address="unix:path=$runtime/bus" get-property \
-            org.kde.Solid.PowerManagement.PolicyAgent \
-            /org/kde/Solid/PowerManagement/PolicyAgent \
-            org.kde.Solid.PowerManagement.PolicyAgent ActiveInhibitions |
-            grep -E '"(sleep:)?idle" "Tuxphone-QA-keyboard"'
+        bus() {
+            setpriv --reuid=user --regid=user --init-groups \
+                busctl --timeout=20s --address="unix:path=$runtime/bus" "$@"
+        }
+        service=org.kde.Solid.PowerManagement.PolicyAgent
+        owner=$(bus call org.freedesktop.DBus /org/freedesktop/DBus \
+            org.freedesktop.DBus GetConnectionUnixProcessID s "$service")
+        case "$owner" in "u "*) pid=${owner#u };; *) exit 1;; esac
+        case "$pid" in ''|*[!0-9]*) exit 1;; esac
+        entries=$(busctl --timeout=20s --system call org.freedesktop.login1 \
+            /org/freedesktop/login1 org.freedesktop.login1.Manager ListInhibitors)
+        printf '%s\n' "$entries"
+        printf '%s\n' "$entries" | grep -E "\"PowerDevil\" \"KDE handles power events\" \"block\" $(id -u user) $pid( |$)" >/dev/null
+        bus get-property "$service" /org/kde/Solid/PowerManagement/PolicyAgent "$service" ActiveInhibitions
     """
+    last = None
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(45)
         sock.connect(path)
         with sock.makefile("rwb") as agent:
-            wait_for(lambda: guest_check(agent, query),
-                     "PowerDevil did not recognise the scoped keyboard QA idle inhibitor", duration=120)
+            def observe():
+                nonlocal last
+                output = {}
+                ok = guest_check(agent, query, timeout=75, output=output)
+                # Exclude the system ListInhibitors line: only the actual
+                # PowerDevil property reply may establish the active token.
+                prop = output.get("out-data", "").splitlines()[-1:]
+                ready = ok and bool(prop) and bool(re.match(r"a\(ssss[ui]\) ", prop[0]))
+                active = ready and keyboard_idle_observed(prop[0])
+                status = (ready, active, output)
+                if status != last:
+                    print("Keyboard QA PowerDevil observation:", output, flush=True)
+                    last = status
+                return ready, active
+
+            await_keyboard_idle_inhibition(observe, refresh)
     print("Native PowerDevil confirmed the scoped keyboard QA idle inhibitor.", flush=True)
 
 
@@ -2766,13 +2842,13 @@ def main():
                 large_home_guest(path, "set -eu; /usr/bin/python3 -c 'import os; s=os.statvfs(\"/home\"); print(s.f_bavail*s.f_frsize)' > /var/lib/tuxphone/qa-home-precreate")
             login_time = time.monotonic()
             pin, chosen_avatar = enter_setup(path)
-            with keyboard_idle_guard(path):
+            with keyboard_idle_guard(path) as refresh_keyboard_idle:
                 check_plasma(path)
                 check_initial_avatar(path, chosen_avatar)
                 check_home_storage(path, "initial", home_fs, home_mode, home_mode)
                 print(f"First graphical login: {time.monotonic() - login_time:.1f}s", flush=True)
                 if not fixed_large:
-                    verify_keyboard_idle_inhibition(path)
+                    verify_keyboard_idle_inhibition(path, refresh_keyboard_idle)
                     check_wizard(path)
                     check_keyboard(path)
             if fixed_large:
