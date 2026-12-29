@@ -1,0 +1,6 @@
+{
+  "technical_only": "Build-only retries and connection/transfer deadlines for the existing official Debian logo URL; the pinned SHA-256, generated artwork and installed phone behaviour remain unchanged.",
+  "paths": [
+    "prepare.sh"
+  ]
+}
