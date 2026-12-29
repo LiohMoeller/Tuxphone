@@ -78,6 +78,23 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('[[ "$head" == "$GITHUB_SHA" ]]', script)
         self.assertIn("ota/publish-plasma.sh", script)
 
+    def test_daily_guard_never_waives_release_gates(self):
+        release = self.jobs["release"]
+        self.assertIn("prior_btrfs_passed == 'true'", release["if"])
+        window = next(step for step in release["steps"] if step.get("id") == "daily-window")
+        self.assertIn("47 2 * * *", window["env"]["DAILY"])
+        self.assertIn("ci/daily_release_guard.py", window["run"])
+        publish = next(step for step in release["steps"] if step.get("id") == "publish-flash")
+        self.assertEqual(publish["if"], "steps.daily-window.outputs.allowed == 'true'")
+        self.assertEqual(publish["run"].count("if ! daily_window; then"), 2)
+        self.assertIn("steps.publish-flash.outputs.published", release["outputs"]["daily_allowed"])
+        adopt = self.jobs["adopt-upstream"]
+        self.assertIn("needs.release.outputs.daily_allowed == 'true'", adopt["if"])
+        script = adopt["steps"][-1]["run"]
+        self.assertIn("ci/daily_release_guard.py", script)
+        self.assertLess(script.index("ci/daily_release_guard.py"), script.rindex("git/ref/heads/main"))
+        self.assertNotIn("--force", script)
+
 
 if __name__ == "__main__":
     unittest.main()

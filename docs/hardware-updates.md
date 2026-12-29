@@ -17,6 +17,16 @@ adopted only after successful validation; the automatic weekly OTA and separate
 manual OTA promotion rules are unchanged. Device support is not enabled by
 this mechanism.
 
+Daily qualification still runs while other release work is active. Only its
+automatic public Preview and tested-pin adoption are deferred if a main-targeted
+open PR (including draft) was updated within three days, or a qualification,
+main Preview or OTA broker run is active. Older open PRs are logged as inactive;
+new activity or an active qualifying run protects them again. Missing API
+proof defers publication. The check is repeated before final publication and
+before a fast-forward-only pin adoption against the exact tested main SHA.
+A race during upload retains only a private draft. Manual and Monday weekly
+release rules and all native test gates remain unchanged.
+
 ### OnePlus 6: SSC accelerometer (experimental)
 
 The SDM845 profile selects only the OnePlus 6 (enchilada). Use Debian's

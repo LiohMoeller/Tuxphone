@@ -404,6 +404,9 @@ jobs:
     permissions:
       contents: write
       actions: read
+      pull-requests: read
+    outputs:
+      daily_allowed: ${{ steps.publish-flash.outputs.published }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -425,9 +428,27 @@ jobs:
         with:
           name: Tuxphone-qemu-arm64
           path: qemu-release/
-      - name: Publish the verified phone and QEMU images
+      - id: daily-window
+        name: Check automatic daily release window
         env:
           GH_TOKEN: ${{ github.token }}
+          DAILY: ${{ github.event_name == 'schedule' && github.event.schedule == '47 2 * * *' }}
+        run: |
+          allowed=true
+          if [[ "$DAILY" == true ]]; then
+            allowed=$(python3 ci/daily_release_guard.py)
+            if ! head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha) || [[ "$head" != "$GITHUB_SHA" ]]; then
+              echo "::notice::Main no longer matches the daily source; deferring publication."
+              allowed=false
+            fi
+          fi
+          echo "allowed=$allowed" >> "$GITHUB_OUTPUT"
+      - id: publish-flash
+        name: Publish the verified phone and QEMU images
+        if: steps.daily-window.outputs.allowed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DAILY: ${{ github.event_name == 'schedule' && github.event.schedule == '47 2 * * *' }}
         shell: bash
         run: |
           latest=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate \
@@ -482,6 +503,18 @@ jobs:
           # Release notes reflect the exact qualified release, not the weekly auto-promotion toggle.
           python3 ../tools/release-notes.py "$tag" "$GITHUB_SHA" >"$RUNNER_TEMP/release-notes.md"
           bash ../tools/test-release-notes-contract.sh "$RUNNER_TEMP/release-notes.md"
+          daily_window() {
+            if [[ "$DAILY" == true ]]; then
+              [[ "$(python3 ../ci/daily_release_guard.py)" == true ]] || return 1
+              local head
+              head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha) || return 1
+              [[ "$head" == "$GITHUB_SHA" ]] || return 1
+            fi
+          }
+          if ! daily_window; then
+            echo "::notice::Daily release window closed during packaging; deferring publication."
+            exit 0
+          fi
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
             --title "Tuxphone · OnePlus 6 + Pixel 3a + SC7280 Preview $GITHUB_RUN_NUMBER" \
             --notes-file "$RUNNER_TEMP/release-notes.md"
@@ -491,14 +524,21 @@ jobs:
             ../sc7280-test/Tuxphone-SC7280.img.xz.part-* ../sc7280-test/SC7280-parts.txt ../sc7280-test/SC7280-SHA256SUMS \
             ../start-qemu.sh ../Tuxphone-qemu-arm64.tar.part-* \
             ../qemu-parts.txt ../qemu-archive.sha256 "${hardware_assets[@]}"
+          if ! daily_window; then
+            echo "::notice::Daily release window closed during upload; retaining draft $tag without public publication or adoption."
+            exit 0
+          fi
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          echo "published=true" >> "$GITHUB_OUTPUT"
 
   adopt-upstream:
     needs: [upstream, phone, qemu-preview, qemu-ota, release]
-    if: github.repository == 'LiohMoeller/Tuxphone' && github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '47 2 * * *' && needs.upstream.outputs.build == 'true'
+    if: github.repository == 'LiohMoeller/Tuxphone' && github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '47 2 * * *' && needs.upstream.outputs.build == 'true' && needs.release.outputs.daily_allowed == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v6
         with:
@@ -521,7 +561,17 @@ jobs:
           git add prepare.sh
           git diff --cached --quiet && exit 0
           git commit -m "Adopt tested BengalOS revision $PIN"
-          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push origin HEAD:refs/heads/main
+          # Recheck both the activity window and the exact main lease immediately
+          # before a non-forced, fast-forward-only push. A race defers adoption.
+          [[ "$(python3 ci/daily_release_guard.py)" == true ]] || exit 0
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "::notice::Main changed during adoption; retry next daily run."
+            exit 0
+          fi
+          if ! git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push origin HEAD:refs/heads/main; then
+            echo "::notice::Daily pin adoption push rejected; retry next daily run."
+          fi
 
   timing:
     needs: [upstream, qemu-preview, qemu-ota, phone, release]
