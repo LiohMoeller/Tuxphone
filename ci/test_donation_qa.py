@@ -16,8 +16,8 @@ class DonationQATests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,"deadline"):
                 qemu.check_donation("/disposable/guest.sock","ota")
             command=check.call_args.args[1]
-            self.assertEqual(check.call_args.kwargs["timeout"],720)
-            self.assertIn("--property=RuntimeMaxSec=600s",command)
+            self.assertEqual(check.call_args.kwargs["timeout"],840)
+            self.assertIn("--property=RuntimeMaxSec=720s",command)
             self.assertIn("--unit=tuxphone-donation-qa-ota",command)
             self.assertIn(">/run/tuxphone-qa/donation-ota.log 2>&1",command)
             self.assertIn('exit "$status"',command)
