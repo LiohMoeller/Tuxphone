@@ -1847,7 +1847,8 @@ def check_donation(path, phase):
     # Login and OTA checks involve consecutive native KDED/systemd operations
     # and bounded waits in the ARM TCG guest. Give only this disposable QA
     # unit an explicit runtime budget; do not change the product service.
-    guest_budget, host_budget = (600, 720) if phase == "ota" else (420, 540)
+    # OTA additionally waits up to 120s for the real Notify reply and state write.
+    guest_budget, host_budget = (720, 840) if phase == "ota" else (420, 540)
     unit = "tuxphone-donation-qa-" + phase
     log = "/run/tuxphone-qa/donation-" + phase + ".log"
     command = (

@@ -1,0 +1,26 @@
+{
+  "de": [
+    "Die freiwillige Unterstützungs-Erinnerung wartet bei einer langsamen Plasma-Sitzung länger auf die Bestätigung der Benachrichtigung, ohne sie erneut zu senden."
+  ],
+  "en": [
+    "The optional support reminder waits longer for notification acknowledgement in a slow Plasma session without sending the notification again."
+  ],
+  "fr": [
+    "Le rappel facultatif de soutien attend plus longtemps la confirmation de la notification dans une session Plasma lente, sans la renvoyer."
+  ],
+  "it": [
+    "Il promemoria facoltativo di sostegno attende più a lungo la conferma della notifica in una sessione Plasma lenta, senza inviarla di nuovo."
+  ],
+  "es": [
+    "El recordatorio opcional de apoyo espera más tiempo la confirmación de la notificación cuando la sesión de Plasma es lenta, sin volver a enviarla."
+  ],
+  "nl": [
+    "De optionele ondersteuningsherinnering wacht in een trage Plasma-sessie langer op de bevestiging van de melding, zonder deze opnieuw te versturen."
+  ],
+  "pt": [
+    "O lembrete opcional de apoio aguarda por mais tempo a confirmação da notificação em uma sessão lenta do Plasma, sem reenviá-la."
+  ],
+  "ja": [
+    "Plasma の動作が遅い場合、任意の支援リマインダーは通知を再送せず、通知の確認をより長く待つようになりました。"
+  ]
+}
