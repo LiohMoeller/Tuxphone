@@ -650,7 +650,84 @@ test -s "$icon"
     print("First-run chooser: selected packaged avatar preserved in homed and AccountsService.", flush=True)
 
 
-def check_wizard(path):
+# Read the actual KScreenLocker D-Bus state. A missing owner or failed
+# reply is unknown, never equivalent to unlocked.
+def native_screen_locked(agent):
+    query = r"""
+        runtime="/run/user/$(id -u user)"
+        setpriv --reuid=user --regid=user --init-groups \
+            busctl --timeout=20s --address="unix:path=$runtime/bus" call \
+            org.freedesktop.ScreenSaver /ScreenSaver org.freedesktop.ScreenSaver GetActive
+    """
+    output = {}
+    ok = guest_check(agent, query, timeout=30, output=output)
+    value = output.get("out-data", "").strip()
+    if ok and value in ("b true", "b false"):
+        return value == "b true"
+    print("Native screen-lock state unavailable:", output, flush=True)
+    return None
+
+
+def unlock_qa_session_if_needed(path, pin):
+    # The startup idle timer can lock before PowerDevil registers the
+    # scoped QA inhibitor. Never bypass the lock: authenticate through the
+    # actual Plasma Mobile lock screen with this throwaway user's own PIN.
+    with socket.socket(socket.AF_UNIX) as sock, qmp_connection(path) as qmp:
+        sock.settimeout(45)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            state = None
+            def ready():
+                nonlocal state
+                state = native_screen_locked(agent)
+                return state is not None
+            wait_for(ready, "Native screen-lock state not available", duration=120)
+            if not state:
+                print("Native session already unlocked before wizard QA.", flush=True)
+                return
+            print("Native session locked before wizard QA; authenticating disposable test account.", flush=True)
+            wake_keyboard_display(agent, qmp)
+            swipe(qmp, .5, .91, .28)
+            time.sleep(2)
+            if native_screen_locked(agent) is not True:
+                raise SystemExit("Native lock state changed before PIN authentication")
+            if not pin or any(str(digit) not in "0123456789" or len(str(digit)) != 1 for digit in pin):
+                raise SystemExit("Invalid disposable QA PIN")
+            # Plasma Mobile LockScreen.qml handles physical keys and Return
+            # through PasswordBar and its native PAM authenticator.
+            for key in [*map(str, pin), "ret"]:
+                call(qmp, "send-key", keys=[{"type": "qcode", "data": key}], **{"hold-time": 70})
+                time.sleep(.3)
+            wait_for(lambda: native_screen_locked(agent) is False,
+                     "Native lock screen did not accept the disposable QA PIN", duration=120)
+            print("Native lock screen authenticated the disposable QA PIN; session unlocked.", flush=True)
+
+
+def wizard_welcome_frame(width, height, pixels):
+    """Recognise the tested welcome title/brand/Next layout, not wallpaper."""
+    if width <= 0 or height <= 0 or len(pixels) != width * height * 3:
+        return False
+    def white_fraction(x1, y1, x2, y2):
+        left, top, right, bottom = int(x1*width), int(y1*height), int(x2*width), int(y2*height)
+        if right <= left or bottom <= top:
+            return 0
+        count = 0
+        for y in range(top, bottom):
+            for x in range(left, right):
+                rgb = pixels[(y*width+x)*3:(y*width+x)*3+3]
+                count += min(rgb) > 195 and max(rgb) - min(rgb) < 25
+        return count / ((right-left)*(bottom-top))
+    # Fresh and legacy native frames have the two-line central welcome title,
+    # the Tuxphone attribution below, and Next at lower right. The actual
+    # lock-screen clock has none of these and many white pixels at the top.
+    return (white_fraction(.33,.47,.67,.53) > .03
+            and white_fraction(.86,.95,.99,.995) > .005
+            and white_fraction(.35,.93,.65,.98) > .01
+            and white_fraction(.25,.02,.75,.16) < .01)
+
+
+def check_wizard(path, pin):
+    unlock_qa_session_if_needed(path, pin)
     # Check the actual wizard process rather than relying on plasmashell's locale.
     script = r"""
         set -eu
@@ -668,22 +745,32 @@ def check_wizard(path):
             wait_for(lambda: guest_check(agent, script),
                      "Plasma setup did not inherit the German locale and wallpaper directory")
 
-    # Process creation does not imply the wizard has a composited surface.
-    # Under TCG it can take many seconds before its fullscreen window maps.
-    # Wait for the real non-flat wallpaper frame before opening the next app.
-    with qmp_connection(path) as qmp:
-        stable = 0
-        def composed():
-            nonlocal stable
-            width,height,pixels = screenshot(qmp,path)
-            colors = {tuple(pixels[(int(y*height)*width+int(x*width))*3:][:3])
-                      for x in (.1,.3,.5,.7,.9) for y in (.1,.3,.5,.7,.9)}
-            stable = stable + 1 if len(colors) >= 8 else 0
-            return stable >= 3
-        wait_for(composed, "Plasma setup did not render a composed frame", duration=120)
-        folder = Path(os.environ.get("RUNNER_TEMP", tempfile.gettempdir())) / "greeter-screens"
-        folder.mkdir(exist_ok=True)
-        call(qmp, "screendump", filename=str(folder / "plasma-wizard-visible.png"), format="png")
+    # The similarly coloured lock-screen wallpaper is not the wizard.
+    # Require native unlocked state and the actual welcome title, brand
+    # and Next-button landmarks in three consecutive compositor frames.
+    with socket.socket(socket.AF_UNIX) as sock, qmp_connection(path) as qmp:
+        sock.settimeout(45)
+        sock.connect(path)
+        with sock.makefile("rwb") as agent:
+            stable = 0
+            def composed():
+                nonlocal stable
+                unlocked = native_screen_locked(agent) is False
+                frame = screenshot(qmp, path)
+                stable = stable + 1 if unlocked and wizard_welcome_frame(*frame) else 0
+                return stable >= 3
+            folder = Path(os.environ.get("RUNNER_TEMP", tempfile.gettempdir())) / "greeter-screens"
+            folder.mkdir(exist_ok=True)
+            try:
+                wait_for(composed, "Plasma setup welcome landmarks not rendered in an unlocked session", duration=180)
+                if native_screen_locked(agent) is not False:
+                    raise SystemExit("Session locked before wizard screenshot")
+                call(qmp, "screendump", filename=str(folder / "plasma-wizard-visible.png"), format="png")
+                if not wizard_welcome_frame(*screenshot(qmp, path)):
+                    raise SystemExit("Native wizard changed before final visual verification")
+            except (RuntimeError, SystemExit):
+                call(qmp, "screendump", filename=str(folder / "plasma-wizard-failed.png"), format="png")
+                raise
 
 
 def check_flashlight(stream):
@@ -1244,6 +1331,8 @@ def check_keyboard(path):
         sock.settimeout(30)
         sock.connect(path)
         with sock.makefile("rwb") as agent:
+            if native_screen_locked(agent) is not False:
+                raise SystemExit("Native session not unlocked before keyboard probe")
             wake_keyboard_display(agent, qmp)
             shell = r'''
                 set -eu
@@ -1281,6 +1370,8 @@ def check_keyboard(path):
             folder.mkdir(exist_ok=True)
 
             def activate_probe():
+                if native_screen_locked(agent) is not False:
+                    raise SystemExit("Native session locked during keyboard probe")
                 wake_keyboard_display(agent, qmp)
                 command = r'''
                     set -eu
@@ -2849,7 +2940,7 @@ def main():
                 print(f"First graphical login: {time.monotonic() - login_time:.1f}s", flush=True)
                 if not fixed_large:
                     verify_keyboard_idle_inhibition(path, refresh_keyboard_idle)
-                    check_wizard(path)
+                    check_wizard(path, pin)
                     check_keyboard(path)
             if fixed_large:
                 # The shared native relogin settings audit checks a pre-existing
