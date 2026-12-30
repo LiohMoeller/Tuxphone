@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+# Check the already-shipped Debian packages and actual board-aware contract.
+dpkg-query -W iio-sensor-proxy libssc2 hexagonrpcd droid-juicer
+grep -Fx 'ExecStart=/usr/bin/hexagonrpcd' /usr/lib/systemd/system/hexagonrpcd.service
+grep -Fx 'User=fastrpc' /usr/lib/systemd/system/hexagonrpcd.service
+grep -Fx 'Group=fastrpc' /usr/lib/systemd/system/hexagonrpcd.service
+grep -Fx 'DeviceAllow=/dev/fastrpc-adsp-secure' /usr/lib/systemd/system/hexagonrpcd.service
+grep -Fq 'hexagonrpcd_device=${hexagonrpcd_device:-"/dev/fastrpc-adsp-secure"}' /usr/bin/hexagonrpcd
+grep -Fq 'hexagonrpcd_dsp=${hexagonrpcd_dsp:-"adsp"}' /usr/bin/hexagonrpcd
+grep -Fq 'hexagonrpcd_fw_dir=${hexagonrpcd_fw_dir:-"/var/lib/droid-juicer/sensors/"}' /usr/bin/hexagonrpcd
+grep -Fx 'ExecStart=/usr/bin/systemctl stop hexagonrpcd.service' /usr/lib/systemd/system/hexagonrpcd-suspend.service
+grep -Fx 'ExecStart=/usr/bin/systemctl restart hexagonrpcd.service' /usr/lib/systemd/system/hexagonrpcd-resume.service
+grep -Fx 'ConditionFirmware=device-tree-compatible(qcom,sdm670)' /usr/lib/systemd/system/hexagonrpcd-suspend.service
+grep -Fx 'ConditionFirmware=device-tree-compatible(qcom,sdm670)' /usr/lib/systemd/system/hexagonrpcd-resume.service
+config=/usr/share/droid-juicer/configs/google,sargo.toml
+grep -Fq 'destination = "qcom/sdm670/sargo"' "$config"
+grep -Fq '{ name = "adsp.mdt" }' "$config"
+grep -Fq 'destination = "/var/lib/droid-juicer/sensors"' "$config"
+grep -Fq '{ name = "etc/sensors" }' "$config"
+grep -Fq 'partition = "persist", destination = "/var/lib/droid-juicer/sensors/sensors"' "$config"
+grep -Fq '{ name = "sensors/registry/registry" }' "$config"
+grep -aq 'ssc-accel' /usr/libexec/iio-sensor-proxy
+echo 'Pixel 3a: packaged secure ADSP, device-owned registry and suspend/resume contract verified; physical orientation/suspend test required.'
+
+systemd-analyze verify --man=no --recursive-errors=no hexagonrpcd.service hexagonrpcd-suspend.service hexagonrpcd-resume.service systemd-suspend.service suspend.target

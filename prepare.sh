@@ -57,6 +57,10 @@ sed -i '/^        qcom\/sdm845-/d; /^Devicetrees=$/a\        qcom/sdm845-oneplus
 sed -i "s|^Devicetrees=.*|Devicetrees=qcom/sdm670-google-sargo.dtb|" mkosi.profiles/device-sdm670/mkosi.conf
 # Add data-only camera tuning after package installation, on the applicable phones only.
 python3 "$project/mobile/softisp.py" stage "$target" "mkosi.profiles/device-$target"
+# Only Sargo uses secure ADSP and the associated suspend workaround.
+if [[ "$target" == sdm670 ]]; then
+  sh "$project/mobile/sargo-sensors/install.sh" mkosi.profiles/device-sdm670
+fi
 # All supported Tuxphone targets in this build matrix are Qualcomm SoCs
 # (SDM845, SDM670 and SC7280). Enable the Qualcomm UART kernel console
 # consistently across them. It is silent on the normal display; it provides
