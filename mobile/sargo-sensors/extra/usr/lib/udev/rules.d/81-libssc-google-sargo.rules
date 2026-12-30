@@ -1,0 +1,5 @@
+# The stock Android registry is extracted unchanged. Historic postmarketOS
+# MR 5329 applied this matrix outside firmware; MR 7788 moved it into a
+# modified firmware config which Tuxphone does not ship or produce.
+# Only tag the secure ADSP sensor node; never select CDSP (pmOS MR 7681).
+ACTION!="remove", SUBSYSTEM=="misc", KERNEL=="fastrpc-adsp-secure", ENV{ACCEL_MOUNT_MATRIX}="-1, 0, 0; 0, -1, 0; 0, 0, -1", ENV{IIO_SENSOR_PROXY_TYPE}+="ssc-accel", TAG+="systemd", ENV{SYSTEMD_WANTS}+="hexagonrpcd.service"

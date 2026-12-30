@@ -1,0 +1,3 @@
+enable hexagonrpcd.service
+enable hexagonrpcd-suspend.service
+enable hexagonrpcd-resume.service

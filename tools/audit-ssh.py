@@ -104,7 +104,8 @@ def audit_retired_boot_menu(usr):
             raise ValueError(f"Retired boot menu migration still shipped: {name}")
 
 
-def audit(raw):
+def audit(raw, soc=None):
+    from audit_sargo_sensors import audit_sargo_sensors
     from audit_nested_gpt import audit_root, audit_uki
     usr = raw.with_suffix(".usr.raw")
     efi = raw.with_suffix(".efi")
@@ -142,6 +143,7 @@ def audit(raw):
                 scan(root)
                 if fs == "erofs":
                     audit_retired_boot_menu(root)
+                    audit_sargo_sensors(root, soc == "sdm670")
                     audit_root(root / "lib/udev/rules.d")
                 if fs == "vfat":
                     audit_boot_menu(root)
@@ -158,4 +160,4 @@ def audit(raw):
 
 
 if __name__ == "__main__":
-    audit(Path(sys.argv[1]))
+    audit(Path(sys.argv[1]), sys.argv[2] if len(sys.argv) > 2 else None)

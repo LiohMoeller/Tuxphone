@@ -54,7 +54,7 @@ for partition in table["partitions"]:
 print("GPT labels are shorter than 25 UTF-16 code units.")
 '
 fi
-python3 ../../../../tools/audit-ssh.py "Tuxphone_$version.raw"
+python3 ../../../../tools/audit-ssh.py "Tuxphone_$version.raw" "$soc"
 simg2img "Tuxphone_$version.img" verified.raw
 raw="Tuxphone_$version.raw"
 # Sparse conversion may change the physical file length through block padding.
