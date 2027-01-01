@@ -377,6 +377,9 @@ install -Dm644 "$project/work/sid/index" mkosi.extra/usr/lib/tuxphone/sid-index
 install -Dm644 "$project/ci/audit-packages.py" mkosi.extra/usr/lib/tuxphone/audit-packages.py
 install -Dm644 "$policy" mkosi.extra/usr/lib/tuxphone/package-exceptions
 mkdir -p mkosi.postinst.d
+# Host postinst sees the authenticated package-manager metadata used by mkosi.
+# A chroot postinst cannot access those lists; refresh the audit before 096.
+install -Dm755 "$project/ci/capture-sid-index.py" mkosi.postinst.d/094-capture-sid-index
 install -Dm755 "$mobile/install.chroot" mkosi.postinst.d/095-session.chroot
 # Install the separately version-pinned native update client in every device image.
 cat >mkosi.postinst.d/096-tuxupdate.chroot <<'UPDATE'
