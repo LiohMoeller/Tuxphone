@@ -106,6 +106,7 @@ def audit_retired_boot_menu(usr):
 
 def audit(raw, soc=None):
     from audit_sargo_sensors import audit_sargo_sensors
+    from audit_etcguard import audit_etcguard
     from audit_nested_gpt import audit_root, audit_uki
     usr = raw.with_suffix(".usr.raw")
     efi = raw.with_suffix(".efi")
@@ -144,6 +145,7 @@ def audit(raw, soc=None):
                 if fs == "erofs":
                     audit_retired_boot_menu(root)
                     audit_sargo_sensors(root, soc == "sdm670")
+                    audit_etcguard(root, raw.stem.rsplit("_",1)[-1], qa=soc is None)
                     audit_root(root / "lib/udev/rules.d")
                 if fs == "vfat":
                     audit_boot_menu(root)

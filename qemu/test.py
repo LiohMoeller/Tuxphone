@@ -2118,6 +2118,15 @@ def ota_update(path, pin, vm, home_mode, installed_mode):
                 set -eux
                 . /usr/lib/os-release
                 test "$VERSION_ID" = "$1"
+                systemctl is-active tuxphone-etcguard.service
+                grep -qx version-1-stock /etc/tuxphone-etcguard-qa/stock
+                grep -qx version-1-custom /etc/tuxphone-etcguard-qa/custom
+                grep -qx version-1-deleted /etc/tuxphone-etcguard-qa/deleted
+                test ! -e /etc/tuxphone-etcguard-qa/new
+                printf 'user-custom\n' >/etc/tuxphone-etcguard-qa/custom
+                rm /etc/tuxphone-etcguard-qa/deleted
+                journalctl -b -u tuxphone-etcguard.service --no-pager | grep -F ETCGUARD_RUNTIME
+
                 # The old migration is retired. An existing installation can
                 # retain a custom timeout or the original one-second default.
                 # Exercise an actual custom ESP plus a historical marker on a
@@ -2294,6 +2303,10 @@ else:
                 ("historical bookkeeping marker preserved", "sha256sum -c /var/lib/tuxphone/boot-menu-marker.sha256"),
                 ("obsolete boot menu service absent", "test ! -e /usr/lib/tuxphone/boot_menu.py && test ! -e /usr/lib/systemd/system/tuxphone-boot-menu.service && test ! -e /usr/lib/systemd/system/multi-user.target.d/90-tuxphone-boot-menu.conf && wants=$(systemctl show -p Wants --value multi-user.target) && test -n \"$wants\" && ! printf '%s\\n' \"$wants\" | tr ' ' '\\n' | grep -Fxq tuxphone-boot-menu.service"),
                 ("updated /usr mount", "findmnt --nofsroot -n -M /usr -o SOURCE"),
+                ("etcguard new default", "systemctl is-active tuxphone-etcguard.service && grep -qx version-2-new /etc/tuxphone-etcguard-qa/new"),
+                ("etcguard replaced stock", "grep -qx version-2-stock /etc/tuxphone-etcguard-qa/stock"),
+                ("etcguard preserved local config", "grep -qx user-custom /etc/tuxphone-etcguard-qa/custom && test ! -e /etc/tuxphone-etcguard-qa/deleted"),
+
             )
             failed = []
             for label, command in checks:
@@ -2322,6 +2335,43 @@ else:
                 """)
                 raise SystemExit("OTA post-update checks failed: " + ", ".join(failed))
     print(f"Verified signed OTA {old_version} -> {new_version}, existing PIN login and home data.", flush=True)
+
+
+def etcguard_rollback(path,pin,vm,home_mode,installed_mode):
+    """Boot the actual previous signed UKI once; no change to user home."""
+    old=Path("version.txt").read_text().strip()
+    new=Path("ota-version.txt").read_text().strip()
+    for version,expected in ((old,"version-1-stock"),(new,"version-2-stock")):
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.settimeout(40)
+            sock.connect(path)
+            with sock.makefile("rwb") as agent:
+                assert guest_check(agent, f"bootctl set-oneshot Tuxphone_{version}_arm64.efi@main"), "Could not select signed UKI"
+                call(agent,"guest-exec",path="/usr/bin/systemctl",arg=["reboot","--no-block"])
+        def booted():
+            if vm.poll() is not None:raise SystemExit("QEMU exited during etcguard rollback")
+            try:
+                with socket.socket(socket.AF_UNIX) as sock:
+                    sock.settimeout(12);sock.connect(path)
+                    with sock.makefile("rwb") as agent:
+                        okay=guest_check(agent, f'. /usr/lib/os-release; test "$VERSION_ID" = {version}')
+                return okay and ready(path)
+            except (OSError,ValueError):return False
+        wait_for(booted,"Signed etcguard rollback/return failed",duration=600)
+        enter_setup(path,pin)
+        check_plasma(path,"etcguard-rollback")
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.settimeout(40);sock.connect(path)
+            with sock.makefile("rwb") as agent:
+                cmd=(f"systemctl is-active tuxphone-etcguard.service && grep -qx {expected} /etc/tuxphone-etcguard-qa/stock"
+                     " && grep -qx user-custom /etc/tuxphone-etcguard-qa/custom"
+                     " && test ! -e /etc/tuxphone-etcguard-qa/deleted"
+                     " && grep -qx version-2-new /etc/tuxphone-etcguard-qa/new"
+                     f" && grep -qx {old} /home/user/ota-test-marker")
+                if not guest_check(agent,cmd):
+                    report(agent,"journalctl -b -u tuxphone-etcguard.service --no-pager; bootctl list --no-pager")
+                    raise SystemExit("Etcguard rollback/return did not preserve verified defaults and state")
+        print(f"ETCGUARD_NATIVE_SLOT {version} {expected} PASS",flush=True)
 
 
 def delete_fixture_backend(stream, timeout=60):
@@ -2979,6 +3029,7 @@ def main():
                 ota_update(path, pin, vm, home_mode, installed_mode)
                 print(f"Signed OTA and post-update checks: {time.monotonic() - ota_time:.1f}s", flush=True)
                 capture_tuxupdate_ota(path)
+                etcguard_rollback(path,pin,vm,home_mode,installed_mode)
             if repeat:
                 check_repeated_home_rebalance(path)
                 check_home_storage(path, "relogin", home_fs, home_mode, home_mode, log_diagnostics=False)

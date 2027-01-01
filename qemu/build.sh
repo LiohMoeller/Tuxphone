@@ -44,6 +44,7 @@ if [[ ${1:-} == --ota ]]; then
   cp "$homed" "$cache/new-homed.conf"
   git -c safe.directory="$project" -C "$project" show 24e91e516152879dd680745386783cf7888688f5:mobile/account.py > "$account"
   printf '[Home]\nDefaultFileSystemType=ext4\n' > "$homed"
+  bash "$project/qemu/etcguard-fixture.sh" preview/mkosi.profiles/device-qemu 1
 fi
 mkosi "${mkosi_args[@]}" build
 raw="$PWD/preview/mkosi.output/Tuxphone_${version}.raw"
@@ -72,6 +73,7 @@ if [[ ${1:-} == --ota ]]; then
     next=$(date -u -d '+1 second' +%Y%m%d%H%M%S)
   fi
   printf '%s\n' "$next" > preview/mkosi.version
+  bash "$project/qemu/etcguard-fixture.sh" preview/mkosi.profiles/device-qemu 2
   mkosi "${mkosi_args[@]}" build
   python3 "$project/tools/audit-ssh.py" "preview/mkosi.output/Tuxphone_${next}.raw"
   feed=$(mktemp -d "$PWD/ota-feed.XXXXXXXX")

@@ -203,6 +203,8 @@ for slot in 12-usr 22-usr; do
   grep -qx 'SizeMaxBytes=5G' "$conf"
   sed -i -e 's/^SizeMinBytes=5G$/SizeMinBytes=6G/' -e 's/^SizeMaxBytes=5G$/SizeMaxBytes=6G/' "$conf"
 done
+# Build the signed conffile manifest after the pinned immutable factory snapshot.
+sh "$project/mobile/etcguard/stage.sh" mkosi.profiles/image-immutable
 # Preview builds have disposable keys. Do not follow upstream system updates.
 rm mkosi.profiles/image-immutable/mkosi.extra/usr/lib/sysupdate.d/*.{feature,transfer}
 rm mkosi.extra/usr/lib/systemd/import-pubring.pgp

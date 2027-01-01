@@ -1,0 +1,25 @@
+[Unit]
+Description=Synchronize versioned Debian configuration defaults
+DefaultDependencies=no
+RequiresMountsFor=/etc /usr/share/etcguard /var/lib/etcguard /boot
+After=local-fs.target systemd-tmpfiles-setup.service
+Before=sysinit.target network-pre.target avahi-daemon.service cups.service NetworkManager.service greetd.service
+ConditionPathExists=/usr/share/etcguard/manifest.json
+ConditionKernelCommandLine=root=dissect
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/lib/etcguard/etcguard.pyz migrate
+StateDirectory=etcguard
+StateDirectoryMode=0700
+RemainAfterExit=yes
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/etc /var/lib/etcguard
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+
+[Install]
+WantedBy=sysinit.target
