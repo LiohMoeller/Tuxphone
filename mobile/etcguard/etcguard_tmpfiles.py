@@ -22,15 +22,27 @@ class ManagedPaths:
             typ,path=words[:2]
             if '\\' in line.split(maxsplit=2)[1]:
                 self.all=True; continue
-            if path.startswith(_EXTERNAL): continue
-            if not path.startswith('/'):
-                self.all=True; continue
-            if str(PurePosixPath(path))!=path or '..' in PurePosixPath(path).parts:
+            # systemd accepts a final slash for directory rules. Normalize
+            # only the final separators; do not silently rewrite dot segments,
+            # repeated interior separators, or ambiguous/nonabsolute paths.
+            path=path.rstrip('/') or '/'
+            if '..' in PurePosixPath(path).parts or str(PurePosixPath(path))!=path:
                 self.all=True;continue
+            if any(path==r[:-1] or path.startswith(r) for r in _EXTERNAL): continue
+            if not path.startswith('/') or path=='/':
+                self.all=True; continue
             if not (path=='/etc' or path.startswith('/etc/')):
-                # A glob or specifier in the first path component could hit etc.
+                # Only the first component determines whether an absolute
+                # rule can overlap /etc. A static literal prefix incompatible
+                # with 'etc' proves disjointness even for a root glob such as
+                # /.#machine.*. Never infer disjointness from an unresolved
+                # specifier or a glob whose prefix could match 'etc'.
                 first=path.split('/')[1]
-                if any(c in first for c in '*?[%'+'\\'): self.all=True
+                if any(c in first for c in '%\\{}'):
+                    self.all=True
+                elif any(c in first for c in '*?['):
+                    prefix=re.split(r'[*?\[]',first,1)[0]
+                    if 'etc'.startswith(prefix):self.all=True
                 continue
             if '\\' in line.split(maxsplit=2)[1] or '%' in path:
                 # Exclude the longest literal ancestor, not a guessed expansion.
