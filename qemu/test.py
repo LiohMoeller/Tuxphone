@@ -2104,6 +2104,66 @@ def check_donation(path, phase):
     print(output["out-data"], flush=True)
 
 
+# Native QA only: the immutable Bengal root does not seed arbitrary package
+# conffiles into its sparse writable /etc. Bootstrap must preserve that
+# absence. After the real baseline has committed, this disposable fixture
+# explicitly models an existing installation with unmodified stock defaults.
+ETCGUARD_QA_SEED = r"""
+python3 -I - <<'PY'
+import hashlib
+import json
+from pathlib import Path
+import stat
+import sys
+
+sys.path.insert(0, '/usr/lib/etcguard/etcguard.pyz')
+from etcguard_boot import cmdline_identity
+from etcguard_transaction import validate
+
+def seed(root, uid=0, gid=0):
+    source = root / 'usr/share/etcguard'
+    manifest = json.loads((source / 'manifest.json').read_text())
+    entries, _ = validate(manifest, uid, gid)
+    state = json.loads((root / 'var/lib/etcguard/state.json').read_text())
+    current = cmdline_identity((root / 'proc/cmdline').read_text())
+    assert state['baseline'] == manifest and state['pending'] is None
+    assert state['boot'] == current and current['image'] == manifest['image']
+    target = root / 'etc/tuxphone-etcguard-qa'
+    # Fail if bootstrap unexpectedly materialized any fixture conffile.
+    assert not target.exists() and not target.is_symlink()
+    names = ('stock', 'custom', 'deleted')
+    paths = {f'/etc/tuxphone-etcguard-qa/{name}' for name in names}
+    assert {p for p in entries if p.startswith('/etc/tuxphone-etcguard-qa/')} == paths
+    payloads = {}
+    for name in names:
+        path = f'/etc/tuxphone-etcguard-qa/{name}'
+        meta = entries[path]
+        factory = root / 'usr/share/factory' / path.lstrip('/')
+        blob = source / 'defaults' / meta.sha256
+        s = factory.lstat()
+        assert stat.S_ISREG(s.st_mode) and s.st_nlink == 1
+        assert (s.st_uid, s.st_gid, stat.S_IMODE(s.st_mode)) == (uid, gid, 0o644)
+        assert (meta.uid, meta.gid, meta.mode) == (uid, gid, 0o644)
+        assert stat.S_ISREG(blob.lstat().st_mode)
+        data = factory.read_bytes()
+        assert data == f'version-1-{name}\n'.encode()
+        assert hashlib.sha256(data).hexdigest() == meta.sha256 and blob.read_bytes() == data
+        payloads[name] = data
+    print('ETCGUARD_QA_BOOTSTRAP_ABSENCE_PRESERVED', flush=True)
+    target.mkdir(mode=0o755)
+    target.chmod(0o755)
+    for name, data in payloads.items():
+        destination = target / name
+        with destination.open('xb') as stream:
+            stream.write(data)
+        destination.chmod(0o644)
+    print('ETCGUARD_QA_V1_STOCK_FROM_SIGNED_FACTORY PASS', flush=True)
+
+seed(Path('/'))
+PY
+"""
+
+
 def ota_update(path, pin, vm, home_mode, installed_mode):
     old_version = Path("version.txt").read_text().strip()
     new_version = Path("ota-version.txt").read_text().strip()
@@ -2119,6 +2179,7 @@ def ota_update(path, pin, vm, home_mode, installed_mode):
                 . /usr/lib/os-release
                 test "$VERSION_ID" = "$1"
                 systemctl is-active tuxphone-etcguard.service
+''' + ETCGUARD_QA_SEED + r'''
                 grep -qx version-1-stock /etc/tuxphone-etcguard-qa/stock
                 grep -qx version-1-custom /etc/tuxphone-etcguard-qa/custom
                 grep -qx version-1-deleted /etc/tuxphone-etcguard-qa/deleted
@@ -2173,14 +2234,20 @@ def ota_update(path, pin, vm, home_mode, installed_mode):
                 systemd-run --unit=tuxphone-test-feed --service-type=exec \
                     /usr/bin/python3 -m http.server --bind 127.0.0.1 --directory /run/tuxphone-feed 8080
                 /usr/bin/python3 -c 'import time, urllib.request
+from pathlib import Path
+feed = Path("/run/tuxphone-feed")
 for i in range(30):
     try:
-        urllib.request.urlopen("http://127.0.0.1:8080/SHA256SUMS", timeout=1).close()
+        for name in ("SHA256SUMS", "SHA256SUMS.gpg"):
+            with urllib.request.urlopen("http://127.0.0.1:8080/" + name, timeout=2) as response:
+                if response.read() != (feed / name).read_bytes():
+                    raise RuntimeError("Local OTA feed returned wrong signed bytes: " + name)
         break
     except OSError:
         time.sleep(1)
 else:
-    raise SystemExit("Local OTA feed did not start")'
+    raise SystemExit("Local signed OTA manifest and signature did not start")
+print("ETCGUARD_QA_SIGNED_FEED_LOOPBACK_READY", flush=True)'
                 owner() {
                     systemd-run --quiet --wait --pipe --user --machine=user@.host "$@"
                 }
@@ -2197,6 +2264,7 @@ else:
                 printf '%s\n' "$candidate" | grep -F -- "$2"
                 systemctl is-active "$canonical"
                 systemctl is-active tuxphone-ota-sleep-guard.service
+                echo "ETCGUARD_QA_SIGNED_PROVIDER_CHECK PASS"
                 echo "Confirmed canonical D-Bus unit and native OTA sleep guard."
                 # Reproduce v262's tracked partial acquisition in this disposable
                 # VM, using the same native filename prefix used for interrupted
@@ -2251,7 +2319,7 @@ else:
                 wait_for(installed, "Timed out installing the signed OTA update", duration=3600)
             except SystemExit:
                 report(agent, """
-                    journalctl -u tuxphone-test-feed -u systemd-sysupdated -u tuxphone-ota-sleep-guard -u dbus-org.freedesktop.sysupdate1 --no-pager -n 80
+                    journalctl -u tuxphone-test-feed -u tuxupdate-provider.socket -u 'tuxupdate-provider@*.service' -u systemd-sysupdated -u tuxphone-ota-sleep-guard -u dbus-org.freedesktop.sysupdate1 --no-pager -n 100
                     lsblk -o NAME,PARTLABEL,TYPE,SIZE,MOUNTPOINTS
                     ps -eo pid,ppid,state,wchan:24,etime,args | grep -E 'sysupdate|systemd-pull|http.server'
                 """)
