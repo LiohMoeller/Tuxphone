@@ -2903,6 +2903,16 @@ def finish_prior_btrfs_fixture(path):
     print("QA_PRIOR_BTRFS_SIGNED_BASE_RESTORED", flush=True)
 
 
+def check_etcguard_service(agent):
+    if not guest_check(agent, "systemctl is-active --quiet tuxphone-etcguard.service"):
+        report(agent, "systemctl show -p Result -p ExecMainCode -p ExecMainStatus tuxphone-etcguard.service; "
+                      "journalctl -b -u tuxphone-etcguard.service --no-pager -n 60")
+        report(agent, "findmnt --target /boot -o TARGET,FSTYPE,OPTIONS,MAJ:MIN; "
+                      "bootctl --print-esp-path; bootctl list --no-pager")
+        raise SystemExit("Etcguard service failed on initial native boot")
+    print("ETCGUARD_NATIVE_INITIAL_SERVICE PASS", flush=True)
+
+
 def main():
     start_time = time.monotonic()
     old_large = large_home_retest()
@@ -2955,6 +2965,10 @@ def main():
                 sock.settimeout(60)
                 sock.connect(path)
                 with sock.makefile("rwb") as agent:
+                    # Only explicitly trusted old-image retests omit this new
+                    # unit; current fresh and OTA images both must activate it.
+                    if not old_source:
+                        check_etcguard_service(agent)
                     if not guest_check(agent, "grep -qx 'timeout 5' /boot/loader/loader.conf && "
                                        "test \"$(grep -cE '^[[:space:]]*timeout[[:space:]]' /boot/loader/loader.conf)\" = 1 && "
                                        "test ! -e /usr/lib/tuxphone/boot_menu.py && "

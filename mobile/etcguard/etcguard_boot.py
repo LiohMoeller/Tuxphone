@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 
 _VERSION=re.compile(r'[0-9]{14}\Z')
 _HASH=re.compile(r'[0-9a-f]{64}\Z')
@@ -72,22 +73,40 @@ def _read(path):return path.read_text().strip()
 
 def collect(image):
     """Require installed read-only DM-verity backing and matching UKI pair."""
+    stage='usr-mount'
     try:
         usr=Path('/usr')
-        if not usr.is_mount() or not (os.statvfs(usr).f_flag&os.ST_RDONLY):return None
+        if not usr.is_mount() or not (os.statvfs(usr).f_flag&os.ST_RDONLY):
+            raise ValueError('usr is not a read-only mount')
+        stage='dm-verity'
         dev=usr.stat().st_dev
         dm=Path(f'/sys/dev/block/{os.major(dev)}:{os.minor(dev)}')
-        if _read(dm/'dm/name')!='usr' or not _read(dm/'dm/uuid').startswith('CRYPT-VERITY-') or _read(dm/'ro')!='1':return None
+        if _read(dm/'dm/name')!='usr' or not _read(dm/'dm/uuid').startswith('CRYPT-VERITY-') or _read(dm/'ro')!='1':
+            raise ValueError('usr is not an expected read-only verity device')
+        stage='dm-slaves'
         labels=[]
         for slave in (dm/'slaves').iterdir():
             props=dict(line.split('=',1) for line in _read(slave/'uevent').splitlines() if '=' in line)
             labels.append(props.get('PARTNAME'))
-        if sorted(labels,key=str)!=sorted([f'tp-{image}',f'tp-{image}-v']):return None
+        if sorted(labels,key=str)!=sorted([f'tp-{image}',f'tp-{image}-v']):
+            raise ValueError('verity backing partition labels do not match image')
+        stage='esp-detection'
         esp=Path(subprocess.check_output(['bootctl','--print-esp-path'],text=True,timeout=10).strip()).resolve()
-        if esp!=Path('/boot') or not esp.is_mount():return None
+        stage='esp-mount'
+        if esp!=Path('/boot') or not esp.is_mount():
+            raise ValueError('expected ESP mount absent')
+        stage='bootctl-list'
         raw=subprocess.check_output(['bootctl','list','--no-pager'],text=True,timeout=10,env={**os.environ,'LC_ALL':'C','SYSTEMD_COLORS':'0'})
-        return context(Path('/proc/cmdline').read_text(),image,boot_entries(raw,esp))
-    except (OSError,ValueError,UnicodeError,subprocess.SubprocessError):return None
+        stage='boot-entry-parse'
+        entries=boot_entries(raw,esp)
+        stage='running-identity'
+        return context(Path('/proc/cmdline').read_text(),image,entries)
+    except (OSError,ValueError,UnicodeError,subprocess.SubprocessError) as error:
+        # Do not hide the exact verification stage in a generic runtime error.
+        # No command-line hashes, manifest contents or local file contents logged.
+        detail=str(error) if type(error) is ValueError else type(error).__name__
+        print(f'ETCGUARD_BOOT_CHECK_FAILED stage={stage} reason={detail}',file=sys.stderr,flush=True)
+        return None
 
 def replacement_allowed(prior,prior_image,boot):
     if not isinstance(prior,dict) or set(prior)!={'image','hash'} or not boot:return False

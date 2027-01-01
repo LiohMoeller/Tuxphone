@@ -1,7 +1,13 @@
 import tempfile
 from pathlib import Path
 import unittest
-from etcguard_boot import context,replacement_allowed,boot_entries
+from contextlib import redirect_stderr
+from io import StringIO
+from types import SimpleNamespace
+from unittest.mock import patch
+import os
+import subprocess
+from etcguard_boot import context,replacement_allowed,boot_entries,collect
 A='20270101000000';B='20270102000000';C='20270103000000';HA='a'*64;HB='b'*64;HC='c'*64
 def line(slot,digest):return (f'usrhash={digest} quiet root=dissect mount.usr=dissect rw '
     'systemd.image_policy=esp=unprotected:usr=signed:root=unprotected+absent '
@@ -35,4 +41,28 @@ class BootTests(unittest.TestCase):
             self.assertEqual(boot_entries(dump,esp),entries())
             (esp/'EFI/Linux'/f'Tuxphone_{C}_arm64.efi').touch()
             with self.assertRaises(ValueError):boot_entries(dump,esp)
+    def test_missing_mount_diagnostic_remains_fail_closed(self):
+        log=StringIO()
+        with patch.object(Path,'is_mount',return_value=False), redirect_stderr(log):
+            self.assertIsNone(collect(A))
+        self.assertIn('stage=usr-mount',log.getvalue())
+    def test_bootctl_failure_diagnostic_remains_fail_closed(self):
+        def read(path):
+            if str(path).endswith('/dm/name'):return 'usr'
+            if str(path).endswith('/dm/uuid'):return 'CRYPT-VERITY-test'
+            if str(path).endswith('/ro'):return '1'
+            if str(path).endswith('/base/uevent'):return f'PARTNAME=tp-{A}'
+            if str(path).endswith('/verity/uevent'):return f'PARTNAME=tp-{A}-v'
+            raise AssertionError(path)
+        log=StringIO()
+        with patch.object(Path,'is_mount',return_value=True), \
+             patch.object(Path,'stat',return_value=SimpleNamespace(st_dev=os.makedev(253,0))), \
+             patch.object(Path,'iterdir',return_value=[Path('/base'),Path('/verity')]), \
+             patch('etcguard_boot.os.statvfs',return_value=SimpleNamespace(f_flag=os.ST_RDONLY)), \
+             patch('etcguard_boot._read',side_effect=read), \
+             patch('etcguard_boot.subprocess.check_output',side_effect=subprocess.CalledProcessError(1,'bootctl')) as helper, \
+             redirect_stderr(log):
+            self.assertIsNone(collect(A))
+        helper.assert_called_once_with(['bootctl','--print-esp-path'],text=True,timeout=10)
+        self.assertIn('stage=esp-detection reason=CalledProcessError',log.getvalue())
 if __name__=='__main__':unittest.main()
