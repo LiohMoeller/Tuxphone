@@ -7,6 +7,7 @@ from pathlib import Path
 import os
 import re
 import subprocess
+from tempfile import TemporaryDirectory
 
 COMPONENTS = ("main", "contrib", "non-free-firmware")
 BASE = "deb.debian.org_debian_dists_sid_"
@@ -71,11 +72,15 @@ def capture(lists, arch, now):
     release = lists / (BASE + "InRelease")
     if not release.is_file() or release.is_symlink():
         raise ValueError("Missing actual mkosi Sid InRelease")
-    # Cleartext is emitted only by gpgv after successful verification against
-    # the Debian archive keyring, not read from the target dpkg status database.
-    cleartext = subprocess.check_output(
-        ["gpgv", "--keyring", KEYRING, "--output", "-", str(release)], text=True)
-    hashes = release_hashes(cleartext, now)
+    # The actual mkosi Forky tools image uses APT's Sequoia verifier (sqv),
+    # not the builder container's gpgv. Require a successful signature check
+    # with the Debian archive keyring before reading the authenticated output.
+    # Use a separate output file: sqv can also print signer fingerprints.
+    with TemporaryDirectory() as temporary:
+        verified = Path(temporary) / "InRelease.verified"
+        subprocess.run(["sqv", "--keyring", KEYRING, "--output", str(verified),
+                        "--cleartext", str(release)], check=True)
+        hashes = release_hashes(verified.read_text(encoding="utf-8"), now)
     result = set()
     for component in COMPONENTS:
         name = f"{component}/binary-{arch}/Packages"

@@ -50,15 +50,22 @@ class SidIndexTests(unittest.TestCase):
                 (lists/(BASE+f"{c}_binary-{ARCH}_Packages.lz4")).touch()
             (lists/"deb.phosh.mobi_nightly_dists_forky-nightly_main_binary-arm64_Packages.lz4").touch()
             seen=[]
+            def verify(args,**kwargs):
+                self.assertEqual(args[:4],["sqv","--keyring",KEYRING,"--output"])
+                self.assertEqual(args[5:],["--cleartext",str(lists/(BASE+"InRelease"))])
+                self.assertEqual(kwargs,{"check":True})
+                output=Path(args[4])
+                self.assertFalse(output.exists())
+                output.write_text(release())
+                seen.append(args)
             def command(args,**kwargs):
                 seen.append(args)
-                if args[0]=="gpgv":return release()
                 self.assertEqual(args[:2],["/usr/lib/apt/apt-helper","cat-file"])
                 self.assertTrue(Path(args[-1]).name.startswith(BASE))
                 return DATA
-            with patch.object(capture_sid_index.subprocess,"check_output",side_effect=command):
+            with patch.object(capture_sid_index.subprocess,"run",side_effect=verify), \
+                 patch.object(capture_sid_index.subprocess,"check_output",side_effect=command):
                 self.assertEqual(len(capture(lists,ARCH,NOW)),2)
-                self.assertEqual(seen[0],["gpgv","--keyring",KEYRING,"--output","-",str(lists/(BASE+"InRelease"))])
                 self.assertEqual(len(seen),4)
                 # Do not silently fall back to the stale initial index.
                 (lists/(BASE+f"main_binary-{ARCH}_Packages.gz")).touch()
@@ -66,5 +73,15 @@ class SidIndexTests(unittest.TestCase):
                 (lists/(BASE+f"main_binary-{ARCH}_Packages.gz")).unlink()
                 (lists/(BASE+f"main_binary-{ARCH}_Packages.lz4")).unlink()
                 with self.assertRaises(ValueError):capture(lists,ARCH,NOW)
-            with patch.object(capture_sid_index.subprocess,"check_output",side_effect=__import__("subprocess").CalledProcessError(1,"gpgv")):
+            # Even a verifier that emitted bytes before failing is never trusted.
+            def rejected(args,**kwargs):
+                Path(args[4]).write_text(release())
+                raise __import__("subprocess").CalledProcessError(1,"sqv")
+            with patch.object(capture_sid_index.subprocess,"run",side_effect=rejected), \
+                 patch.object(capture_sid_index.subprocess,"check_output") as package_reader:
                 with self.assertRaises(__import__("subprocess").CalledProcessError):capture(lists,ARCH,NOW)
+                package_reader.assert_not_called()
+            with patch.object(capture_sid_index.subprocess,"run",side_effect=FileNotFoundError("sqv")), \
+                 patch.object(capture_sid_index.subprocess,"check_output") as package_reader:
+                with self.assertRaises(FileNotFoundError):capture(lists,ARCH,NOW)
+                package_reader.assert_not_called()
