@@ -21,6 +21,9 @@ cat >"$profile/mkosi.postinst.d/098-etcguard-qa.chroot" <<'HOOK'
 #!/bin/sh
 set -eu
 dpkg --force-confnew -i /usr/lib/tuxphone/etcguard-qa.deb
+test "$(dpkg-query -W -f='${Version}' tuxphone-etcguard-qa)" = "@QA_VERSION@"
+printf '%s\n' '@QA_VERSION@' > /usr/lib/tuxphone/etcguard-qa-version
 rm /usr/lib/tuxphone/etcguard-qa.deb
 HOOK
+sed -i "s/@QA_VERSION@/$v/g" "$profile/mkosi.postinst.d/098-etcguard-qa.chroot"
 chmod 755 "$profile/mkosi.postinst.d/098-etcguard-qa.chroot"

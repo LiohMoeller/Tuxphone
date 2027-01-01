@@ -403,7 +403,14 @@ test -L /usr/lib/systemd/user/timers.target.wants/tuxupdate-check.timer
 systemd-analyze verify /usr/lib/systemd/user/tuxupdate-check.service /usr/lib/systemd/user/tuxupdate-check.timer
 cd /usr/lib/tuxphone
 test "$(dpkg-query -W -f='${Version}' systemd)" = "$(cat sid-version)"
-python3 audit-packages.py sid-index package-exceptions > packages.tsv
+if test -f etcguard-qa-version; then
+    qa_version=$(cat etcguard-qa-version)
+    case "$qa_version" in 1|2) ;; *) echo "Invalid QA marker" >&2; exit 1;; esac
+    python3 audit-packages.py sid-index package-exceptions "--etcguard-qa=$qa_version" > packages.tsv
+    rm etcguard-qa-version
+else
+    python3 audit-packages.py sid-index package-exceptions > packages.tsv
+fi
 awk '$NF == "exception" || $4 == "systemd"' packages.tsv
 rm sid-index audit-packages.py
 UPDATE

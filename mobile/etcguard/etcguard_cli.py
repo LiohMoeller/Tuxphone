@@ -31,7 +31,19 @@ def build(root,image):
     config=subprocess.check_output(['systemd-tmpfiles','--root='+str(root),'--cat-config'],text=True,timeout=30)
     managed=ManagedPaths(config)
     m,b,i=capture(factory,status,image_id=image,managed=managed)
-    if not m['entries']:raise ValueError('no eligible pristine defaults; inspect effective tmpfiles rules')
+    counts={}
+    for entry in i:counts[entry['classification']]=counts.get(entry['classification'],0)+1
+    print('ETCGUARD_BUILD '+json.dumps(counts,sort_keys=True),flush=True)
+    if not m['entries']:
+        # These are build-time public configuration paths, never file contents.
+        print('ETCGUARD_TMPFILES_GLOBAL_EXCLUSION',managed.all,
+              'ROOT_RULES',sorted(x for x in managed.paths if x in ('/','/etc')),flush=True)
+        for n,line in enumerate(config.splitlines(),1):
+            test=ManagedPaths(line)
+            if test.all or '/etc' in test.paths:
+                fields=line.split(maxsplit=2)
+                print('ETCGUARD_TMPFILES_BLOCK',n,fields[:2],flush=True)
+        raise ValueError('no eligible pristine defaults; inspect effective tmpfiles rules')
     dest=root/'usr/share/etcguard'
     dest.mkdir(mode=0o755,parents=False,exist_ok=False)
     defaults=dest/'defaults';defaults.mkdir(mode=0o755)
@@ -39,9 +51,6 @@ def build(root,image):
     _write(dest/'manifest.json',json.dumps(m,sort_keys=True,separators=(',',':')).encode(),0o644)
     # Inventory includes paths and package names only, no user file contents.
     _write(dest/'inventory.json',json.dumps(i,sort_keys=True,separators=(',',':')).encode(),0o644)
-    counts={}
-    for entry in i:counts[entry['classification']]=counts.get(entry['classification'],0)+1
-    print('ETCGUARD_BUILD '+json.dumps(counts,sort_keys=True))
 
 
 class SignedDefaults:

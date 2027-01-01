@@ -28,5 +28,9 @@ def audit_etcguard(usr,version,*,qa=False):
     link=unit.parent/'sysinit.target.wants'/unit.name
     if not link.is_symlink() or str(link.readlink())!='../'+unit.name:raise ValueError('etcguard activation missing')
     if not (usr/'lib/etcguard/etcguard.pyz').is_file():raise ValueError('etcguard code missing')
-    if not qa and any(x.startswith('/etc/tuxphone-etcguard-qa/') for x in manifest['declared']):raise ValueError('QA fixture in physical image')
+    fixture = {x for x in manifest['declared'] if x.startswith('/etc/tuxphone-etcguard-qa/')}
+    fixture_in_db = any(row['package']=='tuxphone-etcguard-qa' for row in inventory)
+    if not qa and (fixture or fixture_in_db):raise ValueError('QA fixture outside native OTA qualification')
+    if qa and (not fixture_in_db or not fixture or not fixture <= entries.keys()):
+        raise ValueError('Missing or excluded Etcguard QA fixture defaults')
     print('ETCGUARD_IMAGE_AUDIT',version,len(entries))

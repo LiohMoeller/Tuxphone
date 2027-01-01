@@ -49,7 +49,11 @@ fi
 mkosi "${mkosi_args[@]}" build
 raw="$PWD/preview/mkosi.output/Tuxphone_${version}.raw"
 test -s "$raw"
-python3 "$project/tools/audit-ssh.py" "$raw"
+if [[ ${1:-} == --ota ]]; then
+  python3 "$project/tools/audit-ssh.py" "$raw" --etcguard-qa
+else
+  python3 "$project/tools/audit-ssh.py" "$raw"
+fi
 cd "$out"
 # Leave room for /home and the writable root created by systemd-repart.
 disk=Tuxphone-qemu-arm64.qcow2
@@ -75,7 +79,7 @@ if [[ ${1:-} == --ota ]]; then
   printf '%s\n' "$next" > preview/mkosi.version
   bash "$project/qemu/etcguard-fixture.sh" preview/mkosi.profiles/device-qemu 2
   mkosi "${mkosi_args[@]}" build
-  python3 "$project/tools/audit-ssh.py" "preview/mkosi.output/Tuxphone_${next}.raw"
+  python3 "$project/tools/audit-ssh.py" "preview/mkosi.output/Tuxphone_${next}.raw" --etcguard-qa
   feed=$(mktemp -d "$PWD/ota-feed.XXXXXXXX")
   for suffix in usr.raw usr-verity.raw usr-verity-sig.raw efi; do
     file=Tuxphone_$next.$suffix
