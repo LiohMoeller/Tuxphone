@@ -1,9 +1,11 @@
 [Unit]
 Description=Synchronize versioned Debian configuration defaults
 DefaultDependencies=no
-RequiresMountsFor=/etc /usr/share/etcguard /var/lib/etcguard /boot
-Wants=systemd-bootctl.socket
-After=local-fs.target systemd-tmpfiles-setup.service systemd-bootctl.socket
+RequiresMountsFor=/etc /usr/share/etcguard /var/lib/etcguard
+# The ESP is needed only during startup. Its normal idle-unmount must not
+# stop this successful one-shot service. Missing ESP still fails verification.
+Wants=boot.mount systemd-bootctl.socket
+After=local-fs.target systemd-tmpfiles-setup.service boot.mount systemd-bootctl.socket
 Before=sysinit.target network-pre.target avahi-daemon.service cups.service NetworkManager.service greetd.service
 ConditionPathExists=/usr/share/etcguard/manifest.json
 ConditionKernelCommandLine=root=dissect

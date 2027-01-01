@@ -2904,12 +2904,61 @@ def finish_prior_btrfs_fixture(path):
 
 
 def check_etcguard_service(agent):
-    if not guest_check(agent, "systemctl is-active --quiet tuxphone-etcguard.service"):
-        report(agent, "systemctl show -p Result -p ExecMainCode -p ExecMainStatus tuxphone-etcguard.service; "
-                      "journalctl -b -u tuxphone-etcguard.service --no-pager -n 60")
+    # The initial native boot must have genuinely committed the signed
+    # baseline, without editing /etc. The service must remain active even if
+    # the ESP has since returned to its normal idle automount state.
+    script = r"""
+set -eu
+unit=tuxphone-etcguard.service
+systemctl is-active --quiet "$unit"
+test "$(systemctl show -p Result --value "$unit")" = success
+test "$(systemctl show -p ExecMainStatus --value "$unit")" = 0
+requires=$(systemctl show -p Requires --value "$unit")
+wants=$(systemctl show -p Wants --value "$unit")
+after=$(systemctl show -p After --value "$unit")
+if printf '%s\n' "$requires" | tr ' ' '\n' | grep -Fxq boot.mount; then
+    echo 'Unexpected hard dependency on boot.mount' >&2
+    exit 1
+fi
+printf '%s\n' "$wants" | tr ' ' '\n' | grep -Fxq boot.mount
+printf '%s\n' "$after" | tr ' ' '\n' | grep -Fxq boot.mount
+journalctl -b -u "$unit" --no-pager -o cat | grep -Fx 'ETCGUARD_RUNTIME bootstrap-preserve {}'
+python3 -I - <<'PY'
+import json
+from pathlib import Path
+import stat
+import sys
+
+sys.path.insert(0, '/usr/lib/etcguard/etcguard.pyz')
+from etcguard_boot import cmdline_identity
+from etcguard_transaction import validate
+
+root = Path('/var/lib/etcguard')
+receipt = root / 'state.json'
+d = root.lstat()
+s = receipt.lstat()
+assert stat.S_ISDIR(d.st_mode) and (d.st_uid, d.st_gid, stat.S_IMODE(d.st_mode)) == (0, 0, 0o700)
+assert stat.S_ISREG(s.st_mode) and s.st_nlink == 1 and (s.st_uid, s.st_gid, stat.S_IMODE(s.st_mode)) == (0, 0, 0o600)
+manifest = json.loads(Path('/usr/share/etcguard/manifest.json').read_text())
+validate(manifest, 0, 0)
+state = json.loads(receipt.read_text())
+current = cmdline_identity(Path('/proc/cmdline').read_text())
+assert set(state) == {'baseline', 'pending', 'seen_paths', 'boot'}
+assert state['baseline'] == manifest and state['pending'] is None
+assert state['boot'] == current and current['image'] == manifest['image']
+assert state['seen_paths'] == sorted(manifest['declared'])
+print('ETCGUARD_NATIVE_INITIAL_RECEIPT PASS')
+PY
+"""
+    output = {}
+    if not guest_check(agent, script, timeout=60, output=output):
+        print(output, flush=True)
+        report(agent, "systemctl show -p Result -p ExecMainCode -p ExecMainStatus -p Requires -p Wants -p After tuxphone-etcguard.service; "
+                      "journalctl -b -u tuxphone-etcguard.service -u boot.mount -u boot.automount --no-pager -n 80")
         report(agent, "findmnt --target /boot -o TARGET,FSTYPE,OPTIONS,MAJ:MIN; "
                       "bootctl --print-esp-path; bootctl list --no-pager")
-        raise SystemExit("Etcguard service failed on initial native boot")
+        raise SystemExit("Etcguard service or committed initial boot receipt failed")
+    print(output['out-data'], flush=True)
     print("ETCGUARD_NATIVE_INITIAL_SERVICE PASS", flush=True)
 
 
