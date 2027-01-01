@@ -1,9 +1,13 @@
 """Tuxphone's own verified UKI/EROFS A/B identity, not desktop BLS."""
+import json
 import os
 from pathlib import Path
 import re
-import subprocess
+import socket
+import stat
+import struct
 import sys
+import time
 
 _VERSION=re.compile(r'[0-9]{14}\Z')
 _HASH=re.compile(r'[0-9a-f]{64}\Z')
@@ -44,29 +48,86 @@ def context(cmdline,image,entries):
     if len(known)>2 or known.get(image)!=current['hash']:raise ValueError('ambiguous or absent boot set')
     return {'current':current,'entries':known}
 
-def boot_entries(text,esp):
-    # bootctl reports multiple profiles for one UKI. All must agree.
-    entries=[]; entry=None
-    for line in text.splitlines():
-        key,sep,value=line.strip().partition(':')
-        if not sep:continue
-        value=value.strip()
-        if key=='type':
-            if entry and entry.get('source'):entries.append(entry)
-            entry={'type':value}
-        elif entry is not None and key in ('source','options'):
-            if key in entry:raise ValueError('duplicate bootctl entry field')
-            entry[key]=value
-    if entry and entry.get('source'):entries.append(entry)
-    result=[]
+_BOOT_CONTROL=Path('/run/systemd/io.systemd.BootControl')
+_BOOT_LIST_REQUEST=b'{"method":"io.systemd.BootControl.ListBootEntries","parameters":{},"more":true}\0'
+# Only the existing read-only method is invoked. BootControl also has other
+# privileged methods; we do not expose them or grant any additional access.
+_MAX_BOOT_REPLY=1024*1024
+
+def _unique_json(pairs):
+    result={}
+    for key,value in pairs:
+        if key in result:raise ValueError('duplicate BootControl response field')
+        result[key]=value
+    return result
+
+def _boot_control_replies(sock):
+    """Read the bounded Varlink multi-reply stream; require a terminal result."""
+    sock.sendall(_BOOT_LIST_REQUEST)
+    entries=[];pending=b'';total=0
+    deadline=time.monotonic()+20
+    while True:
+        remaining=deadline-time.monotonic()
+        if remaining<=0:raise TimeoutError('BootControl response deadline exceeded')
+        sock.settimeout(remaining)
+        part=sock.recv(65536)
+        if not part:raise ValueError('incomplete BootControl response')
+        total+=len(part)
+        if total>_MAX_BOOT_REPLY:raise ValueError('oversized BootControl response')
+        pending+=part
+        while b'\0' in pending:
+            raw,pending=pending.split(b'\0',1)
+            reply=json.loads(raw,object_pairs_hook=_unique_json)
+            if not isinstance(reply,dict) or set(reply)-{'parameters','continues'}:
+                raise ValueError('BootControl error or invalid response')
+            parameters=reply.get('parameters')
+            more=reply.get('continues',False)
+            if not isinstance(more,bool) or not isinstance(parameters,dict) or set(parameters)!={'entry'} or not isinstance(parameters['entry'],dict):
+                raise ValueError('invalid BootControl entry')
+            entries.append(parameters['entry'])
+            if not more:
+                if pending:raise ValueError('unexpected extra BootControl response')
+                return entries
+
+def query_boot_entries():
+    """Ask the existing host bootctl service to verify ESP and list UKIs."""
+    metadata=_BOOT_CONTROL.lstat()
+    if not stat.S_ISSOCK(metadata.st_mode) or metadata.st_uid!=0 or metadata.st_mode&0o022:
+        raise ValueError('unexpected BootControl socket ownership or mode')
+    with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as sock:
+        sock.settimeout(10)
+        sock.connect(str(_BOOT_CONTROL))
+        pid,uid,gid=struct.unpack('3i',sock.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,struct.calcsize('3i')))
+        if uid!=0 or pid<=0:
+            raise ValueError('unexpected BootControl peer')
+        return _boot_control_replies(sock)
+
+def boot_entries(entries,esp):
+    # The systemd host service verifies the real ESP via privileged bootctl,
+    # outside our PrivateDevices namespace. Accept only actual Type #2 UKIs
+    # rooted at /boot and verified as ESP entries, never loader-only reports.
+    result=[];profiles=set()
     for item in entries:
-        path=Path(item['source'].split(' (on the EFI System Partition)',1)[0])
+        if item.get('type') not in ('type1','type2','loader','auto') or item.get('source') not in ('esp','xbootldr'):
+            raise ValueError('unknown BootControl entry type or source')
+        raw=item.get('path')
+        if raw is not None and not isinstance(raw,str):
+            raise ValueError('invalid BootControl path')
+        if item['type']=='type2' and not raw:
+            raise ValueError('missing Type #2 boot entry path')
+        if not raw:continue
+        path=Path(raw)
         if not path.name.startswith('Tuxphone_'):continue
-        if not item['type'].startswith('Boot Loader Specification Type #2') or path.parent.resolve()!=esp/'EFI/Linux' or path.is_symlink() or not path.is_file() or 'options' not in item:
-            raise ValueError('not an actual phone UKI')
+        if item['type']!='type2' or item['source']!='esp' or not isinstance(item.get('root'),str) or Path(item['root'])!=esp or path.parent.resolve()!=esp/'EFI/Linux' or path.is_symlink() or not path.is_file() or not isinstance(item.get('options'),str):
+            raise ValueError('not an actual phone UKI on verified ESP')
+        profile=item.get('profile')
+        if profile is not None and (type(profile) is not int or profile<0):raise ValueError('invalid UKI profile')
+        key=(path.name,profile)
+        if key in profiles:raise ValueError('duplicate UKI profile')
+        profiles.add(key)
         result.append((path.name,item['options']))
     actual={p.name for p in (esp/'EFI/Linux').glob('Tuxphone_*.efi')}
-    if {name for name,_ in result}!=actual:raise ValueError('unreported UKI')
+    if not actual or {name for name,_ in result}!=actual:raise ValueError('unreported or absent UKI')
     return result
 
 def _read(path):return path.read_text().strip()
@@ -90,18 +151,20 @@ def collect(image):
             labels.append(props.get('PARTNAME'))
         if sorted(labels,key=str)!=sorted([f'tp-{image}',f'tp-{image}-v']):
             raise ValueError('verity backing partition labels do not match image')
-        stage='esp-detection'
-        esp=Path(subprocess.check_output(['bootctl','--print-esp-path'],text=True,timeout=10).strip()).resolve()
-        stage='esp-mount'
-        if esp!=Path('/boot') or not esp.is_mount():
-            raise ValueError('expected ESP mount absent')
-        stage='bootctl-list'
-        raw=subprocess.check_output(['bootctl','list','--no-pager'],text=True,timeout=10,env={**os.environ,'LC_ALL':'C','SYSTEMD_COLORS':'0'})
+        stage='boot-control-query'
+        # Privileged raw ESP probing in bootctl cannot work under PrivateDevices.
+        # The existing systemd socket performs that same check on the host.
+        raw=query_boot_entries()
+        esp=Path('/boot')
         stage='boot-entry-parse'
         entries=boot_entries(raw,esp)
+        # Accessing the actual UKIs above also triggers an ESP automount.
+        stage='esp-mount'
+        if not esp.is_mount():
+            raise ValueError('expected ESP mount absent')
         stage='running-identity'
         return context(Path('/proc/cmdline').read_text(),image,entries)
-    except (OSError,ValueError,UnicodeError,subprocess.SubprocessError) as error:
+    except (OSError,ValueError,UnicodeError) as error:
         # Do not hide the exact verification stage in a generic runtime error.
         # No command-line hashes, manifest contents or local file contents logged.
         detail=str(error) if type(error) is ValueError else type(error).__name__
