@@ -2405,16 +2405,150 @@ print("ETCGUARD_QA_SIGNED_FEED_LOOPBACK_READY", flush=True)'
     print(f"Verified signed OTA {old_version} -> {new_version}, existing PIN login and home data.", flush=True)
 
 
+# Firmware systemd-boot uses the bare lower-case UKI ID for profile zero,
+# while the bootctl v263 userspace lists that same primary profile as @main.
+# Check the actual selected EFI variable and signed ESP entries before writing
+# the one-shot variable with bootctl. Do not change the persistent default.
+ETCGUARD_QA_SELECT = r"""
+set -eu
+python3 -I - "$1" "$2" <<'PY'
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+sys.path.insert(0, '/usr/lib/etcguard/etcguard.pyz')
+from etcguard_boot import collect, query_boot_entries, boot_entries, cmdline_identity
+
+def primary_id(version, entries):
+    if not re.fullmatch(r'[0-9]{14}', version):
+        raise ValueError('invalid QA UKI version')
+    pattern = re.compile(r'Tuxphone_' + version + r'_arm64(?:\+[0-9]+(?:-[0-9]+)?)?\.efi')
+    matches = [e for e in entries if e.get('type') == 'type2' and
+               e.get('source') == 'esp' and type(e.get('profile')) is int and
+               e['profile'] == 0 and pattern.fullmatch(Path(e.get('path') or '').name)]
+    if len(matches) != 1:
+        raise ValueError('missing or ambiguous primary UKI')
+    entry = matches[0]
+    if cmdline_identity(entry['options'])['image'] != version:
+        raise ValueError('primary UKI identity mismatch')
+    return f'tuxphone_{version}_arm64.efi'
+
+def efi_value(directory, name):
+    path = directory / (name + '-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f')
+    try:
+        data = path.read_bytes()
+    except FileNotFoundError:
+        return None
+    if len(data) < 6 or len(data) % 2 or not data.endswith(b'\0\0'):
+        raise ValueError('invalid EFI string: ' + name)
+    value = data[4:].decode('utf-16-le')[:-1]
+    if not value or '\0' in value:
+        raise ValueError('invalid EFI string: ' + name)
+    return value
+
+def choose(current, target, entries, directory, run=subprocess.run):
+    if current == target:
+        raise ValueError('rollback must change slot')
+    current_id = primary_id(current, entries)
+    target_id = primary_id(target, entries)
+    if efi_value(directory, 'LoaderEntrySelected') != current_id:
+        raise ValueError('unexpected firmware profile-zero ID')
+    info = efi_value(directory, 'LoaderInfo')
+    if not info or not info.startswith('systemd-boot '):
+        raise ValueError('unexpected firmware loader')
+    if efi_value(directory, 'LoaderEntryOneShot') is not None:
+        raise ValueError('unexpected pre-existing one-shot')
+    default = efi_value(directory, 'LoaderEntryDefault')
+    run(['bootctl', 'set-oneshot', target_id], check=True)
+    if efi_value(directory, 'LoaderEntryOneShot') != target_id:
+        raise ValueError('one-shot EFI readback mismatch')
+    if efi_value(directory, 'LoaderEntryDefault') != default:
+        raise ValueError('persistent default changed')
+    return {'loader': info, 'selected': current_id, 'oneshot': target_id, 'default': default}
+
+current, target = sys.argv[1:]
+verified = collect(current)
+assert verified is not None and set(verified['entries']) == {current, target}
+entries = query_boot_entries()
+boot_entries(entries, Path('/boot'))
+selection = choose(current, target, entries, Path('/sys/firmware/efi/efivars'))
+selection['boot_id'] = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+print(json.dumps(selection))
+PY
+"""
+
+ETCGUARD_QA_SLOT_RECEIPT = r"""
+set -eu
+systemctl is-active --quiet tuxphone-etcguard.service
+test "$(systemctl show -p Result --value tuxphone-etcguard.service)" = success
+test "$(systemctl show -p ExecMainStatus --value tuxphone-etcguard.service)" = 0
+journalctl -b -u tuxphone-etcguard.service --no-pager -o cat | grep -E '^ETCGUARD_RUNTIME migrated '
+python3 -I - "$1" <<'PY'
+import json
+from pathlib import Path
+import stat
+import sys
+
+sys.path.insert(0, '/usr/lib/etcguard/etcguard.pyz')
+from etcguard_boot import collect
+from etcguard_transaction import validate
+
+version = sys.argv[1]
+efi = Path('/sys/firmware/efi/efivars')
+selected = (efi / 'LoaderEntrySelected-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f').read_bytes()
+assert selected[4:].decode('utf-16-le') == f'tuxphone_{version}_arm64.efi\0'
+assert not (efi / 'LoaderEntryOneShot-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f').exists()
+root = Path('/var/lib/etcguard')
+receipt = root / 'state.json'
+d = root.lstat()
+s = receipt.lstat()
+assert stat.S_ISDIR(d.st_mode) and (d.st_uid, d.st_gid, stat.S_IMODE(d.st_mode)) == (0, 0, 0o700)
+assert stat.S_ISREG(s.st_mode) and s.st_nlink == 1 and (s.st_uid, s.st_gid, stat.S_IMODE(s.st_mode)) == (0, 0, 0o600)
+manifest = json.loads(Path('/usr/share/etcguard/manifest.json').read_text())
+validate(manifest, 0, 0)
+state = json.loads(receipt.read_text())
+verified = collect(version)
+assert verified is not None and len(verified['entries']) == 2
+assert set(state) == {'baseline', 'pending', 'seen_paths', 'boot'}
+assert state['baseline'] == manifest and state['pending'] is None
+assert state['boot'] == verified['current'] and version == manifest['image']
+assert set(manifest['declared']) <= set(state['seen_paths'])
+print('ETCGUARD_QA_SLOT_RECEIPT PASS', version)
+PY
+"""
+
+
+def rollback_boot_identity(previous_boot, expected, output):
+    """A stale agent connection is not a fresh boot; wrong new slot is fatal."""
+    boot_id, version = output.strip().splitlines()
+    if not re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', boot_id):
+        raise ValueError('invalid guest boot id')
+    if boot_id == previous_boot:
+        return False
+    if version != expected:
+        raise SystemExit(f"Etcguard reboot selected {version}, expected {expected}")
+    return True
+
+
 def etcguard_rollback(path,pin,vm,home_mode,installed_mode):
     """Boot the actual previous signed UKI once; no change to user home."""
     old=Path("version.txt").read_text().strip()
     new=Path("ota-version.txt").read_text().strip()
-    for version,expected in ((old,"version-1-stock"),(new,"version-2-stock")):
+    for current,version,expected in ((new,old,"version-1-stock"),(old,new,"version-2-stock")):
         with socket.socket(socket.AF_UNIX) as sock:
             sock.settimeout(40)
             sock.connect(path)
             with sock.makefile("rwb") as agent:
-                assert guest_check(agent, f"bootctl set-oneshot Tuxphone_{version}_arm64.efi@main"), "Could not select signed UKI"
+                result={}
+                command="sh -c " + shlex.quote(ETCGUARD_QA_SELECT) + " qa " + shlex.quote(current) + " " + shlex.quote(version)
+                if not guest_check(agent,command,timeout=60,output=result):
+                    print(result,flush=True)
+                    report(agent,"bootctl status --no-pager; bootctl list --no-pager")
+                    raise SystemExit("Could not select and read back signed UKI one-shot")
+                selection=json.loads(result["out-data"])
+                print("ETCGUARD_QA_ONESHOT",selection,flush=True)
                 call(agent,"guest-exec",path="/usr/bin/systemctl",arg=["reboot","--no-block"])
         def booted():
             if vm.poll() is not None:raise SystemExit("QEMU exited during etcguard rollback")
@@ -2422,15 +2556,36 @@ def etcguard_rollback(path,pin,vm,home_mode,installed_mode):
                 with socket.socket(socket.AF_UNIX) as sock:
                     sock.settimeout(12);sock.connect(path)
                     with sock.makefile("rwb") as agent:
-                        okay=guest_check(agent, f'. /usr/lib/os-release; test "$VERSION_ID" = {version}')
-                return okay and ready(path)
+                        output={}
+                        okay=guest_check(agent, 'cat /proc/sys/kernel/random/boot_id; . /usr/lib/os-release; printf "%s\\n" "$VERSION_ID"',output=output)
+                        if not okay:return False
+                        try:
+                            changed=rollback_boot_identity(selection["boot_id"],version,output["out-data"])
+                        except SystemExit:
+                            report(agent,"bootctl status --no-pager; bootctl list --no-pager; journalctl -b -u tuxphone-etcguard.service --no-pager")
+                            raise
+                return changed and ready(path)
             except (OSError,ValueError):return False
-        wait_for(booted,"Signed etcguard rollback/return failed",duration=600)
+        try:
+            wait_for(booted,"Signed etcguard rollback/return failed",duration=600)
+        except SystemExit:
+            try:
+                ready(path,diagnose=True)
+            except (OSError,ValueError,RuntimeError,SystemExit) as error:
+                print("Rollback diagnostics:",error,flush=True)
+            raise
         enter_setup(path,pin)
         check_plasma(path,"etcguard-rollback")
         with socket.socket(socket.AF_UNIX) as sock:
             sock.settimeout(40);sock.connect(path)
             with sock.makefile("rwb") as agent:
+                receipt={}
+                command="sh -c " + shlex.quote(ETCGUARD_QA_SLOT_RECEIPT) + " qa " + shlex.quote(version)
+                if not guest_check(agent,command,timeout=60,output=receipt):
+                    print(receipt,flush=True)
+                    report(agent,"journalctl -b -u tuxphone-etcguard.service --no-pager; bootctl list --no-pager")
+                    raise SystemExit("Etcguard rollback/return signed boot receipt failed")
+                print(receipt["out-data"],flush=True)
                 cmd=(f"systemctl is-active tuxphone-etcguard.service && grep -qx {expected} /etc/tuxphone-etcguard-qa/stock"
                      " && grep -qx user-custom /etc/tuxphone-etcguard-qa/custom"
                      " && test ! -e /etc/tuxphone-etcguard-qa/deleted"

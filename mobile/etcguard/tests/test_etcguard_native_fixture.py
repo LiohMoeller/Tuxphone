@@ -126,3 +126,85 @@ class NativeFixtureTests(unittest.TestCase):
                     with self.assertRaises(RuntimeError):exec(compile(candidate,"<feed readiness>","exec"),{})
                 finally:
                     server.shutdown();thread.join()
+
+
+def rollback_functions():
+    tree=ast.parse((ROOT/"qemu/test.py").read_text())
+    node=next(n for n in tree.body if isinstance(n,ast.Assign) and
+              any(isinstance(t,ast.Name) and t.id=="ETCGUARD_QA_SELECT" for t in n.targets))
+    script=ast.literal_eval(node.value).split("<<'PY'\n",1)[1].split("\nPY\n",1)[0]
+    parsed=ast.parse(script)
+    parsed.body=[n for n in parsed.body if isinstance(n,(ast.Import,ast.ImportFrom,ast.FunctionDef))]
+    parsed.body.append(next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=="rollback_boot_identity"))
+    ns={}
+    exec(compile(parsed,"<QA rollback>","exec"),ns)
+    return ns
+
+class NativeRollbackTests(unittest.TestCase):
+    def setUp(self):
+        self.ns=rollback_functions()
+        self.tmp=TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.efi=Path(self.tmp.name)
+        self.entries=[{"type":"type2","source":"esp","profile":p,
+                       "path":f"/boot/EFI/Linux/Tuxphone_{v}_arm64{suffix}.efi",
+                       "id":f"Tuxphone_{v}_arm64.efi@{label}",
+                       "options":cmdline(v,h)}
+                      for v,h,suffix in ((A,HA,""),(B,HB,"+3-1"))
+                      for p,label in ((0,"main"),(1,"Debug"))]
+        self.put("LoaderInfo","systemd-boot 263")
+        self.put("LoaderEntrySelected",f"tuxphone_{B}_arm64.efi")
+        self.put("LoaderEntryDefault",f"tuxphone_{B}_arm64.efi")
+        self.calls=[]
+
+    def put(self,name,value):
+        (self.efi/(name+"-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f")).write_bytes(
+            b"\x07\x00\x00\x00"+(value+"\0").encode("utf-16-le"))
+
+    def run_bootctl(self,command,check):
+        self.assertTrue(check)
+        self.calls.append(command)
+        self.put("LoaderEntryOneShot",command[-1])
+
+    def choose(self,run=None):
+        return self.ns["choose"](B,A,self.entries,self.efi,run or self.run_bootctl)
+
+    def test_bare_lowercase_primary_not_userspace_named_profile(self):
+        result=self.choose()
+        self.assertEqual(self.calls,[["bootctl","set-oneshot",f"tuxphone_{A}_arm64.efi"]])
+        self.assertEqual(result["oneshot"],f"tuxphone_{A}_arm64.efi")
+        self.assertEqual(self.ns["efi_value"](self.efi,"LoaderEntryDefault"),f"tuxphone_{B}_arm64.efi")
+        self.assertEqual(self.ns["primary_id"](B,self.entries),f"tuxphone_{B}_arm64.efi")
+
+    def test_wrong_or_missing_profile_rejected(self):
+        self.entries=[e for e in self.entries if not (e["profile"]==0 and A in e["path"])]
+        with self.assertRaisesRegex(ValueError,"primary UKI"):self.choose()
+        self.assertEqual(self.calls,[])
+
+    def test_duplicate_primary_rejected(self):
+        self.entries.append(dict(self.entries[0]))
+        with self.assertRaisesRegex(ValueError,"primary UKI"):self.choose()
+        self.assertEqual(self.calls,[])
+
+    def test_wrong_firmware_id_never_sets_oneshot(self):
+        self.put("LoaderEntrySelected",f"tuxphone_{B}_arm64.efi@main")
+        with self.assertRaisesRegex(ValueError,"firmware profile-zero"):self.choose()
+        self.assertEqual(self.calls,[])
+
+    def test_oneshot_mismatch_or_default_change_denied(self):
+        with self.assertRaisesRegex(ValueError,"readback"):
+            self.choose(lambda command,check:self.put("LoaderEntryOneShot",command[-1]+"@main"))
+        (self.efi/"LoaderEntryOneShot-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f").unlink()
+        def incorrect(command,check):
+            self.run_bootctl(command,check)
+            self.put("LoaderEntryDefault",command[-1])
+        with self.assertRaisesRegex(ValueError,"default changed"):self.choose(incorrect)
+
+    def test_boot_identity_rejects_wrong_new_boot_not_stale_agent(self):
+        boot=self.ns["rollback_boot_identity"]
+        old="11111111-1111-1111-1111-111111111111"
+        new="22222222-2222-2222-2222-222222222222"
+        self.assertFalse(boot(old,A,old+"\n"+B+"\n"))
+        self.assertTrue(boot(old,A,new+"\n"+A+"\n"))
+        with self.assertRaisesRegex(SystemExit,"expected"):boot(old,A,new+"\n"+B+"\n")
+
