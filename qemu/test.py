@@ -14,7 +14,7 @@ import socket
 import subprocess
 import tempfile
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 DPMS_PROBE = r"""
 # Query KWin's native DPMS protocol directly. Unlike kscreen-doctor --dpms
@@ -1170,7 +1170,7 @@ KEYBOARD_IDLE_LABEL = "Tuxphone-QA-keyboard"
 
 
 @contextmanager
-def keyboard_idle_guard(path):
+def keyboard_idle_guard(path, *, unit_name=KEYBOARD_IDLE_GUARD, duration=2400):
     label = KEYBOARD_IDLE_LABEL
     reason = "Native-keyboard-QA"
     def check(script, timeout=45):
@@ -1194,12 +1194,12 @@ def keyboard_idle_guard(path):
                 + " | wc -l)\" = " + str(expected)
                 + (" && printf '%s\\n' \"$entries\" | grep -F " + exact if expected else ""))
 
-    unit = KEYBOARD_IDLE_GUARD
+    unit = unit_name
     attempted = False
     def start():
-        check("systemd-run --quiet --unit=" + unit + " --property=RuntimeMaxSec=2400s "
+        check("systemd-run --quiet --unit=" + unit + f" --property=RuntimeMaxSec={duration}s "
               + "/usr/bin/systemd-inhibit --what=idle --mode=block --who=" + label
-              + " --why=" + reason + " /usr/bin/sleep 2400")
+              + " --why=" + reason + f" /usr/bin/sleep {duration}")
         check("for i in $(seq 1 30); do if " + count(1)
               + "; then exit 0; fi; sleep 1; done; exit 1", timeout=90)
 
@@ -1215,7 +1215,7 @@ def keyboard_idle_guard(path):
         stop()
         # A distinct transient unit avoids a stale systemd unit name. Keep
         # the exact same logind token; prove removal before reacquisition.
-        unit = KEYBOARD_IDLE_GUARD + "-retry"
+        unit = unit_name + "-retry"
         start()
         print("Reacquired only the scoped keyboard QA idle inhibitor.", flush=True)
 
@@ -2164,11 +2164,37 @@ PY
 """
 
 
+@contextmanager
+def restart_notice_awake_guard(path, pin):
+    # A signed native OTA can take many minutes. Acquire the existing
+    # scoped native idle inhibitor BEFORE staging it, and authenticate the
+    # disposable test user through the real lock screen if already locked.
+    # Keep the guard longer than the independent 5400s signed OTA deadline.
+    with keyboard_idle_guard(path, unit_name="tuxphone-qa-restart-idle", duration=6000) as refresh:
+        verify_keyboard_idle_inhibition(path, refresh)
+        unlock_qa_session_if_needed(path, pin)
+        with socket.socket(socket.AF_UNIX) as sock, qmp_connection(path) as qmp:
+            sock.settimeout(45)
+            sock.connect(path)
+            with sock.makefile("rwb") as agent:
+                assert native_screen_locked(agent) is False
+                wake_keyboard_display(agent, qmp)
+                assert mobile_dpms_mode(agent) == "on"
+                assert native_screen_locked(agent) is False
+                print("TUXUPDATE_NATIVE_PRE_OTA_UNLOCKED_DISPLAY_ON", flush=True)
+        yield
+    print("TUXUPDATE_NATIVE_IDLE_GUARD_RELEASED", flush=True)
+
+
 def ota_update(path, pin, vm, home_mode, installed_mode):
     old_version = Path("version.txt").read_text().strip()
     new_version = Path("ota-version.txt").read_text().strip()
     assert old_version.isdecimal() and new_version.isdecimal() and new_version > old_version
-    with socket.socket(socket.AF_UNIX) as sock:
+    qa_sha = os.environ.get("TUXUPDATE_NATIVE_QA_SHA", "")
+    if qa_sha:
+        assert qa_sha == "ec933e529318a153abbd4046d3b2c9bfadc960ee"
+    guard = restart_notice_awake_guard(path, pin) if qa_sha else nullcontext()
+    with guard, socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(40)
         sock.connect(path)
         with sock.makefile("rwb") as agent:
@@ -2303,15 +2329,17 @@ print("ETCGUARD_QA_SIGNED_FEED_LOOPBACK_READY", flush=True)'
                 test -z "$(find /home/user/.cache/tuxupdate -name 'ota-*.part' -print -quit 2>/dev/null)"
                 bootctl list --no-pager
             '''
-            qa_sha = os.environ.get("TUXUPDATE_NATIVE_QA_SHA", "")
             if qa_sha:
-                assert qa_sha == "ec933e529318a153abbd4046d3b2c9bfadc960ee"
                 qa_script = (Path(__file__).resolve().parent / "native-restart-notice.guest.sh").read_text()
+                dpms_placeholder = "# TUXUPDATE_NATIVE_INJECT_DPMS_PROBE"
+                assert qa_script.count(dpms_placeholder) == 1
+                qa_script = qa_script.replace(dpms_placeholder, DPMS_PROBE.strip())
                 hook = "                owner /usr/bin/updatectl update\n"
                 assert stage.count(hook) == 1
                 stage = stage.replace(hook, hook +
                     'test "$(cat /usr/lib/tuxphone/tuxupdate-native-qa-source)" = ' + qa_sha + "\n"
                     "sha256sum -c /usr/lib/tuxphone/tuxupdate-native-qa.sha256\n"
+                    "test ! -e /usr/lib/tuxphone/tuxupdate-native-qa-diagnostic\n"
                     "systemd-inhibit --what=idle:sleep --who='Tuxupdate native QA' --why='Disposable native GUI test' "
                     '/bin/sh -s -- user "$2" phone >/run/tuxupdate-native-qa.log 2>&1 ' +
                     "<<'NATIVE_RESTART_NOTICE_QA'\n" + qa_script + "\nNATIVE_RESTART_NOTICE_QA\n", 1)
@@ -2330,6 +2358,15 @@ print("ETCGUARD_QA_SIGNED_FEED_LOOPBACK_READY", flush=True)'
                 # TCG can transfer and verify the full /usr image at about 1 MiB/s.
                 wait_for(installed, "Timed out installing the signed OTA update", duration=5400 if qa_sha else 3600)
             except SystemExit:
+                if qa_sha:
+                    try:
+                        print("TUXUPDATE_NATIVE_FAILURE_SCREEN_LOCKED", native_screen_locked(agent), flush=True)
+                        folder = Path(os.environ.get("RUNNER_TEMP", tempfile.gettempdir())) / "greeter-screens"
+                        folder.mkdir(parents=True, exist_ok=True)
+                        with qmp_connection(path) as qmp:
+                            call(qmp, "screendump", filename=str(folder / "tuxupdate-native-failure.png"), format="png")
+                    except Exception as error:
+                        print("Native QA failure screenshot unavailable:", error, flush=True)
                 report(agent, """
                     cat /run/tuxupdate-native-qa.log 2>/dev/null || :
                     journalctl -u tuxphone-test-feed -u tuxupdate-provider.socket -u 'tuxupdate-provider@*.service' -u systemd-sysupdated -u tuxphone-ota-sleep-guard -u dbus-org.freedesktop.sysupdate1 --no-pager -n 100
@@ -2346,7 +2383,16 @@ print("ETCGUARD_QA_SIGNED_FEED_LOOPBACK_READY", flush=True)'
                 print(evidence, flush=True)
                 for scenario in ("FOREGROUND", "BACKGROUND", "DUPLICATE"):
                     assert f"TUXUPDATE_NATIVE_{scenario} phone {new_version} PASS" in evidence
-            call(agent, "guest-exec", path="/usr/bin/systemctl", arg=["reboot", "--no-block"])
+            if not qa_sha:
+                call(agent, "guest-exec", path="/usr/bin/systemctl", arg=["reboot", "--no-block"])
+    if qa_sha:
+        # Close the stage QGA connection first; the scoped guard verifies
+        # inhibitor removal before the restored-policy reboot.
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.settimeout(40)
+            sock.connect(path)
+            with sock.makefile("rwb") as agent:
+                call(agent, "guest-exec", path="/usr/bin/systemctl", arg=["reboot", "--no-block"])
 
     # Start polling immediately; booted_update already tolerates the reboot gap
     # and waits for both the guest agent and the updated system version.

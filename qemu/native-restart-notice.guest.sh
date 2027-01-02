@@ -7,8 +7,6 @@ case "$owner:$form" in user:phone|astronaut:desktop) ;; *) exit 2;; esac
 case "$version" in *[!0-9]*|'') exit 2;; esac
 test "${#version}" = 14
 test "$(id -u)" = 0
-test "$(cat /usr/lib/tuxphone/tuxupdate-native-qa-diagnostic)" = "073b16a58bdbbb15df068475044dce00ee09af8e 2f8e3d5ce5eac3623ddad8682b2d9259ffb3de84acb349dc7dd3ba18c6957bc8"
-echo "TUXUPDATE_NATIVE_DIAGNOSTIC_ONLY 073b16a58bdbbb15df068475044dce00ee09af8e"
 uid=$(id -u "$owner")
 home=$(getent passwd "$owner" | cut -d: -f6)
 runtime="/run/user/$uid"
@@ -47,6 +45,29 @@ for expected in "User=$uid" Active=yes Remote=no Class=user Seat=seat0 Type=wayl
     printf '%s\n' "$properties" | grep -Fxq "$expected"
 done
 echo "TUXUPDATE_NATIVE_ACTIVE_WAYLAND uid=$uid session=$session"
+dpms_mode() {
+    as_user timeout 30s /usr/bin/python3 -I - <<'NATIVE_DPMS'
+# TUXUPDATE_NATIVE_INJECT_DPMS_PROBE
+NATIVE_DPMS
+}
+assert_seat_unlocked() {
+    phase=$1
+    locked=$(dbus_call org.freedesktop.ScreenSaver /ScreenSaver org.freedesktop.ScreenSaver GetActive) || return 1
+    hint=$(loginctl show-session "$session" --property=LockedHint --value) || return 1
+    echo "TUXUPDATE_NATIVE_LOCK_STATE phase=$phase saver=$locked logind=$hint"
+    test "$(loginctl show-seat seat0 --property=ActiveSession --value)" = "$session" || return 1
+    test "$locked" = "b false" || return 1
+    test "$hint" = "no" || return 1
+    inhibitors=$(as_user busctl --user --timeout=30s get-property \
+        org.kde.Solid.PowerManagement.PolicyAgent /org/kde/Solid/PowerManagement/PolicyAgent \
+        org.kde.Solid.PowerManagement.PolicyAgent ActiveInhibitions) || return 1
+    printf '%s\n' "$inhibitors" | grep -Eq '"(sleep:)?idle" "Tuxphone-QA-keyboard" "Native-keyboard-QA" "block" [0-9]+( |$)' || return 1
+    dpms_status=$(dpms_mode) || return 1
+    echo "TUXUPDATE_NATIVE_DISPLAY_STATE phase=$phase $dpms_status"
+    test "$dpms_status" = "dpms mode: on" || return 1
+    echo "TUXUPDATE_NATIVE_UNLOCKED_INHIBITED $phase"
+}
+assert_seat_unlocked before-signed-probe
 # Actual systemd-sysupdated authoritative state, not a manufactured UI or mock bus.
 systemd-run --quiet --wait --pipe --collect --user --machine="$owner@.host" \
     --unit="tuxupdate-native-probe-$(date +%s%N).service" --property=Type=exec \
@@ -101,10 +122,9 @@ cleanup() {
     if "$restore_retry"; then as_user systemctl --user start tuxupdate-retry.timer || result=1; fi
     if test "$result" != 0; then
         echo "Native restart-notification QA failed ($form)" >&2
+        assert_seat_unlocked failure >&2 || :
         tail -n 160 "$log" >&2 || :
         journalctl -b --no-pager _UID="$uid" -g 'TUXUPDATE_NATIVE_' -n 80 >&2 || :
-        journalctl -b --no-pager _UID="$uid" _COMM=tuxupdate \
-            -g 'TUXUPDATE_NATIVE_DIAG|xdg_toplevel.*configure|xdg_surface.*configure' >&2 || :
         journalctl -b --no-pager _UID="$uid" _COMM=tuxupdate -n 80 >&2 || :
     fi
     rm -rf "$folder"
@@ -210,6 +230,7 @@ new_config() {
 }
 start_app() {
     mode=$1
+    assert_seat_unlocked "$mode-start"
     token=$(date +%s%N)
     unit="tuxupdate-native-qa-$mode-$token.service"
     marker="TUXUPDATE_NATIVE_${mode}_$token"
@@ -218,7 +239,7 @@ start_app() {
     as_user systemd-run --user --unit="$unit" --collect --property=Type=exec \
         --setenv="XDG_CONFIG_HOME=$config" --setenv="WAYLAND_DISPLAY=$wayland" \
         --setenv="QT_QPA_PLATFORM=wayland" --setenv="PLASMA_PLATFORM=$platform" \
-        --setenv=LC_ALL=C.UTF-8 --setenv=LANG=C.UTF-8 --setenv=WAYLAND_DEBUG=client /usr/bin/tuxupdate
+        --setenv=LC_ALL=C.UTF-8 --setenv=LANG=C.UTF-8 /usr/bin/tuxupdate
     pid=$(as_user systemctl --user show -p MainPID --value "$unit")
     test "$pid" -gt 0
     test "$(readlink "/proc/$pid/exe")" = /usr/bin/tuxupdate
@@ -249,12 +270,12 @@ baseline=$(notify_count)
 new_config foreground
 start_app foreground
 wait_ack
-echo "TUXUPDATE_NATIVE_DIAG_FOREGROUND_NOTIFY_COUNT baseline=$baseline actual=$(notify_count)"
-journalctl -b --no-pager _UID="$uid" _COMM=tuxupdate -g "TUXUPDATE_NATIVE_DIAG|xdg_toplevel.*configure|xdg_surface.*configure"
 test "$(name_pid ch.spacefun.Tuxupdate.RestartVisible.v"$version")" = "$pid"
 # Allow genuine notification delivery time even at a slow emulated session.
 sleep 3
 test "$(notify_count)" = "$baseline"
+observe_window foreground "$pid" "${marker}_foreground_complete"
+assert_seat_unlocked foreground-complete
 echo "TUXUPDATE_NATIVE_FOREGROUND $form $version PASS"
 stop_app
 new_config background
@@ -262,6 +283,8 @@ start_app background
 wait_ack
 no_name "ch.spacefun.Tuxupdate.RestartVisible.v$version"
 test "$(notify_count)" = "$((baseline+1))"
+observe_window background "$pid" "${marker}_background_complete"
+assert_seat_unlocked background-complete
 echo "TUXUPDATE_NATIVE_BACKGROUND $form $version PASS"
 stop_app
 # Observe the actual system D-Bus calls by this new process. Its final
@@ -309,5 +332,7 @@ as_user systemctl --user is-active --quiet "$unit"
 no_name "ch.spacefun.Tuxupdate.RestartVisible.v$version"
 test "$(notify_count)" = "$((baseline+1))"
 grep -Fxq "notifiedRebootVersion=$version" "$config/Spacefun/Tuxupdate.conf"
+observe_window background "$pid" "${marker}_duplicate_complete"
+assert_seat_unlocked duplicate-complete
 echo "TUXUPDATE_NATIVE_DUPLICATE $form $version PASS"
 stop_app

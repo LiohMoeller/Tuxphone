@@ -1,5 +1,5 @@
 name: Tuxupdate native phone QA (isolated)
-# Disposable diagnostic-only QA: log the actual predicate and Wayland configure, not release evidence.
+# Exact uninstrumented candidate: verify genuinely unlocked native seat throughout signed OTA QA.
 on:
   push:
     branches: [dev/tuxupdate-native-qa]

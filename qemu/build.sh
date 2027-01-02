@@ -16,15 +16,6 @@ if [[ -n ${TUXUPDATE_NATIVE_QA_SHA:-} ]]; then
   git -C "$qa/src" checkout --detach FETCH_HEAD
   test "$(git -C "$qa/src" rev-parse HEAD)" = "$TUXUPDATE_NATIVE_QA_SHA"
   test "$(git -C "$qa/src" rev-parse HEAD^{tree})" = 5bf1c93a15dda35d40b2cfbe0f74c0310790e186
-  # Diagnostic-only build on the restricted QA branch; never publication evidence.
-  patch="$project/qemu/tuxupdate-native-diagnostic.patch"
-  printf '%s  %s\n' 2f8e3d5ce5eac3623ddad8682b2d9259ffb3de84acb349dc7dd3ba18c6957bc8 "$patch" | sha256sum -c -
-  git -C "$qa/src" apply --check "$patch"
-  git -C "$qa/src" apply --index "$patch"
-  git -C "$qa/src" diff --cached --check
-  diagnostic_tree=$(git -C "$qa/src" write-tree)
-  test "$diagnostic_tree" = 073b16a58bdbbb15df068475044dce00ee09af8e
-  echo "TUXUPDATE_NATIVE_DIAGNOSTIC_TREE $diagnostic_tree"
   (cd "$qa/src" && dpkg-buildpackage -us -uc -b)
   version=$(sed -n 's/^version=//p' mobile/update-app.lock)
   arch=$(dpkg --print-architecture)
@@ -39,7 +30,6 @@ if [[ -n ${TUXUPDATE_NATIVE_QA_SHA:-} ]]; then
   cmp "$deb" "$extra/tuxupdate.deb"
   printf '%s\n' "$TUXUPDATE_NATIVE_QA_SHA" >"$extra/tuxupdate-native-qa-source"
   (cd "$qa/extracted" && sha256sum usr/bin/tuxupdate usr/lib/tuxupdate/provider.py | sed 's@  usr/@  /usr/@') >"$extra/tuxupdate-native-qa.sha256"
-  printf '%s %s\n' "$diagnostic_tree" "2f8e3d5ce5eac3623ddad8682b2d9259ffb3de84acb349dc7dd3ba18c6957bc8" >"$extra/tuxupdate-native-qa-diagnostic"
   sha256sum "$deb"
   echo "TUXUPDATE_NATIVE_QA_PACKAGE $TUXUPDATE_NATIVE_QA_SHA 5bf1c93a15dda35d40b2cfbe0f74c0310790e186 $version $arch"
 fi
