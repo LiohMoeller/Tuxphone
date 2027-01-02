@@ -1,0 +1,17 @@
+name: Tuxupdate native phone QA (isolated)
+on:
+  push:
+    branches: [dev/tuxupdate-native-qa]
+    paths:
+      - '.github/workflows/native-tuxupdate-qa.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qa:
+    if: ${{ github.repository == 'LiohMoeller/Tuxphone' && github.ref == 'refs/heads/dev/tuxupdate-native-qa' }}
+    uses: ./.github/workflows/qemu.yml
+    with:
+      ota: true
+      reuse: false
+      qa_tuxupdate_sha: ec933e529318a153abbd4046d3b2c9bfadc960ee

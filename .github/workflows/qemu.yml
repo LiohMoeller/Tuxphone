@@ -17,6 +17,9 @@ on:
       reuse:
         type: boolean
         default: false
+      qa_tuxupdate_sha:
+        type: string
+        default: ''
     outputs:
       prior_btrfs_passed:
         description: Native prior-Btrfs signed OTA and final source checks passed
@@ -49,12 +52,26 @@ jobs:
       group: tuxphone-qemu-${{ inputs.ota && 'ota' || 'preview' }}-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: true
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: ${{ inputs.ota && 140 || 120 }}
+    timeout-minutes: ${{ inputs.qa_tuxupdate_sha != '' && 175 || (inputs.ota && 140 || 120) }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Require isolated QA wrapper on exact branch
+        if: inputs.qa_tuxupdate_sha != ''
+        env:
+          TUXUPDATE_NATIVE_QA_SHA: ${{ inputs.qa_tuxupdate_sha }}
+          OTA: ${{ inputs.ota }}
+          REUSE: ${{ inputs.reuse }}
+        run: |
+          set -eu
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_WORKFLOW_REF" = LiohMoeller/Tuxphone/.github/workflows/native-tuxupdate-qa.yml@refs/heads/dev/tuxupdate-native-qa
+          test "$GITHUB_REF_NAME" = dev/tuxupdate-native-qa
+          test "$TUXUPDATE_NATIVE_QA_SHA" = ec933e529318a153abbd4046d3b2c9bfadc960ee
+          test "$OTA" = true
+          test "$REUSE" = false
       - name: Select resolved recipe revision
         id: recipe
         env:
@@ -99,14 +116,18 @@ jobs:
         if: steps.reuse.outputs.hit != 'true'
         env:
           PIN: ${{ steps.recipe.outputs.pin }}
+          TUXUPDATE_NATIVE_QA_SHA: ${{ inputs.qa_tuxupdate_sha }}
         run: |
           sed -i "s/^pin=.*/pin=$PIN/" prepare.sh
           bash ci/load-builder.sh
           docker run --pull=never --rm -v "$PWD:/src" -w /src tuxphone-builder:forky bash ci/sysupdated
-          time docker run --pull=never --rm --privileged -e OTA_TEST="${{ inputs.ota }}" -v "$PWD:/src" -w /src tuxphone-builder:forky bash -euc '
+          time docker run --pull=never --rm --privileged -e OTA_TEST="${{ inputs.ota }}" -e TUXUPDATE_NATIVE_QA_SHA -v "$PWD:/src" -w /src tuxphone-builder:forky bash -euc '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update
             apt-get install -y git curl ca-certificates python3-cairosvg imagemagick gnupg gpgv openssl mkosi make gettext xz-utils qemu-utils e2fsprogs dpkg-dev debhelper cmake g++ qt6-base-dev qt6-declarative-dev qt6-l10n-tools
+            if [[ -n "$TUXUPDATE_NATIVE_QA_SHA" ]]; then
+              apt-get install -y qml6-module-org-kde-kirigami qml6-module-qtquick-controls qml6-module-qtquick-layouts
+            fi
             git clone --depth 1 --branch v27.1 https://github.com/systemd/mkosi /opt/mkosi
             rm -f /opt/mkosi/mkosi/resources/mkosi-tools/mkosi.profiles/package-manager/mkosi.conf.d/debian-kali-ubuntu/mkosi.conf.d/dnf5.conf
             export PATH=/opt/mkosi/bin:$PATH XDG_CACHE_HOME=/src/work-cache
@@ -131,7 +152,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: steps.reuse.outputs.hit != 'true'
         with:
-          name: ${{ inputs.ota && 'Tuxphone-qemu-ota-arm64' || 'Tuxphone-qemu-arm64' }}
+          name: ${{ inputs.qa_tuxupdate_sha != '' && 'Tuxphone-qemu-tuxupdate-native-qa-arm64' || (inputs.ota && 'Tuxphone-qemu-ota-arm64' || 'Tuxphone-qemu-arm64') }}
           path: out/qemu/
           if-no-files-found: error
           retention-days: 14
@@ -140,6 +161,7 @@ jobs:
         working-directory: out/qemu
         env:
           TUXPHONE_FAST_PREVIEW_TEST: ${{ inputs.ota && '0' || '1' }}
+          TUXUPDATE_NATIVE_QA_SHA: ${{ inputs.qa_tuxupdate_sha }}
         run: |
           sudo apt-get update
           sudo apt-get install -y qemu-system-arm qemu-efi-aarch64 qemu-system-gui
@@ -205,7 +227,7 @@ jobs:
     needs: vm
     # A production caller intentionally skips its redundant preflight. The
     # explicit status function avoids the implicit transitive success() check.
-    if: ${{ !cancelled() && inputs.ota && !inputs.reuse && needs.vm.result == 'success' }}
+    if: ${{ !cancelled() && inputs.ota && !inputs.reuse && inputs.qa_tuxupdate_sha == '' && needs.vm.result == 'success' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     outputs:

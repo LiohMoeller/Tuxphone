@@ -2303,6 +2303,18 @@ print("ETCGUARD_QA_SIGNED_FEED_LOOPBACK_READY", flush=True)'
                 test -z "$(find /home/user/.cache/tuxupdate -name 'ota-*.part' -print -quit 2>/dev/null)"
                 bootctl list --no-pager
             '''
+            qa_sha = os.environ.get("TUXUPDATE_NATIVE_QA_SHA", "")
+            if qa_sha:
+                assert qa_sha == "ec933e529318a153abbd4046d3b2c9bfadc960ee"
+                qa_script = (Path(__file__).resolve().parent / "native-restart-notice.guest.sh").read_text()
+                hook = "                owner /usr/bin/updatectl update\n"
+                assert stage.count(hook) == 1
+                stage = stage.replace(hook, hook +
+                    'test "$(cat /usr/lib/tuxphone/tuxupdate-native-qa-source)" = ' + qa_sha + "\n"
+                    "sha256sum -c /usr/lib/tuxphone/tuxupdate-native-qa.sha256\n"
+                    "systemd-inhibit --what=idle:sleep --who='Tuxupdate native QA' --why='Disposable native GUI test' "
+                    '/bin/sh -s -- user "$2" phone >/run/tuxupdate-native-qa.log 2>&1 ' +
+                    "<<'NATIVE_RESTART_NOTICE_QA'\n" + qa_script + "\nNATIVE_RESTART_NOTICE_QA\n", 1)
             print(f"Installing signed OTA {old_version} -> {new_version}.", flush=True)
             pid = call(agent, "guest-exec", path="/bin/sh", arg=["-c", stage, "ota", old_version, new_version])["pid"]
 
@@ -2316,14 +2328,24 @@ print("ETCGUARD_QA_SIGNED_FEED_LOOPBACK_READY", flush=True)'
 
             try:
                 # TCG can transfer and verify the full /usr image at about 1 MiB/s.
-                wait_for(installed, "Timed out installing the signed OTA update", duration=3600)
+                wait_for(installed, "Timed out installing the signed OTA update", duration=5400 if qa_sha else 3600)
             except SystemExit:
                 report(agent, """
+                    cat /run/tuxupdate-native-qa.log 2>/dev/null || :
                     journalctl -u tuxphone-test-feed -u tuxupdate-provider.socket -u 'tuxupdate-provider@*.service' -u systemd-sysupdated -u tuxphone-ota-sleep-guard -u dbus-org.freedesktop.sysupdate1 --no-pager -n 100
                     lsblk -o NAME,PARTLABEL,TYPE,SIZE,MOUNTPOINTS
                     ps -eo pid,ppid,state,wchan:24,etime,args | grep -E 'sysupdate|systemd-pull|http.server'
                 """)
                 raise
+            if qa_sha:
+                output = {}
+                if not guest_check(
+                        agent, "cat /run/tuxupdate-native-qa.log", output=output, timeout=45):
+                    raise SystemExit("Missing native Tuxupdate QA evidence")
+                evidence = output["out-data"]
+                print(evidence, flush=True)
+                for scenario in ("FOREGROUND", "BACKGROUND", "DUPLICATE"):
+                    assert f"TUXUPDATE_NATIVE_{scenario} phone {new_version} PASS" in evidence
             call(agent, "guest-exec", path="/usr/bin/systemctl", arg=["reboot", "--no-block"])
 
     # Start polling immediately; booted_update already tolerates the reboot gap
