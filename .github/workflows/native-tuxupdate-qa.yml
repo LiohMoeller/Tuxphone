@@ -1,4 +1,5 @@
 name: Tuxupdate native phone QA (isolated)
+# QA retry: run the state probe inside the real logged-in owner's user manager.
 on:
   push:
     branches: [dev/tuxupdate-native-qa]

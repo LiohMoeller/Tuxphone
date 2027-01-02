@@ -32,10 +32,29 @@ name_pid() {
 no_name() {
     test "$(dbus_call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus NameHasOwner s "$1")" = "b false"
 }
+# Verify the actual seat owner and Wayland login before querying sysupdated.
+# A runuser child of the root QGA service is not in the active local session;
+# v263's Describe uses org.freedesktop.sysupdate1.check, which correctly
+# rejects that context without authentication. Use exactly the owner's
+# existing user manager, like the real Tuxupdate window and updatectl path.
+session=$(loginctl show-seat seat0 --property=ActiveSession --value)
+test -n "$session"
+properties=$(loginctl show-session "$session" --property=User --property=Active \
+    --property=Remote --property=Class --property=Seat --property=Type)
+for expected in "User=$uid" Active=yes Remote=no Class=user Seat=seat0 Type=wayland; do
+    printf '%s\n' "$properties" | grep -Fxq "$expected"
+done
+echo "TUXUPDATE_NATIVE_ACTIVE_WAYLAND uid=$uid session=$session"
 # Actual systemd-sysupdated authoritative state, not a manufactured UI or mock bus.
-as_user /usr/bin/python3 -I - "$version" <<'PY'
-import dbus,json,sys
-version=sys.argv[1]
+systemd-run --quiet --wait --pipe --collect --user --machine="$owner@.host" \
+    --unit="tuxupdate-native-probe-$(date +%s%N).service" --property=Type=exec \
+    /usr/bin/python3 -I - "$version" "$uid" <<'PY'
+import dbus,json,os,sys
+version,uid=sys.argv[1],int(sys.argv[2])
+assert uid != 0 and os.getresuid() == (uid,uid,uid),os.getresuid()
+prefix=f"0::/user.slice/user-{uid}.slice/user@{uid}.service/"
+assert any(line.startswith(prefix) for line in open("/proc/self/cgroup")), "Probe is not in the owner's user manager"
+print("TUXUPDATE_NATIVE_PROBE_IDENTITY",uid,os.getpid(),flush=True)
 b=dbus.SystemBus()
 svc="org.freedesktop.sysupdate1"
 manager=dbus.Interface(b.get_object(svc,"/org/freedesktop/sysupdate1"),svc+".Manager")
