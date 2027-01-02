@@ -1,5 +1,5 @@
 name: Tuxupdate native phone QA (isolated)
-# Exact uninstrumented candidate: verify genuinely unlocked native seat throughout signed OTA QA.
+# Exact uninstrumented candidate: verify native restart notices, including real daemon response and phase diagnostics.
 on:
   push:
     branches: [dev/tuxupdate-native-qa]
