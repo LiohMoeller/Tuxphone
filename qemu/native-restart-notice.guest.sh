@@ -91,7 +91,9 @@ for key in ("partial","pending","incomplete","obsolete"):
 print("TUXUPDATE_NATIVE_SIGNED_PENDING",version)
 PY
 # Verify the actual session notification daemon. No mock service takes its name.
-serverpid=$(name_pid org.freedesktop.Notifications)
+server_owner=$(dbus_call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetNameOwner s org.freedesktop.Notifications | awk '$1=="s" {gsub(/"/,"",$2); print $2}')
+case "$server_owner" in :[0-9]*.[0-9]*) ;; *) exit 1;; esac
+serverpid=$(name_pid "$server_owner")
 test -n "$serverpid"
 test "$(cat "/proc/$serverpid/comm")" = plasmashell
 test "$serverpid" = "$shellpid"
@@ -109,9 +111,17 @@ monitor=
 sysmonitor=
 unit=
 plugin=
+phase=setup
+config=
 cleanup() {
     result=$?
     trap - EXIT
+    if test "$result" != 0; then
+        if test -n "$config"; then
+            grep -E '^notifiedRebootVersion=' "$config/Spacefun/Tuxupdate.conf" >&2 || echo "TUXUPDATE_NATIVE_ACK_MISSING_BEFORE_STOP" >&2
+        fi
+        dbus_call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus NameHasOwner s "ch.spacefun.Tuxupdate.RestartVisible.v$version" >&2 || :
+    fi
     if test -n "$unit"; then as_user systemctl --user stop "$unit" || result=1; fi
     if test -n "$plugin"; then
         dbus_call org.kde.KWin /Scripting org.kde.kwin.Scripting unloadScript s "$plugin" >/dev/null || result=1
@@ -121,7 +131,9 @@ cleanup() {
     if "$restore_check"; then as_user systemctl --user start tuxupdate-check.timer || result=1; fi
     if "$restore_retry"; then as_user systemctl --user start tuxupdate-retry.timer || result=1; fi
     if test "$result" != 0; then
-        echo "Native restart-notification QA failed ($form)" >&2
+        echo "Native restart-notification QA failed ($form) phase=$phase" >&2
+        echo "TUXUPDATE_NATIVE_FAILURE_NOTIFY_COUNT $(notify_count)" >&2 || :
+        report_notify_evidence >&2 || :
         assert_seat_unlocked failure >&2 || :
         tail -n 160 "$log" >&2 || :
         journalctl -b --no-pager _UID="$uid" -g 'TUXUPDATE_NATIVE_' -n 80 >&2 || :
@@ -132,7 +144,10 @@ cleanup() {
 }
 trap cleanup EXIT
 # Listen before the first window starts; NameLost confirms bus-monitor handshake.
-as_user dbus-monitor --session "type='method_call',interface='org.freedesktop.Notifications',member='Notify'" >"$log" 2>&1 &
+as_user dbus-monitor --session \
+    "type='method_call',interface='org.freedesktop.Notifications',member='Notify'" \
+    "type='method_return',sender='$server_owner'" \
+    "type='error',sender='$server_owner'" >"$log" 2>&1 &
 monitor=$!
 for n in $(seq 1 120); do
     grep -q 'member=NameLost' "$log" && break
@@ -146,13 +161,42 @@ notify_count() {
 from pathlib import Path
 import re,sys
 s=Path(sys.argv[1]).read_text(errors="replace")
-blocks=re.split(r"(?m)^method call ",s)
+blocks=re.split(r"(?m)^(?:method call|method return|error|signal) ",s)
 print(sum("interface=org.freedesktop.Notifications; member=Notify" in b
           and 'string "Tuxupdate"' in b
           and 'string "system-software-update"' in b
           and 'string "desktop-entry"' in b
           and 'string "ch.spacefun.tuxupdate"' in b for b in blocks))
 PY
+}
+report_notify_evidence() {
+    python3 -I - "$log" "$server_owner" <<'PYREPLY'
+from pathlib import Path
+import re,sys
+blocks=re.split(r"(?m)(?=^(?:method call|method return|error|signal) )",Path(sys.argv[1]).read_text(errors="replace"))
+for call in blocks:
+    if not call.startswith("method call ") or not all(x in call for x in (
+        "interface=org.freedesktop.Notifications; member=Notify", 'string "Tuxupdate"',
+        'string "system-software-update"', 'string "desktop-entry"', 'string "ch.spacefun.tuxupdate"')):
+        continue
+    header=call.splitlines()[0]
+    sender=re.search(r"\bsender=(:[\d.]+)\b",header)
+    serial=re.search(r"\bserial=(\d+)\b",header)
+    if not sender or not serial:
+        print("TUXUPDATE_NATIVE_NOTIFY_UNPARSED",header)
+        continue
+    found=[]
+    for reply in blocks:
+        if not reply.startswith(("method return ","error ")) or not reply.splitlines():
+            continue
+        h=reply.splitlines()[0]
+        if (f"sender={sys.argv[2]} " in h and
+            re.search(r"\bdestination="+re.escape(sender[1])+r"\b",h) and
+            re.search(r"\breply_serial="+serial[1]+r"\b",h)):
+            found.append(reply.rstrip())
+    print("TUXUPDATE_NATIVE_NOTIFY_CALL",header)
+    print("\n".join(found) if found else "TUXUPDATE_NATIVE_NOTIFY_REPLY_NOT_OBSERVED")
+PYREPLY
 }
 # KWin scripts drive and independently observe real windows, not Qt mock properties.
 load_script() {
@@ -266,30 +310,54 @@ wait_ack() {
     done
     return 1
 }
+wait_notify_count() {
+    expected=$1
+    for n in $(seq 1 60); do
+        actual=$(notify_count)
+        test "$actual" -le "$expected" || return 1
+        if test "$actual" -eq "$expected"; then return; fi
+        as_user systemctl --user is-active --quiet "$unit"
+        sleep 1
+    done
+    return 1
+}
 baseline=$(notify_count)
+phase=foreground-start
 new_config foreground
 start_app foreground
+phase=foreground-ack
 wait_ack
+phase=foreground-visible-owner
 test "$(name_pid ch.spacefun.Tuxupdate.RestartVisible.v"$version")" = "$pid"
 # Allow genuine notification delivery time even at a slow emulated session.
 sleep 3
+phase=foreground-notify-count
 test "$(notify_count)" = "$baseline"
+phase=foreground-compositor
 observe_window foreground "$pid" "${marker}_foreground_complete"
 assert_seat_unlocked foreground-complete
+test "$(notify_count)" = "$baseline"
 echo "TUXUPDATE_NATIVE_FOREGROUND $form $version PASS"
 stop_app
+phase=background-start
 new_config background
 start_app background
+phase=background-ack
 wait_ack
+phase=background-visible-owner
 no_name "ch.spacefun.Tuxupdate.RestartVisible.v$version"
-test "$(notify_count)" = "$((baseline+1))"
+phase=background-notify-count
+wait_notify_count "$((baseline+1))"
+phase=background-compositor
 observe_window background "$pid" "${marker}_background_complete"
 assert_seat_unlocked background-complete
+test "$(notify_count)" = "$((baseline+1))"
 echo "TUXUPDATE_NATIVE_BACKGROUND $form $version PASS"
 stop_app
 # Observe the actual system D-Bus calls by this new process. Its final
 # ListJobs after Describe proves the reconciliation advanced to its final
 # native-state guard, so no duplicate is not merely startup delay.
+phase=duplicate-start
 syslog="$folder/system.log"
 dbus-monitor --system \
     "type='method_call',interface='org.freedesktop.sysupdate1.Target',member='Describe'" \
@@ -317,6 +385,7 @@ for line in Path(sys.argv[1]).read_text(errors="replace").splitlines():
         print(sender)
 PYBUS
 }
+phase=duplicate-authoritative-state
 confirmed=false
 for n in $(seq 1 180); do
     for sender in $(post_describe_sender); do
@@ -327,6 +396,7 @@ for n in $(seq 1 180); do
     sleep 1
 done
 "$confirmed"
+phase=duplicate-observation
 sleep 3
 as_user systemctl --user is-active --quiet "$unit"
 no_name "ch.spacefun.Tuxupdate.RestartVisible.v$version"
