@@ -2192,7 +2192,7 @@ def ota_update(path, pin, vm, home_mode, installed_mode):
     assert old_version.isdecimal() and new_version.isdecimal() and new_version > old_version
     qa_sha = os.environ.get("TUXUPDATE_NATIVE_QA_SHA", "")
     if qa_sha:
-        assert qa_sha == "ec933e529318a153abbd4046d3b2c9bfadc960ee"
+        assert qa_sha == "bf4bb4e4f90d5d60057fec3e75ee79c125fdc621"
     guard = restart_notice_awake_guard(path, pin) if qa_sha else nullcontext()
     with guard, socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(40)

@@ -69,7 +69,7 @@ jobs:
           test "$GITHUB_EVENT_NAME" = push
           test "$GITHUB_WORKFLOW_REF" = LiohMoeller/Tuxphone/.github/workflows/native-tuxupdate-qa.yml@refs/heads/dev/tuxupdate-native-qa
           test "$GITHUB_REF_NAME" = dev/tuxupdate-native-qa
-          test "$TUXUPDATE_NATIVE_QA_SHA" = ec933e529318a153abbd4046d3b2c9bfadc960ee
+          test "$TUXUPDATE_NATIVE_QA_SHA" = bf4bb4e4f90d5d60057fec3e75ee79c125fdc621
           test "$OTA" = true
           test "$REUSE" = false
       - name: Select resolved recipe revision

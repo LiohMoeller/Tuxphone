@@ -9,13 +9,13 @@ project=$PWD
 # Explicit native application QA, on a dedicated disposable QEMU branch.
 # Normal builds still require the immutable published lock and download.
 if [[ -n ${TUXUPDATE_NATIVE_QA_SHA:-} ]]; then
-  [[ ${1:-} == --ota && "$TUXUPDATE_NATIVE_QA_SHA" == ec933e529318a153abbd4046d3b2c9bfadc960ee ]]
+  [[ ${1:-} == --ota && "$TUXUPDATE_NATIVE_QA_SHA" == bf4bb4e4f90d5d60057fec3e75ee79c125fdc621 ]]
   qa=$(mktemp -d "$project/work/tuxupdate-native-qa.XXXXXXXX")
   git init "$qa/src"
   git -C "$qa/src" fetch --depth 1 https://github.com/LiohMoeller/Tuxupdate.git "$TUXUPDATE_NATIVE_QA_SHA"
   git -C "$qa/src" checkout --detach FETCH_HEAD
   test "$(git -C "$qa/src" rev-parse HEAD)" = "$TUXUPDATE_NATIVE_QA_SHA"
-  test "$(git -C "$qa/src" rev-parse HEAD^{tree})" = 5bf1c93a15dda35d40b2cfbe0f74c0310790e186
+  test "$(git -C "$qa/src" rev-parse HEAD^{tree})" = 44d192c6e06c4991d2a8e9daa4fb3d639a80afdc
   (cd "$qa/src" && dpkg-buildpackage -us -uc -b)
   version=$(sed -n 's/^version=//p' mobile/update-app.lock)
   arch=$(dpkg --print-architecture)
@@ -31,7 +31,7 @@ if [[ -n ${TUXUPDATE_NATIVE_QA_SHA:-} ]]; then
   printf '%s\n' "$TUXUPDATE_NATIVE_QA_SHA" >"$extra/tuxupdate-native-qa-source"
   (cd "$qa/extracted" && sha256sum usr/bin/tuxupdate usr/lib/tuxupdate/provider.py | sed 's@  usr/@  /usr/@') >"$extra/tuxupdate-native-qa.sha256"
   sha256sum "$deb"
-  echo "TUXUPDATE_NATIVE_QA_PACKAGE $TUXUPDATE_NATIVE_QA_SHA 5bf1c93a15dda35d40b2cfbe0f74c0310790e186 $version $arch"
+  echo "TUXUPDATE_NATIVE_QA_PACKAGE $TUXUPDATE_NATIVE_QA_SHA 44d192c6e06c4991d2a8e9daa4fb3d639a80afdc $version $arch"
 fi
 mkdir -p "$project/work-cache/packages"
 mkosi_args=(-C preview --hostname tuxphone --profile image-immutable,device-qemu,tuxphone

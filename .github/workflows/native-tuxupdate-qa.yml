@@ -15,4 +15,4 @@ jobs:
     with:
       ota: true
       reuse: false
-      qa_tuxupdate_sha: ec933e529318a153abbd4046d3b2c9bfadc960ee
+      qa_tuxupdate_sha: bf4bb4e4f90d5d60057fec3e75ee79c125fdc621
