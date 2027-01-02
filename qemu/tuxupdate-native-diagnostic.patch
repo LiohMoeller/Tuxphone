@@ -1,0 +1,68 @@
+--- a/qml/Main.qml
++++ b/qml/Main.qml
+@@ -25,6 +25,20 @@
+                !confirmDialog.visible && !rebootDialog.visible
+     }
+ 
++    // QA-only read-only observation. Do not alter the real predicate.
++    readonly property string nativeDiagnosticOperands: JSON.stringify({
++        visible: root.visible, visibility: root.visibility,
++        windowActive: root.active, appState: Qt.application.state,
++        appActive: Qt.application.state === Qt.ApplicationActive,
++        currentPage: root.pageStack.currentItem?.objectName ?? "",
++        currentIndex: root.pageStack.currentIndex, depth: root.pageStack.depth,
++        drawerModal: root.globalDrawer.modal, drawerOpen: root.globalDrawer.drawerOpen,
++        confirmVisible: confirmDialog.visible, rebootDialogVisible: rebootDialog.visible,
++        foregroundStatusVisible: updateBackend.foregroundStatusVisible,
++        rebootRequired: updateBackend.rebootRequired
++    })
++    onNativeDiagnosticOperandsChanged: console.info("TUXUPDATE_NATIVE_DIAG_QML", Date.now(), nativeDiagnosticOperands)
++
+     // PageRow.pop() expects a page instance, not the Component factory.
+     function showUpdates() {
+         if (pageStack.depth === 0)
+--- a/src/updatebackend.cpp
++++ b/src/updatebackend.cpp
+@@ -15,6 +15,7 @@
+ #include <QJsonObject>
+ #include <QJsonArray>
+ #include <QDateTime>
++#include <QDebug>
+ #include <QLocale>
+ #include <QRegularExpression>
+ #include <QEventLoop>
+@@ -89,6 +90,8 @@
+         m_visibleRestartService.clear();
+     }
+     if(!desired.isEmpty()&&session.registerService(desired))m_visibleRestartService=desired;
++    qInfo() << "TUXUPDATE_NATIVE_DIAG_SERVICE" << QDateTime::currentMSecsSinceEpoch()
++            << m_foregroundStatusVisible << m_rebootRequired << desired << m_visibleRestartService;
+ }
+ bool UpdateBackend::restartVisibleElsewhere(const QString &version) const {
+     const auto name=visibleRestartService(version);
+@@ -99,6 +102,7 @@
+     return reply.isValid()&&reply.value();
+ }
+ void UpdateBackend::setForegroundStatusVisible(bool visible){
++    qInfo() << "TUXUPDATE_NATIVE_DIAG_BINDING" << QDateTime::currentMSecsSinceEpoch() << visible;
+     if(m_foregroundStatusVisible==visible)return;
+     m_foregroundStatusVisible=visible;
+     syncVisibleRestart();
+@@ -113,6 +117,8 @@
+                      m_phase=="external-install"||m_phase=="external-update"));
+ }
+ void UpdateBackend::announceRestart(const QString &version,std::function<void()> done){
++    qInfo() << "TUXUPDATE_NATIVE_DIAG_ANNOUNCE" << QDateTime::currentMSecsSinceEpoch()
++            << version << m_foregroundStatusVisible << m_rebootRequired << m_visibleRestartService;
+     if(!m_rebootRequired||m_rebootVersion!=version){done();return;}
+     // Two instances can briefly observe the same finished job after reopening
+     // the UI. Serialize the existing per-version announcement record.
+@@ -193,6 +199,8 @@
+         // Allow the compositor focus transition and the newly rendered
+         // restart page (including another UI instance) to settle. This is
+         // bounded: a genuinely background/closed app still gets its notice.
++        qInfo() << "TUXUPDATE_NATIVE_DIAG_SCHEDULE" << QDateTime::currentMSecsSinceEpoch()
++                << version << m_foregroundStatusVisible;
+         QTimer::singleShot(800,this,[this,version,complete]{announceRestart(version,complete);});
+     };
+     call(manager,managerIface,"ListJobs",{},[this,finish](const QDBusMessage &jobs){

@@ -7,6 +7,8 @@ case "$owner:$form" in user:phone|astronaut:desktop) ;; *) exit 2;; esac
 case "$version" in *[!0-9]*|'') exit 2;; esac
 test "${#version}" = 14
 test "$(id -u)" = 0
+test "$(cat /usr/lib/tuxphone/tuxupdate-native-qa-diagnostic)" = "073b16a58bdbbb15df068475044dce00ee09af8e 2f8e3d5ce5eac3623ddad8682b2d9259ffb3de84acb349dc7dd3ba18c6957bc8"
+echo "TUXUPDATE_NATIVE_DIAGNOSTIC_ONLY 073b16a58bdbbb15df068475044dce00ee09af8e"
 uid=$(id -u "$owner")
 home=$(getent passwd "$owner" | cut -d: -f6)
 runtime="/run/user/$uid"
@@ -101,6 +103,8 @@ cleanup() {
         echo "Native restart-notification QA failed ($form)" >&2
         tail -n 160 "$log" >&2 || :
         journalctl -b --no-pager _UID="$uid" -g 'TUXUPDATE_NATIVE_' -n 80 >&2 || :
+        journalctl -b --no-pager _UID="$uid" _COMM=tuxupdate \
+            -g 'TUXUPDATE_NATIVE_DIAG|xdg_toplevel.*configure|xdg_surface.*configure' >&2 || :
         journalctl -b --no-pager _UID="$uid" _COMM=tuxupdate -n 80 >&2 || :
     fi
     rm -rf "$folder"
@@ -117,14 +121,17 @@ for n in $(seq 1 120); do
 done
 grep -q 'member=NameLost' "$log"
 notify_count() {
-    # A genuine named Tuxupdate Notify, not an unrelated Plasma banner.
+    # All genuine Tuxupdate Notify calls; never filter translated titles.
     python3 -I - "$log" <<'PY'
 from pathlib import Path
 import re,sys
 s=Path(sys.argv[1]).read_text(errors="replace")
 blocks=re.split(r"(?m)^method call ",s)
 print(sum("interface=org.freedesktop.Notifications; member=Notify" in b
-          and 'string "Tuxupdate"' in b and 'string "Restart required"' in b for b in blocks))
+          and 'string "Tuxupdate"' in b
+          and 'string "system-software-update"' in b
+          and 'string "desktop-entry"' in b
+          and 'string "ch.spacefun.tuxupdate"' in b for b in blocks))
 PY
 }
 # KWin scripts drive and independently observe real windows, not Qt mock properties.
@@ -211,7 +218,7 @@ start_app() {
     as_user systemd-run --user --unit="$unit" --collect --property=Type=exec \
         --setenv="XDG_CONFIG_HOME=$config" --setenv="WAYLAND_DISPLAY=$wayland" \
         --setenv="QT_QPA_PLATFORM=wayland" --setenv="PLASMA_PLATFORM=$platform" \
-        --setenv=LC_ALL=C.UTF-8 --setenv=LANG=C.UTF-8 /usr/bin/tuxupdate
+        --setenv=LC_ALL=C.UTF-8 --setenv=LANG=C.UTF-8 --setenv=WAYLAND_DEBUG=client /usr/bin/tuxupdate
     pid=$(as_user systemctl --user show -p MainPID --value "$unit")
     test "$pid" -gt 0
     test "$(readlink "/proc/$pid/exe")" = /usr/bin/tuxupdate
@@ -242,6 +249,8 @@ baseline=$(notify_count)
 new_config foreground
 start_app foreground
 wait_ack
+echo "TUXUPDATE_NATIVE_DIAG_FOREGROUND_NOTIFY_COUNT baseline=$baseline actual=$(notify_count)"
+journalctl -b --no-pager _UID="$uid" _COMM=tuxupdate -g "TUXUPDATE_NATIVE_DIAG|xdg_toplevel.*configure|xdg_surface.*configure"
 test "$(name_pid ch.spacefun.Tuxupdate.RestartVisible.v"$version")" = "$pid"
 # Allow genuine notification delivery time even at a slow emulated session.
 sleep 3

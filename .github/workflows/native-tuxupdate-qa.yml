@@ -1,5 +1,5 @@
 name: Tuxupdate native phone QA (isolated)
-# QA retry: run the state probe inside the real logged-in owner's user manager.
+# Disposable diagnostic-only QA: log the actual predicate and Wayland configure, not release evidence.
 on:
   push:
     branches: [dev/tuxupdate-native-qa]
