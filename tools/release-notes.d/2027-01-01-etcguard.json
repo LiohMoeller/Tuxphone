@@ -1,0 +1,26 @@
+{
+  "de": [
+    "Etcguard verwaltet geeignete Debian-Standardkonfigurationen bei Systemupdates, ohne lokale Änderungen oder absichtlich entfernte Dateien zu überschreiben."
+  ],
+  "en": [
+    "Etcguard manages eligible Debian configuration defaults during system updates while preserving local modifications and intentionally deleted files."
+  ],
+  "fr": [
+    "Etcguard gère les configurations Debian par défaut éligibles lors des mises à jour, en préservant les modifications locales et les fichiers volontairement supprimés."
+  ],
+  "it": [
+    "Etcguard gestisce le configurazioni Debian predefinite idonee durante gli aggiornamenti, preservando le modifiche locali e i file eliminati intenzionalmente."
+  ],
+  "es": [
+    "Etcguard gestiona las configuraciones predeterminadas de Debian aptas durante las actualizaciones y conserva los cambios locales y los archivos eliminados intencionadamente."
+  ],
+  "nl": [
+    "Etcguard beheert geschikte Debian-standaardconfiguraties bij updates en behoudt lokale wijzigingen en bewust verwijderde bestanden."
+  ],
+  "pt": [
+    "Etcguard gere as configurações padrão Debian elegíveis durante as atualizações, preservando alterações locais e ficheiros eliminados intencionalmente."
+  ],
+  "ja": [
+    "Etcguard はシステム更新時に対象となる Debian の標準設定を管理し、ローカルの変更や意図的に削除したファイルを保持します。"
+  ]
+}

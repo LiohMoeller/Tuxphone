@@ -104,8 +104,9 @@ def audit_retired_boot_menu(usr):
             raise ValueError(f"Retired boot menu migration still shipped: {name}")
 
 
-def audit(raw, soc=None):
+def audit(raw, soc=None, *, qa=False):
     from audit_sargo_sensors import audit_sargo_sensors
+    from audit_etcguard import audit_etcguard
     from audit_nested_gpt import audit_root, audit_uki
     usr = raw.with_suffix(".usr.raw")
     efi = raw.with_suffix(".efi")
@@ -144,6 +145,7 @@ def audit(raw, soc=None):
                 if fs == "erofs":
                     audit_retired_boot_menu(root)
                     audit_sargo_sensors(root, soc == "sdm670")
+                    audit_etcguard(root, raw.stem.rsplit("_",1)[-1], qa=qa)
                     audit_root(root / "lib/udev/rules.d")
                 if fs == "vfat":
                     audit_boot_menu(root)
@@ -160,4 +162,12 @@ def audit(raw, soc=None):
 
 
 if __name__ == "__main__":
-    audit(Path(sys.argv[1]), sys.argv[2] if len(sys.argv) > 2 else None)
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("raw", type=Path)
+    parser.add_argument("soc", nargs="?")
+    parser.add_argument("--etcguard-qa", action="store_true")
+    args = parser.parse_args()
+    if args.soc is not None and args.etcguard_qa:
+        parser.error("QA fixture is forbidden in physical builds")
+    audit(args.raw, args.soc, qa=args.etcguard_qa)

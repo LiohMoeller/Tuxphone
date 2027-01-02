@@ -203,6 +203,8 @@ for slot in 12-usr 22-usr; do
   grep -qx 'SizeMaxBytes=5G' "$conf"
   sed -i -e 's/^SizeMinBytes=5G$/SizeMinBytes=6G/' -e 's/^SizeMaxBytes=5G$/SizeMaxBytes=6G/' "$conf"
 done
+# Build the signed conffile manifest after the pinned immutable factory snapshot.
+sh "$project/mobile/etcguard/stage.sh" mkosi.profiles/image-immutable
 # Preview builds have disposable keys. Do not follow upstream system updates.
 rm mkosi.profiles/image-immutable/mkosi.extra/usr/lib/sysupdate.d/*.{feature,transfer}
 rm mkosi.extra/usr/lib/systemd/import-pubring.pgp
@@ -375,6 +377,9 @@ install -Dm644 "$project/work/sid/index" mkosi.extra/usr/lib/tuxphone/sid-index
 install -Dm644 "$project/ci/audit-packages.py" mkosi.extra/usr/lib/tuxphone/audit-packages.py
 install -Dm644 "$policy" mkosi.extra/usr/lib/tuxphone/package-exceptions
 mkdir -p mkosi.postinst.d
+# Host postinst sees the authenticated package-manager metadata used by mkosi.
+# A chroot postinst cannot access those lists; refresh the audit before 096.
+install -Dm755 "$project/ci/capture-sid-index.py" mkosi.postinst.d/094-capture-sid-index
 install -Dm755 "$mobile/install.chroot" mkosi.postinst.d/095-session.chroot
 # Install the separately version-pinned native update client in every device image.
 cat >mkosi.postinst.d/096-tuxupdate.chroot <<'UPDATE'
@@ -401,7 +406,14 @@ test -L /usr/lib/systemd/user/timers.target.wants/tuxupdate-check.timer
 systemd-analyze verify /usr/lib/systemd/user/tuxupdate-check.service /usr/lib/systemd/user/tuxupdate-check.timer
 cd /usr/lib/tuxphone
 test "$(dpkg-query -W -f='${Version}' systemd)" = "$(cat sid-version)"
-python3 audit-packages.py sid-index package-exceptions > packages.tsv
+if test -f etcguard-qa-version; then
+    qa_version=$(cat etcguard-qa-version)
+    case "$qa_version" in 1|2) ;; *) echo "Invalid QA marker" >&2; exit 1;; esac
+    python3 audit-packages.py sid-index package-exceptions "--etcguard-qa=$qa_version" > packages.tsv
+    rm etcguard-qa-version
+else
+    python3 audit-packages.py sid-index package-exceptions > packages.tsv
+fi
 awk '$NF == "exception" || $4 == "systemd"' packages.tsv
 rm sid-index audit-packages.py
 UPDATE

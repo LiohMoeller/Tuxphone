@@ -34,6 +34,7 @@ jobs:
         run: |
           TUXPHONE_RESTORE_TREE_TEST=require python3 -m unittest discover -s mobile -p 'test_*.py' -v
           python3 -m unittest discover -s ci -p 'test_*.py' -v
+          PYTHONPATH=mobile/etcguard python3 -m unittest discover -s mobile/etcguard/tests -v
       - name: Real encrypted backup and restore with Debian Sid packages
         run: |
           docker run --rm -v "$PWD:/src:ro" -w /src debian:sid bash -euc '
@@ -92,3 +93,4 @@ jobs:
         run: |
           systemd-analyze verify --user --man=no mobile/tuxphone-flathub.service mobile/tuxphone-sync.{path,service} mobile/tuxphone-logout.service mobile/tuxphone-donation.{service,timer}
           systemd-analyze verify --man=no mobile/tuxphone-{account,locale}{.socket,@.service}
+          systemd-analyze verify --man=no mobile/etcguard/tuxphone-etcguard.service

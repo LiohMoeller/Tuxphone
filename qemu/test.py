@@ -2104,6 +2104,66 @@ def check_donation(path, phase):
     print(output["out-data"], flush=True)
 
 
+# Native QA only: the immutable Bengal root does not seed arbitrary package
+# conffiles into its sparse writable /etc. Bootstrap must preserve that
+# absence. After the real baseline has committed, this disposable fixture
+# explicitly models an existing installation with unmodified stock defaults.
+ETCGUARD_QA_SEED = r"""
+python3 -I - <<'PY'
+import hashlib
+import json
+from pathlib import Path
+import stat
+import sys
+
+sys.path.insert(0, '/usr/lib/etcguard/etcguard.pyz')
+from etcguard_boot import cmdline_identity
+from etcguard_transaction import validate
+
+def seed(root, uid=0, gid=0):
+    source = root / 'usr/share/etcguard'
+    manifest = json.loads((source / 'manifest.json').read_text())
+    entries, _ = validate(manifest, uid, gid)
+    state = json.loads((root / 'var/lib/etcguard/state.json').read_text())
+    current = cmdline_identity((root / 'proc/cmdline').read_text())
+    assert state['baseline'] == manifest and state['pending'] is None
+    assert state['boot'] == current and current['image'] == manifest['image']
+    target = root / 'etc/tuxphone-etcguard-qa'
+    # Fail if bootstrap unexpectedly materialized any fixture conffile.
+    assert not target.exists() and not target.is_symlink()
+    names = ('stock', 'custom', 'deleted')
+    paths = {f'/etc/tuxphone-etcguard-qa/{name}' for name in names}
+    assert {p for p in entries if p.startswith('/etc/tuxphone-etcguard-qa/')} == paths
+    payloads = {}
+    for name in names:
+        path = f'/etc/tuxphone-etcguard-qa/{name}'
+        meta = entries[path]
+        factory = root / 'usr/share/factory' / path.lstrip('/')
+        blob = source / 'defaults' / meta.sha256
+        s = factory.lstat()
+        assert stat.S_ISREG(s.st_mode) and s.st_nlink == 1
+        assert (s.st_uid, s.st_gid, stat.S_IMODE(s.st_mode)) == (uid, gid, 0o644)
+        assert (meta.uid, meta.gid, meta.mode) == (uid, gid, 0o644)
+        assert stat.S_ISREG(blob.lstat().st_mode)
+        data = factory.read_bytes()
+        assert data == f'version-1-{name}\n'.encode()
+        assert hashlib.sha256(data).hexdigest() == meta.sha256 and blob.read_bytes() == data
+        payloads[name] = data
+    print('ETCGUARD_QA_BOOTSTRAP_ABSENCE_PRESERVED', flush=True)
+    target.mkdir(mode=0o755)
+    target.chmod(0o755)
+    for name, data in payloads.items():
+        destination = target / name
+        with destination.open('xb') as stream:
+            stream.write(data)
+        destination.chmod(0o644)
+    print('ETCGUARD_QA_V1_STOCK_FROM_SIGNED_FACTORY PASS', flush=True)
+
+seed(Path('/'))
+PY
+"""
+
+
 def ota_update(path, pin, vm, home_mode, installed_mode):
     old_version = Path("version.txt").read_text().strip()
     new_version = Path("ota-version.txt").read_text().strip()
@@ -2118,6 +2178,16 @@ def ota_update(path, pin, vm, home_mode, installed_mode):
                 set -eux
                 . /usr/lib/os-release
                 test "$VERSION_ID" = "$1"
+                systemctl is-active tuxphone-etcguard.service
+''' + ETCGUARD_QA_SEED + r'''
+                grep -qx version-1-stock /etc/tuxphone-etcguard-qa/stock
+                grep -qx version-1-custom /etc/tuxphone-etcguard-qa/custom
+                grep -qx version-1-deleted /etc/tuxphone-etcguard-qa/deleted
+                test ! -e /etc/tuxphone-etcguard-qa/new
+                printf 'user-custom\n' >/etc/tuxphone-etcguard-qa/custom
+                rm /etc/tuxphone-etcguard-qa/deleted
+                journalctl -b -u tuxphone-etcguard.service --no-pager | grep -F ETCGUARD_RUNTIME
+
                 # The old migration is retired. An existing installation can
                 # retain a custom timeout or the original one-second default.
                 # Exercise an actual custom ESP plus a historical marker on a
@@ -2164,14 +2234,20 @@ def ota_update(path, pin, vm, home_mode, installed_mode):
                 systemd-run --unit=tuxphone-test-feed --service-type=exec \
                     /usr/bin/python3 -m http.server --bind 127.0.0.1 --directory /run/tuxphone-feed 8080
                 /usr/bin/python3 -c 'import time, urllib.request
+from pathlib import Path
+feed = Path("/run/tuxphone-feed")
 for i in range(30):
     try:
-        urllib.request.urlopen("http://127.0.0.1:8080/SHA256SUMS", timeout=1).close()
+        for name in ("SHA256SUMS", "SHA256SUMS.gpg"):
+            with urllib.request.urlopen("http://127.0.0.1:8080/" + name, timeout=2) as response:
+                if response.read() != (feed / name).read_bytes():
+                    raise RuntimeError("Local OTA feed returned wrong signed bytes: " + name)
         break
     except OSError:
         time.sleep(1)
 else:
-    raise SystemExit("Local OTA feed did not start")'
+    raise SystemExit("Local signed OTA manifest and signature did not start")
+print("ETCGUARD_QA_SIGNED_FEED_LOOPBACK_READY", flush=True)'
                 owner() {
                     systemd-run --quiet --wait --pipe --user --machine=user@.host "$@"
                 }
@@ -2188,6 +2264,7 @@ else:
                 printf '%s\n' "$candidate" | grep -F -- "$2"
                 systemctl is-active "$canonical"
                 systemctl is-active tuxphone-ota-sleep-guard.service
+                echo "ETCGUARD_QA_SIGNED_PROVIDER_CHECK PASS"
                 echo "Confirmed canonical D-Bus unit and native OTA sleep guard."
                 # Reproduce v262's tracked partial acquisition in this disposable
                 # VM, using the same native filename prefix used for interrupted
@@ -2242,7 +2319,7 @@ else:
                 wait_for(installed, "Timed out installing the signed OTA update", duration=3600)
             except SystemExit:
                 report(agent, """
-                    journalctl -u tuxphone-test-feed -u systemd-sysupdated -u tuxphone-ota-sleep-guard -u dbus-org.freedesktop.sysupdate1 --no-pager -n 80
+                    journalctl -u tuxphone-test-feed -u tuxupdate-provider.socket -u 'tuxupdate-provider@*.service' -u systemd-sysupdated -u tuxphone-ota-sleep-guard -u dbus-org.freedesktop.sysupdate1 --no-pager -n 100
                     lsblk -o NAME,PARTLABEL,TYPE,SIZE,MOUNTPOINTS
                     ps -eo pid,ppid,state,wchan:24,etime,args | grep -E 'sysupdate|systemd-pull|http.server'
                 """)
@@ -2294,6 +2371,10 @@ else:
                 ("historical bookkeeping marker preserved", "sha256sum -c /var/lib/tuxphone/boot-menu-marker.sha256"),
                 ("obsolete boot menu service absent", "test ! -e /usr/lib/tuxphone/boot_menu.py && test ! -e /usr/lib/systemd/system/tuxphone-boot-menu.service && test ! -e /usr/lib/systemd/system/multi-user.target.d/90-tuxphone-boot-menu.conf && wants=$(systemctl show -p Wants --value multi-user.target) && test -n \"$wants\" && ! printf '%s\\n' \"$wants\" | tr ' ' '\\n' | grep -Fxq tuxphone-boot-menu.service"),
                 ("updated /usr mount", "findmnt --nofsroot -n -M /usr -o SOURCE"),
+                ("etcguard new default", "systemctl is-active tuxphone-etcguard.service && grep -qx version-2-new /etc/tuxphone-etcguard-qa/new"),
+                ("etcguard replaced stock", "grep -qx version-2-stock /etc/tuxphone-etcguard-qa/stock"),
+                ("etcguard preserved local config", "grep -qx user-custom /etc/tuxphone-etcguard-qa/custom && test ! -e /etc/tuxphone-etcguard-qa/deleted"),
+
             )
             failed = []
             for label, command in checks:
@@ -2322,6 +2403,198 @@ else:
                 """)
                 raise SystemExit("OTA post-update checks failed: " + ", ".join(failed))
     print(f"Verified signed OTA {old_version} -> {new_version}, existing PIN login and home data.", flush=True)
+
+
+# Firmware systemd-boot uses the bare lower-case UKI ID for profile zero,
+# while the bootctl v263 userspace lists that same primary profile as @main.
+# Check the actual selected EFI variable and signed ESP entries before writing
+# the one-shot variable with bootctl. Do not change the persistent default.
+ETCGUARD_QA_SELECT = r"""
+set -eu
+python3 -I - "$1" "$2" <<'PY'
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+sys.path.insert(0, '/usr/lib/etcguard/etcguard.pyz')
+from etcguard_boot import collect, query_boot_entries, boot_entries, cmdline_identity
+
+def primary_id(version, entries):
+    if not re.fullmatch(r'[0-9]{14}', version):
+        raise ValueError('invalid QA UKI version')
+    pattern = re.compile(r'Tuxphone_' + version + r'_arm64(?:\+[0-9]+(?:-[0-9]+)?)?\.efi')
+    matches = [e for e in entries if e.get('type') == 'type2' and
+               e.get('source') == 'esp' and type(e.get('profile')) is int and
+               e['profile'] == 0 and pattern.fullmatch(Path(e.get('path') or '').name)]
+    if len(matches) != 1:
+        raise ValueError('missing or ambiguous primary UKI')
+    entry = matches[0]
+    if cmdline_identity(entry['options'])['image'] != version:
+        raise ValueError('primary UKI identity mismatch')
+    return f'tuxphone_{version}_arm64.efi'
+
+def efi_value(directory, name):
+    path = directory / (name + '-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f')
+    try:
+        data = path.read_bytes()
+    except FileNotFoundError:
+        return None
+    if len(data) < 6 or len(data) % 2 or not data.endswith(b'\0\0'):
+        raise ValueError('invalid EFI string: ' + name)
+    value = data[4:].decode('utf-16-le')[:-1]
+    if not value or '\0' in value:
+        raise ValueError('invalid EFI string: ' + name)
+    return value
+
+def choose(current, target, entries, directory, run=subprocess.run):
+    if current == target:
+        raise ValueError('rollback must change slot')
+    current_id = primary_id(current, entries)
+    target_id = primary_id(target, entries)
+    if efi_value(directory, 'LoaderEntrySelected') != current_id:
+        raise ValueError('unexpected firmware profile-zero ID')
+    info = efi_value(directory, 'LoaderInfo')
+    if not info or not info.startswith('systemd-boot '):
+        raise ValueError('unexpected firmware loader')
+    if efi_value(directory, 'LoaderEntryOneShot') is not None:
+        raise ValueError('unexpected pre-existing one-shot')
+    default = efi_value(directory, 'LoaderEntryDefault')
+    run(['bootctl', 'set-oneshot', target_id], check=True)
+    if efi_value(directory, 'LoaderEntryOneShot') != target_id:
+        raise ValueError('one-shot EFI readback mismatch')
+    if efi_value(directory, 'LoaderEntryDefault') != default:
+        raise ValueError('persistent default changed')
+    return {'loader': info, 'selected': current_id, 'oneshot': target_id, 'default': default}
+
+current, target = sys.argv[1:]
+verified = collect(current)
+assert verified is not None and set(verified['entries']) == {current, target}
+entries = query_boot_entries()
+boot_entries(entries, Path('/boot'))
+selection = choose(current, target, entries, Path('/sys/firmware/efi/efivars'))
+selection['boot_id'] = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+print(json.dumps(selection))
+PY
+"""
+
+ETCGUARD_QA_SLOT_RECEIPT = r"""
+set -eu
+systemctl is-active --quiet tuxphone-etcguard.service
+test "$(systemctl show -p Result --value tuxphone-etcguard.service)" = success
+test "$(systemctl show -p ExecMainStatus --value tuxphone-etcguard.service)" = 0
+journalctl -b -u tuxphone-etcguard.service --no-pager -o cat | grep -E '^ETCGUARD_RUNTIME migrated '
+python3 -I - "$1" <<'PY'
+import json
+from pathlib import Path
+import stat
+import sys
+
+sys.path.insert(0, '/usr/lib/etcguard/etcguard.pyz')
+from etcguard_boot import collect
+from etcguard_transaction import validate
+
+version = sys.argv[1]
+efi = Path('/sys/firmware/efi/efivars')
+selected = (efi / 'LoaderEntrySelected-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f').read_bytes()
+assert selected[4:].decode('utf-16-le') == f'tuxphone_{version}_arm64.efi\0'
+assert not (efi / 'LoaderEntryOneShot-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f').exists()
+root = Path('/var/lib/etcguard')
+receipt = root / 'state.json'
+d = root.lstat()
+s = receipt.lstat()
+assert stat.S_ISDIR(d.st_mode) and (d.st_uid, d.st_gid, stat.S_IMODE(d.st_mode)) == (0, 0, 0o700)
+assert stat.S_ISREG(s.st_mode) and s.st_nlink == 1 and (s.st_uid, s.st_gid, stat.S_IMODE(s.st_mode)) == (0, 0, 0o600)
+manifest = json.loads(Path('/usr/share/etcguard/manifest.json').read_text())
+validate(manifest, 0, 0)
+state = json.loads(receipt.read_text())
+verified = collect(version)
+assert verified is not None and len(verified['entries']) == 2
+assert set(state) == {'baseline', 'pending', 'seen_paths', 'boot'}
+assert state['baseline'] == manifest and state['pending'] is None
+assert state['boot'] == verified['current'] and version == manifest['image']
+assert set(manifest['declared']) <= set(state['seen_paths'])
+print('ETCGUARD_QA_SLOT_RECEIPT PASS', version)
+PY
+"""
+
+
+def rollback_boot_identity(previous_boot, expected, output):
+    """A stale agent connection is not a fresh boot; wrong new slot is fatal."""
+    boot_id, version = output.strip().splitlines()
+    if not re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', boot_id):
+        raise ValueError('invalid guest boot id')
+    if boot_id == previous_boot:
+        return False
+    if version != expected:
+        raise SystemExit(f"Etcguard reboot selected {version}, expected {expected}")
+    return True
+
+
+def etcguard_rollback(path,pin,vm,home_mode,installed_mode):
+    """Boot the actual previous signed UKI once; no change to user home."""
+    old=Path("version.txt").read_text().strip()
+    new=Path("ota-version.txt").read_text().strip()
+    for current,version,expected in ((new,old,"version-1-stock"),(old,new,"version-2-stock")):
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.settimeout(40)
+            sock.connect(path)
+            with sock.makefile("rwb") as agent:
+                result={}
+                command="sh -c " + shlex.quote(ETCGUARD_QA_SELECT) + " qa " + shlex.quote(current) + " " + shlex.quote(version)
+                if not guest_check(agent,command,timeout=60,output=result):
+                    print(result,flush=True)
+                    report(agent,"bootctl status --no-pager; bootctl list --no-pager")
+                    raise SystemExit("Could not select and read back signed UKI one-shot")
+                selection=json.loads(result["out-data"])
+                print("ETCGUARD_QA_ONESHOT",selection,flush=True)
+                call(agent,"guest-exec",path="/usr/bin/systemctl",arg=["reboot","--no-block"])
+        def booted():
+            if vm.poll() is not None:raise SystemExit("QEMU exited during etcguard rollback")
+            try:
+                with socket.socket(socket.AF_UNIX) as sock:
+                    sock.settimeout(12);sock.connect(path)
+                    with sock.makefile("rwb") as agent:
+                        output={}
+                        okay=guest_check(agent, 'cat /proc/sys/kernel/random/boot_id; . /usr/lib/os-release; printf "%s\\n" "$VERSION_ID"',output=output)
+                        if not okay:return False
+                        try:
+                            changed=rollback_boot_identity(selection["boot_id"],version,output["out-data"])
+                        except SystemExit:
+                            report(agent,"bootctl status --no-pager; bootctl list --no-pager; journalctl -b -u tuxphone-etcguard.service --no-pager")
+                            raise
+                return changed and ready(path)
+            except (OSError,ValueError):return False
+        try:
+            wait_for(booted,"Signed etcguard rollback/return failed",duration=600)
+        except SystemExit:
+            try:
+                ready(path,diagnose=True)
+            except (OSError,ValueError,RuntimeError,SystemExit) as error:
+                print("Rollback diagnostics:",error,flush=True)
+            raise
+        enter_setup(path,pin)
+        check_plasma(path,"etcguard-rollback")
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.settimeout(40);sock.connect(path)
+            with sock.makefile("rwb") as agent:
+                receipt={}
+                command="sh -c " + shlex.quote(ETCGUARD_QA_SLOT_RECEIPT) + " qa " + shlex.quote(version)
+                if not guest_check(agent,command,timeout=60,output=receipt):
+                    print(receipt,flush=True)
+                    report(agent,"journalctl -b -u tuxphone-etcguard.service --no-pager; bootctl list --no-pager")
+                    raise SystemExit("Etcguard rollback/return signed boot receipt failed")
+                print(receipt["out-data"],flush=True)
+                cmd=(f"systemctl is-active tuxphone-etcguard.service && grep -qx {expected} /etc/tuxphone-etcguard-qa/stock"
+                     " && grep -qx user-custom /etc/tuxphone-etcguard-qa/custom"
+                     " && test ! -e /etc/tuxphone-etcguard-qa/deleted"
+                     " && grep -qx version-2-new /etc/tuxphone-etcguard-qa/new"
+                     f" && grep -qx {old} /home/user/ota-test-marker")
+                if not guest_check(agent,cmd):
+                    report(agent,"journalctl -b -u tuxphone-etcguard.service --no-pager; bootctl list --no-pager")
+                    raise SystemExit("Etcguard rollback/return did not preserve verified defaults and state")
+        print(f"ETCGUARD_NATIVE_SLOT {version} {expected} PASS",flush=True)
 
 
 def delete_fixture_backend(stream, timeout=60):
@@ -2853,6 +3126,65 @@ def finish_prior_btrfs_fixture(path):
     print("QA_PRIOR_BTRFS_SIGNED_BASE_RESTORED", flush=True)
 
 
+def check_etcguard_service(agent):
+    # The initial native boot must have genuinely committed the signed
+    # baseline, without editing /etc. The service must remain active even if
+    # the ESP has since returned to its normal idle automount state.
+    script = r"""
+set -eu
+unit=tuxphone-etcguard.service
+systemctl is-active --quiet "$unit"
+test "$(systemctl show -p Result --value "$unit")" = success
+test "$(systemctl show -p ExecMainStatus --value "$unit")" = 0
+requires=$(systemctl show -p Requires --value "$unit")
+wants=$(systemctl show -p Wants --value "$unit")
+after=$(systemctl show -p After --value "$unit")
+if printf '%s\n' "$requires" | tr ' ' '\n' | grep -Fxq boot.mount; then
+    echo 'Unexpected hard dependency on boot.mount' >&2
+    exit 1
+fi
+printf '%s\n' "$wants" | tr ' ' '\n' | grep -Fxq boot.mount
+printf '%s\n' "$after" | tr ' ' '\n' | grep -Fxq boot.mount
+journalctl -b -u "$unit" --no-pager -o cat | grep -Fx 'ETCGUARD_RUNTIME bootstrap-preserve {}'
+python3 -I - <<'PY'
+import json
+from pathlib import Path
+import stat
+import sys
+
+sys.path.insert(0, '/usr/lib/etcguard/etcguard.pyz')
+from etcguard_boot import cmdline_identity
+from etcguard_transaction import validate
+
+root = Path('/var/lib/etcguard')
+receipt = root / 'state.json'
+d = root.lstat()
+s = receipt.lstat()
+assert stat.S_ISDIR(d.st_mode) and (d.st_uid, d.st_gid, stat.S_IMODE(d.st_mode)) == (0, 0, 0o700)
+assert stat.S_ISREG(s.st_mode) and s.st_nlink == 1 and (s.st_uid, s.st_gid, stat.S_IMODE(s.st_mode)) == (0, 0, 0o600)
+manifest = json.loads(Path('/usr/share/etcguard/manifest.json').read_text())
+validate(manifest, 0, 0)
+state = json.loads(receipt.read_text())
+current = cmdline_identity(Path('/proc/cmdline').read_text())
+assert set(state) == {'baseline', 'pending', 'seen_paths', 'boot'}
+assert state['baseline'] == manifest and state['pending'] is None
+assert state['boot'] == current and current['image'] == manifest['image']
+assert state['seen_paths'] == sorted(manifest['declared'])
+print('ETCGUARD_NATIVE_INITIAL_RECEIPT PASS')
+PY
+"""
+    output = {}
+    if not guest_check(agent, script, timeout=60, output=output):
+        print(output, flush=True)
+        report(agent, "systemctl show -p Result -p ExecMainCode -p ExecMainStatus -p Requires -p Wants -p After tuxphone-etcguard.service; "
+                      "journalctl -b -u tuxphone-etcguard.service -u boot.mount -u boot.automount --no-pager -n 80")
+        report(agent, "findmnt --target /boot -o TARGET,FSTYPE,OPTIONS,MAJ:MIN; "
+                      "bootctl --print-esp-path; bootctl list --no-pager")
+        raise SystemExit("Etcguard service or committed initial boot receipt failed")
+    print(output['out-data'], flush=True)
+    print("ETCGUARD_NATIVE_INITIAL_SERVICE PASS", flush=True)
+
+
 def main():
     start_time = time.monotonic()
     old_large = large_home_retest()
@@ -2905,6 +3237,10 @@ def main():
                 sock.settimeout(60)
                 sock.connect(path)
                 with sock.makefile("rwb") as agent:
+                    # Only explicitly trusted old-image retests omit this new
+                    # unit; current fresh and OTA images both must activate it.
+                    if not old_source:
+                        check_etcguard_service(agent)
                     if not guest_check(agent, "grep -qx 'timeout 5' /boot/loader/loader.conf && "
                                        "test \"$(grep -cE '^[[:space:]]*timeout[[:space:]]' /boot/loader/loader.conf)\" = 1 && "
                                        "test ! -e /usr/lib/tuxphone/boot_menu.py && "
@@ -2979,6 +3315,7 @@ def main():
                 ota_update(path, pin, vm, home_mode, installed_mode)
                 print(f"Signed OTA and post-update checks: {time.monotonic() - ota_time:.1f}s", flush=True)
                 capture_tuxupdate_ota(path)
+                etcguard_rollback(path,pin,vm,home_mode,installed_mode)
             if repeat:
                 check_repeated_home_rebalance(path)
                 check_home_storage(path, "relogin", home_fs, home_mode, home_mode, log_diagnostics=False)
