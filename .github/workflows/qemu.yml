@@ -207,7 +207,7 @@ jobs:
     # explicit status function avoids the implicit transitive success() check.
     if: ${{ !cancelled() && inputs.ota && !inputs.reuse && needs.vm.result == 'success' }}
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 120
+    timeout-minutes: 180
     outputs:
       qualified: ${{ steps.verify.outputs.qualified }}
     steps:
